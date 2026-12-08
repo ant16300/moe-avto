@@ -134,13 +134,25 @@ public final class ScreenTest {
             assertTrue("Status bar inset", frame.getPaddingTop() > 0);
         });
         Bitmap display = instrumentation.getUiAutomation().takeScreenshot();
-        assertNotNull(display);
-        Bitmap cropped = Bitmap.createBitmap(display, bounds[0], bounds[1], bounds[2], bounds[3]);
+        Bitmap cropped;
+        if (display != null) {
+            cropped = Bitmap.createBitmap(display, bounds[0], bounds[1], bounds[2], bounds[3]);
+        } else {
+            // The headless Android 8 system image can render views without a display capture.
+            cropped = Bitmap.createBitmap(bounds[2], bounds[3], Bitmap.Config.ARGB_8888);
+            instrumentation.runOnMainSync(() -> {
+                ViewGroup content = activity.findViewById(android.R.id.content);
+                View frame = content.getChildAt(0);
+                android.graphics.Canvas canvas = new android.graphics.Canvas(cropped);
+                canvas.translate(-frame.getPaddingLeft(), -frame.getPaddingTop());
+                frame.draw(canvas);
+            });
+        }
         try (FileOutputStream stream = new FileOutputStream(new File(directory, name))) {
             assertTrue(cropped.compress(Bitmap.CompressFormat.PNG, 100, stream));
         } finally {
             if (cropped != display) cropped.recycle();
-            display.recycle();
+            if (display != null) display.recycle();
         }
     }
 }
