@@ -154,6 +154,9 @@ final class NotebookEditor {
             fields[3].setText(recognized.text);
         }
         AlertDialog dialog = activity.editor(index < 0 ? section.add : "Редактировать запись", form);
+        if (section == Section.DOCUMENTS) {
+            dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        }
         dialog.setOnShowListener(ignored -> dialog.getButton(DialogInterface.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     String name = title.getText().toString().trim();

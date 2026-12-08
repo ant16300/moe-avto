@@ -134,17 +134,28 @@ final class GarageStore extends SQLiteOpenHelper {
     }
 
     private void writeRecords(SQLiteDatabase database, int kind, JSONArray records) {
-        database.delete("garage_records", "kind = ?", new String[]{Integer.toString(kind)});
-        for (int i = 0; i < records.length(); i++) {
-            JSONObject record = records.optJSONObject(i);
-            if (record == null) {
-                throw new SQLiteException("Invalid garage record");
+        database.delete("garage_records", "kind = ? AND position >= ?",
+                new String[]{Integer.toString(kind), Integer.toString(records.length())});
+        try (android.database.sqlite.SQLiteStatement insert = database.compileStatement(
+                "INSERT OR IGNORE INTO garage_records(data, kind, position) VALUES (?1, ?2, ?3)");
+                android.database.sqlite.SQLiteStatement update = database.compileStatement(
+                        "UPDATE garage_records SET data = ?1 WHERE kind = ?2 AND position = ?3 AND data <> ?1")) {
+            for (int i = 0; i < records.length(); i++) {
+                JSONObject record = records.optJSONObject(i);
+                if (record == null) {
+                    throw new SQLiteException("Invalid garage record");
+                }
+                String payload = record.toString();
+                insert.bindString(1, payload);
+                insert.bindLong(2, kind);
+                insert.bindLong(3, i);
+                if (insert.executeInsert() == -1) {
+                    update.bindString(1, payload);
+                    update.bindLong(2, kind);
+                    update.bindLong(3, i);
+                    update.executeUpdateDelete();
+                }
             }
-            ContentValues values = new ContentValues();
-            values.put("kind", kind);
-            values.put("position", i);
-            values.put("data", record.toString());
-            database.insertOrThrow("garage_records", null, values);
         }
     }
 

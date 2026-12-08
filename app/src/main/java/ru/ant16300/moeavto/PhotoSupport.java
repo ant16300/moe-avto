@@ -100,6 +100,7 @@ final class PhotoSupport {
         view.setContentDescription("Прикреплённое фото");
         AlertDialog dialog = new AlertDialog.Builder(activity).setView(view)
                 .setPositiveButton("Закрыть", null).create();
+        dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         dialog.setOnDismissListener(ignored -> {
             view.setImageDrawable(null);
             bitmap.recycle();

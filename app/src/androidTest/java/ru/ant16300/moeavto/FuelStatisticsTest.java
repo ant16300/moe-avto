@@ -39,6 +39,16 @@ public final class FuelStatisticsTest {
         assertTrue(FuelStatistics.calculate(events, "a").isEmpty());
     }
 
+    @Test public void fullFillsAtTheSameMileageDoNotCreateAnInterval() throws Exception {
+        JSONArray events = new JSONArray();
+        events.put(fill("a", "Дизель", 100, 30, 2000, true));
+        events.put(fill("a", "Дизель", 100, 10, 500, true));
+        events.put(fill("a", "Дизель", 200, 8, 400, true));
+        FuelStatistics.Result result = FuelStatistics.calculate(events, "a").get("Дизель");
+        assertEquals(new BigDecimal("8.00"), result.quantityPer100Km);
+        assertEquals(new BigDecimal("4.00"), result.costPerKm);
+    }
+
     private JSONObject fill(String car, String fuel, int km, int quantity, int cost, boolean full)
             throws Exception {
         return new JSONObject().put("car", car).put("type", "Заправка").put("fuel", fuel)

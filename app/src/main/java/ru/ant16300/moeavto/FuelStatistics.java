@@ -88,7 +88,6 @@ final class FuelStatistics {
                 pendingCost = pendingCost.add(cost);
             }
             if (!full) return;
-            if (baseline >= 0 && mileage == baseline) return;
             if (baseline >= 0 && mileage > baseline) {
                 distance = distance.add(BigDecimal.valueOf(mileage - baseline));
                 totalQuantity = totalQuantity.add(pendingQuantity);

@@ -262,6 +262,7 @@ public class MainActivity extends Activity {
  }
 
  private void base(boolean navigation) {
+  getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
   LinearLayout frame = new LinearLayout(this);
   frame.setOrientation(LinearLayout.VERTICAL);
   frame.setBackgroundColor(bg);
@@ -463,6 +464,9 @@ public class MainActivity extends Activity {
   screen = 2;
   notebookSection = section;
   base(true);
+  if (section == NotebookEditor.Section.DOCUMENTS) {
+   getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  }
   label(section.title, 30);
   button("Назад", this::settings);
   if (car() != null) new NotebookEditor(this, section).render();
