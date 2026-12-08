@@ -32,6 +32,9 @@ public final class ReminderReceiver extends BroadcastReceiver {
 
     @Override public void onReceive(Context context, Intent intent) {
         PendingResult result = goAsync();
+        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
+            android.util.Log.i("MoeAvto", "Android boot completed; checking reminder schedule");
+        }
         Context application = context.getApplicationContext();
         TASKS.execute(() -> {
             try {

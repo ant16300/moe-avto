@@ -27,7 +27,7 @@ done
 
 adb uninstall "$package.test" >/dev/null 2>&1 || true
 adb uninstall "$package" >/dev/null 2>&1 || true
-adb install "$temp/previous.apk"
+adb install --no-incremental "$temp/previous.apk"
 adb shell run-as "$package" mkdir -p shared_prefs
 adb shell -T "run-as $package sh -c 'cat > shared_prefs/garage.xml'" <<'PREFS'
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
@@ -37,8 +37,8 @@ adb shell -T "run-as $package sh -c 'cat > shared_prefs/garage.xml'" <<'PREFS'
     <int name="selected" value="1" />
 </map>
 PREFS
-adb install -r "$temp/next.apk"
-adb install "$temp/test.apk"
+adb install --no-incremental -r "$temp/next.apk"
+adb install --no-incremental "$temp/test.apk"
 adb shell am instrument -w -e class "$package.UpgradeSmokeTest" -e verifyUpgrade true \
   "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee "$temp/result.log"
 grep -Fq 'OK (1 test)' "$temp/result.log"
