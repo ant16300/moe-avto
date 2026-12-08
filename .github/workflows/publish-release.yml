@@ -1,0 +1,62 @@
+name: Publish verified Android release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing draft release tag
+        required: true
+      signed_run_id:
+        description: Successful Signed Android APK run ID
+        required: true
+      quality_run_id:
+        description: Successful Android build run ID
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate tested source and draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          SIGNED_RUN: ${{ inputs.signed_run_id }}
+          QUALITY_RUN: ${{ inputs.quality_run_id }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$SIGNED_RUN" =~ ^[0-9]+$ && "$QUALITY_RUN" =~ ^[0-9]+$ ]]
+          signed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SIGNED_RUN")"
+          quality="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALITY_RUN")"
+          jq -e '.name == "Signed Android APK" and .head_branch == "main" and .conclusion == "success"' <<< "$signed"
+          jq -e '.name == "Android build" and .head_branch == "main" and .conclusion == "success"' <<< "$quality"
+          signed_sha="$(jq -r .head_sha <<< "$signed")"
+          quality_sha="$(jq -r .head_sha <<< "$quality")"
+          git diff --exit-code "$signed_sha" "$quality_sha" -- app/src/main app/build.gradle build.gradle settings.gradle gradle.properties
+          draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish)"
+          jq -e --arg sha "$signed_sha" '.isDraft and .targetCommitish == $sha' <<< "$draft"
+      - name: Publish APK, checksums and screenshots
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          SIGNED_RUN: ${{ inputs.signed_run_id }}
+          QUALITY_RUN: ${{ inputs.quality_run_id }}
+        run: |
+          gh run download "$SIGNED_RUN" --repo "$GITHUB_REPOSITORY" --name MoeAvto-signed --dir signed
+          (cd signed && sha256sum -c SHA256SUMS)
+          gh run download "$QUALITY_RUN" --repo "$GITHUB_REPOSITORY" --name MoeAvto-API-37.0-screenshots --dir screenshots
+          zip -j signed/moe-avto-screenshots.zip screenshots/*.png
+          gh release upload "$TAG" signed/moe-avto.apk signed/SHA256SUMS signed/moe-avto-screenshots.zip \
+            --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,assets
