@@ -57,3 +57,11 @@ dependencies {
     implementation 'androidx.exifinterface:exifinterface:1.3.7'
     implementation 'cz.adaptech.tesseract4android:tesseract4android:4.9.0'
 }
+
+// The CI upgrade smoke test installs a higher-code debug APK signed with its temporary key.
+if (providers.gradleProperty('ciUpgradeVersionCode').isPresent()) {
+    def testVersionCode = providers.gradleProperty('ciUpgradeVersionCode').get().toInteger()
+    androidComponents.onVariants(androidComponents.selector().withBuildType('debug')) { variant ->
+        variant.outputs.each { it.versionCode.set(testVersionCode) }
+    }
+}

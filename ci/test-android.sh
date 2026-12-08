@@ -24,3 +24,8 @@ for png in 01-garage-dark 02-journal-dark 03-settings-dark 04-garage-light 05-jo
   adb exec-out run-as "$package" cat "files/screenshots/$png.png" > "screenshots/$png.png"
   test -s "screenshots/$png.png"
 done
+
+
+if [[ "$RUN_UPGRADE" == true ]]; then
+  bash ci/test-upgrade.sh
+fi

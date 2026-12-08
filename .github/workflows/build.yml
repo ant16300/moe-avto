@@ -45,8 +45,15 @@ jobs:
             density: 320
             font-scale: '1.4'
             arch: x86
+          - api-level: '37.0'
+            size: 1080x2424
+            density: 420
+            font-scale: '1.2'
+            arch: x86_64
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -64,6 +71,7 @@ jobs:
           SCREEN_SIZE: ${{ matrix.size }}
           SCREEN_DENSITY: ${{ matrix.density }}
           FONT_SCALE: ${{ matrix.font-scale }}
+          RUN_UPGRADE: ${{ matrix.api-level == 35 }}
         with:
           api-level: ${{ matrix.api-level }}
           target: default
