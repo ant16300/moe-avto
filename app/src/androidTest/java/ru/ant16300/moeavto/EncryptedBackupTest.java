@@ -23,18 +23,22 @@ public final class EncryptedBackupTest {
         android.content.Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         JSONArray cars = new JSONArray("[{\"id\":\"a\",\"name\":\"Лада\",\"km\":42}]");
         JSONArray events = new JSONArray("[{\"car\":\"a\",\"type\":\"ТО\",\"cost\":2500,\"time\":1,\"km\":42}]");
-        GarageStore.Snapshot source = new GarageStore.Snapshot(cars, events, 0);
+        JSONArray notebook = new JSONArray("[{\"id\":\"n1\",\"car\":\"a\",\"kind\":\"document\","
+                + "\"title\":\"СТС\",\"photo\":\"test-data\"}]");
+        GarageStore.Snapshot source = new GarageStore.Snapshot(cars, events, 0, "dark", notebook);
         char[] password = "тестовый пароль".toCharArray();
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        EncryptedBackup.write(output, BackupSnapshot.encode(source), password);
-        GarageStore.Snapshot decoded = BackupSnapshot.decode(EncryptedBackup.read(
-                new ByteArrayInputStream(output.toByteArray()), password));
+        BackupArchive.write(output, source, password);
+        GarageStore.Snapshot decoded = BackupArchive.read(
+                new ByteArrayInputStream(output.toByteArray()), password);
 
         try (GarageStore destination = new GarageStore(context, name, name)) {
             destination.save(decoded);
             GarageStore.Snapshot restored = destination.load();
             assertEquals(cars.toString(), restored.cars.toString());
             assertEquals(events.toString(), restored.events.toString());
+            assertEquals(notebook.toString(), restored.notebook.toString());
+            assertEquals("dark", restored.theme);
         } finally {
             context.deleteDatabase(name);
         }
@@ -48,6 +52,25 @@ public final class EncryptedBackupTest {
         expectRejected(encoded, "другой пароль".toCharArray());
         encoded[encoded.length - 1] ^= 1;
         expectRejected(encoded, password);
+    }
+
+    @Test public void streamingBackupRejectsMissingEndAndReadsLegacy() throws Exception {
+        char[] password = "тестовый пароль".toCharArray();
+        GarageStore.Snapshot source = new GarageStore.Snapshot(new JSONArray(), new JSONArray(), 0);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        BackupArchive.write(output, source, password);
+        byte[] bytes = output.toByteArray();
+        try {
+            BackupArchive.read(new ByteArrayInputStream(bytes, 0, bytes.length - 1), password);
+            fail("Truncated streaming archive was accepted");
+        } catch (java.io.IOException expected) {
+            // Expected incomplete authentication frame.
+        }
+
+        output.reset();
+        EncryptedBackup.write(output, BackupSnapshot.encode(source), password);
+        assertEquals(0, BackupArchive.read(
+                new ByteArrayInputStream(output.toByteArray()), password).cars.length());
     }
 
     private void expectRejected(byte[] encoded, char[] password) throws Exception {

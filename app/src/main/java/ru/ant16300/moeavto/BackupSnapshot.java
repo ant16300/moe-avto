@@ -22,9 +22,13 @@ final class BackupSnapshot {
 
     static GarageStore.Snapshot decode(String value) throws JSONException {
         JSONObject data = new JSONObject(value);
-        JSONArray cars = data.getJSONArray("cars");
-        JSONArray events = data.getJSONArray("events");
-        int selected = data.getInt("selected");
+        return validate(data.getJSONArray("cars"), data.getJSONArray("events"),
+                data.has("notebook") ? data.getJSONArray("notebook") : new JSONArray(),
+                data.getInt("selected"), data.optString("theme", "system"));
+    }
+
+    static GarageStore.Snapshot validate(JSONArray cars, JSONArray events, JSONArray notebook,
+            int selected, String theme) throws JSONException {
         if (selected < 0 || selected >= Math.max(1, cars.length())) {
             throw new JSONException("Invalid active car");
         }
@@ -46,11 +50,9 @@ final class BackupSnapshot {
                 throw new JSONException("Invalid event");
             }
         }
-        String theme = data.optString("theme", "system");
         if (!"light".equals(theme) && !"dark".equals(theme) && !"system".equals(theme)) {
             throw new JSONException("Invalid theme");
         }
-        JSONArray notebook = data.has("notebook") ? data.getJSONArray("notebook") : new JSONArray();
         Set<String> ids = new HashSet<>();
         for (int i = 0; i < notebook.length(); i++) {
             JSONObject note = notebook.getJSONObject(i);

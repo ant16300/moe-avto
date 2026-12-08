@@ -97,15 +97,8 @@ final class BackupController {
     }
 
     private void transfer(Uri uri, boolean export, char[] password) {
-        String payload;
-        try {
-            payload = export ? BackupSnapshot.encode(new GarageStore.Snapshot(
-                    activity.cars, activity.events, activity.selected, activity.theme, activity.notebook)) : null;
-        } catch (org.json.JSONException error) {
-            Arrays.fill(password, '\0');
-            toast("Не удалось подготовить копию");
-            return;
-        }
+        GarageStore.Snapshot source = export ? new GarageStore.Snapshot(activity.cars,
+                activity.events, activity.selected, activity.theme, activity.notebook) : null;
         worker.execute(() -> {
             try {
                 if (export) {
@@ -113,7 +106,7 @@ final class BackupController {
                         if (output == null) {
                             throw new IOException("No output stream");
                         }
-                        EncryptedBackup.write(output, payload, password);
+                        BackupArchive.write(output, source, password);
                     }
                     onScreen(() -> toast("Резервная копия сохранена"));
                 } else {
@@ -122,7 +115,7 @@ final class BackupController {
                         if (input == null) {
                             throw new IOException("No input stream");
                         }
-                        snapshot = BackupSnapshot.decode(EncryptedBackup.read(input, password));
+                        snapshot = BackupArchive.read(input, password);
                     }
                     onScreen(() -> confirm(snapshot));
                 }
