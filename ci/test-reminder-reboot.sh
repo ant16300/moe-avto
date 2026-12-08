@@ -9,6 +9,9 @@ grep -Fq 'OK (1 test)' /tmp/moe-avto-reboot-preparation.log
 # Instrumentation stops the target process. Launch it normally before testing boot delivery.
 adb shell am start -W -n "$package/.MainActivity" >/dev/null
 adb shell dumpsys package "$package" | sed -n '/User 0:.*stopped=/p'
+# PackageManager batches writes to package-restrictions.xml after the first launch.
+sleep 15
+adb shell sync
 
 if timeout 10 adb exec-out run-as "$package" cat shared_prefs/reminder_delivery.xml 2>/dev/null | grep -Fq ci-reboot; then
   printf '%s\n' 'Reminder was already delivered before reboot' >&2

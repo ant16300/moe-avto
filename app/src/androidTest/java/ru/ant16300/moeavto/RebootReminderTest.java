@@ -20,7 +20,7 @@ public final class RebootReminderTest {
             JSONObject reminder = new JSONObject().put("id", "ci-reboot").put("kind", "reminder")
                     .put("car", snapshot.cars.getJSONObject(snapshot.selected).getString("id"))
                     .put("title", "Проверка уведомления после перезагрузки")
-                    .put("date", System.currentTimeMillis() + 20_000);
+                    .put("date", System.currentTimeMillis() + 40_000);
             snapshot.notebook.put(reminder);
             store.save(snapshot);
         }
