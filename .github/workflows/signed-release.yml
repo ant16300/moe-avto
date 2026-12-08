@@ -44,6 +44,7 @@ jobs:
           unset MOE_AVTO_KEYSTORE_BASE64
           gradle --no-daemon :app:assembleRelease --stacktrace
           apk=app/build/outputs/apk/release/app-release.apk
+          bash ci/check-apk.sh "$apk"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           verified="$("$apksigner" verify --verbose --print-certs "$apk")"
           actual="$(awk -F ': ' '/Signer #1 certificate SHA-256 digest:/ {print $2}' <<< "$verified")"

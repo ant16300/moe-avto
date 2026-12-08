@@ -29,3 +29,7 @@ done
 if [[ "$RUN_UPGRADE" == true ]]; then
   bash ci/test-upgrade.sh
 fi
+
+if [[ "$RUN_UPGRADE" == true ]]; then
+  bash ci/test-reminder-reboot.sh
+fi
