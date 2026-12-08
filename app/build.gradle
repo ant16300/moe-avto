@@ -1,5 +1,53 @@
-plugins { id 'com.android.application' }
-android { namespace 'ru.ant16300.moeavto'; compileSdk 35
- defaultConfig { applicationId 'ru.ant16300.moeavto'; minSdk 26; targetSdk 35; versionCode 1; versionName '1.0.0' }
- compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+plugins {
+    id 'com.android.application'
+}
+
+def releaseSigning = [
+    path: System.getenv('MOE_AVTO_KEYSTORE'),
+    storePassword: System.getenv('MOE_AVTO_STORE_PASSWORD'),
+    keyAlias: System.getenv('MOE_AVTO_KEY_ALIAS'),
+    keyPassword: System.getenv('MOE_AVTO_KEY_PASSWORD')
+]
+
+android {
+    namespace 'ru.ant16300.moeavto'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'ru.ant16300.moeavto'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+
+    signingConfigs {
+        if (releaseSigning.values().every { it }) {
+            release {
+                storeFile file(releaseSigning.path)
+                storePassword releaseSigning.storePassword
+                keyAlias releaseSigning.keyAlias
+                keyPassword releaseSigning.keyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (signingConfigs.findByName('release') != null) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
 }
