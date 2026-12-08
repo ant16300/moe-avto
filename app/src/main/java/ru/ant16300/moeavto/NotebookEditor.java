@@ -149,6 +149,9 @@ final class NotebookEditor {
             if (old != null) fields[i].setText(old.optString("field" + i));
         }
         if (recognized != null && section == Section.DOCUMENTS) {
+            title.setText(recognized.documentTitle);
+            fields[0].setText(recognized.documentNumber);
+            fields[1].setText(recognized.documentEnd);
             fields[3].setSingleLine(false);
             fields[3].setMaxLines(8);
             fields[3].setText(recognized.text);

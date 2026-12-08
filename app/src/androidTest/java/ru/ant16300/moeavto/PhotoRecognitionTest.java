@@ -55,6 +55,15 @@ public final class PhotoRecognitionTest {
         }
     }
 
+    @Test public void fillsOnlyLabeledExpiryForVehicleDocument() {
+        PhotoRecognition.Result result = new PhotoRecognition.Result(
+                "Свидетельство о регистрации\n99 АВ 123456\nВыдано 08.12.2021\nДействительно до 08.12.2031", "");
+        assertEquals("СТС", result.documentTitle);
+        assertEquals("99 АВ 123456", result.documentNumber);
+        assertEquals("08.12.2031", result.documentEnd);
+        assertEquals("", new PhotoRecognition.Result("Выдано 08.12.2021", "").documentEnd);
+    }
+
     @Test public void parsesRussianReceiptAmountAndDate() {
         PhotoRecognition.Result result = new PhotoRecognition.Result(
                 "КАССОВЫЙ ЧЕК\n08.12.2026\nИТОГО 1 420,50 руб.", "");

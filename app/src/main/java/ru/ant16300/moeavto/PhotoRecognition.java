@@ -27,6 +27,11 @@ final class PhotoRecognition {
     private static final Pattern DATE = Pattern.compile(
             "(?<![0-9])([0-3][0-9])[./-]([01][0-9])[./-]((?:19|20)[0-9]{2})(?![0-9])");
     private static final Pattern ODOMETER = Pattern.compile("(?<![0-9])([0-9]{1,9})(?![0-9])");
+    private static final Pattern DOCUMENT_NUMBER = Pattern.compile(
+            "(?iu)(?<![0-9A-ZА-Я])(?:[0-9]{2}[ \u00a0]*[A-ZА-Я]{2}|[0-9]{4})[ \u00a0]*[0-9]{6}(?![0-9])");
+    private static final Pattern DOCUMENT_END = Pattern.compile(
+            "(?iu)(?:ДЕЙСТВУЕТ|ДЕЙСТВИТЕЛЕН|ДЕЙСТВИТЕЛЬНО|СРОК ДЕЙСТВИЯ)\\s*ДО"
+                    + "[ \t:]*([0-3][0-9])[./-]([01][0-9])[./-]((?:19|20)[0-9]{2})");
     static final String[] DOCUMENT_TYPES = {"Чек", "Заказ-наряд", "Одометр", "Автомобильный документ"};
 
     private PhotoRecognition() {}
@@ -144,6 +149,9 @@ final class PhotoRecognition {
         final String amount;
         final String date;
         final String mileage;
+        final String documentTitle;
+        final String documentNumber;
+        final String documentEnd;
 
         Result(String text, String image) {
             this.text = text;
@@ -155,6 +163,17 @@ final class PhotoRecognition {
                     detectedDate.group(1), detectedDate.group(2), detectedDate.group(3)) : "";
             Matcher detectedMileage = ODOMETER.matcher(text.replaceAll("(?<=[0-9])[ \\u00a0](?=[0-9])", ""));
             mileage = detectedMileage.find() ? detectedMileage.group(1) : "";
+            String normalized = text.toUpperCase(Locale.ROOT).replaceAll("\\s+", " ");
+            if (normalized.contains("СВИДЕТЕЛЬСТВО О РЕГИСТРАЦИИ")) documentTitle = "СТС";
+            else if (normalized.contains("ПАСПОРТ ТРАНСПОРТНОГО СРЕДСТВА")) documentTitle = "ПТС";
+            else if (normalized.contains("ВОДИТЕЛЬСКОЕ УДОСТОВЕРЕНИЕ")) documentTitle = "Водительское удостоверение";
+            else if (normalized.contains("ОСАГО")) documentTitle = "ОСАГО";
+            else documentTitle = "";
+            Matcher detectedNumber = DOCUMENT_NUMBER.matcher(text);
+            documentNumber = detectedNumber.find() ? detectedNumber.group() : "";
+            Matcher detectedEnd = DOCUMENT_END.matcher(normalized);
+            documentEnd = detectedEnd.find() ? detectedEnd.group(1) + "." + detectedEnd.group(2)
+                    + "." + detectedEnd.group(3) : "";
         }
     }
 }
