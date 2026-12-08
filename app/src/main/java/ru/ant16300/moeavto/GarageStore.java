@@ -24,17 +24,21 @@ final class GarageStore extends SQLiteOpenHelper {
     }
 
     GarageStore(Context context, String database, String preferences) {
-        super(context, database, null, 1);
+        super(context, database, null, 2);
         legacy = context.getSharedPreferences(preferences, Context.MODE_PRIVATE);
     }
 
     @Override public void onCreate(SQLiteDatabase database) {
         database.execSQL("CREATE TABLE garage (id INTEGER PRIMARY KEY CHECK(id = 1), "
-                + "cars TEXT NOT NULL, events TEXT NOT NULL, selected INTEGER NOT NULL)");
+                + "cars TEXT NOT NULL, events TEXT NOT NULL, selected INTEGER NOT NULL, theme TEXT NOT NULL DEFAULT 'system')");
     }
 
     @Override public void onUpgrade(SQLiteDatabase database, int oldVersion, int newVersion) {
-        throw new SQLiteException("Unsupported migration " + oldVersion + " -> " + newVersion);
+        if (oldVersion == 1 && newVersion == 2) {
+            database.execSQL("ALTER TABLE garage ADD COLUMN theme TEXT NOT NULL DEFAULT 'system'");
+        } else {
+            throw new SQLiteException("Unsupported migration " + oldVersion + " -> " + newVersion);
+        }
     }
 
     Snapshot load() {
@@ -60,17 +64,21 @@ final class GarageStore extends SQLiteOpenHelper {
 
     private Snapshot read(SQLiteDatabase database) throws JSONException {
         try (Cursor cursor = database.rawQuery(
-                "SELECT cars, events, selected FROM garage WHERE id = 1", null)) {
+                "SELECT cars, events, selected, theme FROM garage WHERE id = 1", null)) {
             if (!cursor.moveToFirst()) {
                 return null;
             }
             return new Snapshot(new JSONArray(cursor.getString(0)),
-                    new JSONArray(cursor.getString(1)), cursor.getInt(2));
+                    new JSONArray(cursor.getString(1)), cursor.getInt(2), cursor.getString(3));
         }
     }
 
-    void save(JSONArray cars, JSONArray events, int selected) {
-        write(getWritableDatabase(), new Snapshot(cars, events, selected));
+    void save(JSONArray cars, JSONArray events, int selected, String theme) {
+        save(new Snapshot(cars, events, selected, theme));
+    }
+
+    void save(Snapshot snapshot) {
+        write(getWritableDatabase(), snapshot);
     }
 
     private void write(SQLiteDatabase database, Snapshot snapshot) {
@@ -78,6 +86,7 @@ final class GarageStore extends SQLiteOpenHelper {
         values.put("cars", snapshot.cars.toString());
         values.put("events", snapshot.events.toString());
         values.put("selected", snapshot.selected);
+        values.put("theme", snapshot.theme);
         values.put("id", 1);
         if (database.insertWithOnConflict("garage", null, values,
                 SQLiteDatabase.CONFLICT_REPLACE) == -1) {
@@ -89,11 +98,17 @@ final class GarageStore extends SQLiteOpenHelper {
         final JSONArray cars;
         final JSONArray events;
         final int selected;
+        final String theme;
 
         Snapshot(JSONArray cars, JSONArray events, int selected) {
+            this(cars, events, selected, "system");
+        }
+
+        Snapshot(JSONArray cars, JSONArray events, int selected, String theme) {
             this.cars = cars;
             this.events = events;
             this.selected = selected;
+            this.theme = theme;
         }
     }
 }

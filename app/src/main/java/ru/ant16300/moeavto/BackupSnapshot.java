@@ -15,6 +15,7 @@ final class BackupSnapshot {
         data.put("cars", snapshot.cars);
         data.put("events", snapshot.events);
         data.put("selected", snapshot.selected);
+        data.put("theme", snapshot.theme);
         return data.toString();
     }
 
@@ -44,6 +45,10 @@ final class BackupSnapshot {
                 throw new JSONException("Invalid event");
             }
         }
-        return new GarageStore.Snapshot(cars, events, selected);
+        String theme = data.optString("theme", "system");
+        if (!"light".equals(theme) && !"dark".equals(theme) && !"system".equals(theme)) {
+            throw new JSONException("Invalid theme");
+        }
+        return new GarageStore.Snapshot(cars, events, selected, theme);
     }
 }

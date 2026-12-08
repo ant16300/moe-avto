@@ -100,7 +100,7 @@ final class BackupController {
         String payload;
         try {
             payload = export ? BackupSnapshot.encode(new GarageStore.Snapshot(
-                    activity.cars, activity.events, activity.selected)) : null;
+                    activity.cars, activity.events, activity.selected, activity.theme)) : null;
         } catch (org.json.JSONException error) {
             Arrays.fill(password, '\0');
             toast("Не удалось подготовить копию");

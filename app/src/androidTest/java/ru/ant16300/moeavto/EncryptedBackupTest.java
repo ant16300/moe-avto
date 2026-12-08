@@ -31,7 +31,7 @@ public final class EncryptedBackupTest {
                 new ByteArrayInputStream(output.toByteArray()), password));
 
         try (GarageStore destination = new GarageStore(context, name, name)) {
-            destination.save(decoded.cars, decoded.events, decoded.selected);
+            destination.save(decoded);
             GarageStore.Snapshot restored = destination.load();
             assertEquals(cars.toString(), restored.cars.toString());
             assertEquals(events.toString(), restored.events.toString());

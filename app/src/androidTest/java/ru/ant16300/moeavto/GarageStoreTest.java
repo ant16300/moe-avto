@@ -39,7 +39,7 @@ public final class GarageStoreTest {
             assertEquals(events, imported.events.toString());
             assertEquals(1, imported.selected);
             imported.cars.getJSONObject(0).put("km", 42);
-            store.save(imported.cars, imported.events, 0);
+            store.save(imported.cars, imported.events, 0, "dark");
         }
 
         try (GarageStore reopened = new GarageStore(context, testName, testName)) {
@@ -48,6 +48,7 @@ public final class GarageStoreTest {
             assertEquals("b", saved.cars.getJSONObject(1).getString("id"));
             assertEquals(events, saved.events.toString());
             assertEquals(0, saved.selected);
+            assertEquals("dark", saved.theme);
         }
     }
 

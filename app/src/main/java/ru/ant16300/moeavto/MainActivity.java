@@ -12,33 +12,64 @@ public class MainActivity extends Activity {
  BackupController backup;
  JSONArray cars, events;
  int selected;
+ String theme = "system";
+ private int screen;
 
- int bg=0xff101b20, panel=0xff20343a, accent=0xff80dfcf;
+ private int bg, panel, accent, foreground, secondary, buttonText;
+ private boolean dark;
+
  @Override public void onCreate(Bundle state) {
   super.onCreate(state);
   store = new GarageStore(this);
   backup = new BackupController(this);
   try {
    reload();
-   show();
+   applyTheme();
+   screen = state == null ? 0 : state.getInt("screen");
+   openScreen(screen);
   } catch (RuntimeException error) {
    android.util.Log.e("MoeAvto", "Could not read the garage", error);
-   base();
+   applyTheme();
+   base(false);
    label("Не удалось открыть журнал. Данные не были заменены.", 20);
   }
  }
 
+ @Override protected void onSaveInstanceState(Bundle state) {
+  state.putInt("screen", screen);
+  super.onSaveInstanceState(state);
+ }
+
+ private void applyTheme() {
+  int mode = getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+  dark = "dark".equals(theme) || ("system".equals(theme)
+    && mode == android.content.res.Configuration.UI_MODE_NIGHT_YES);
+  setTheme(dark ? R.style.Theme_MoeAvto_Dark : R.style.Theme_MoeAvto_Light);
+  bg = dark ? 0xff10191e : 0xffeff5f5;
+  panel = dark ? 0xff1d3036 : 0xffffffff;
+  accent = dark ? 0xff81e3cf : 0xff0a695c;
+  foreground = dark ? 0xfff0f7f6 : 0xff15282d;
+  secondary = dark ? 0xffb0c6c7 : 0xff486065;
+  buttonText = dark ? 0xff092a27 : Color.WHITE;
+  androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+  androidx.core.view.WindowInsetsControllerCompat controller =
+    androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+  controller.setAppearanceLightStatusBars(!dark);
+  controller.setAppearanceLightNavigationBars(!dark);
+ }
+
  private void reload() {
   GarageStore.Snapshot snapshot = store.load();
+  theme = snapshot.theme;
   cars = snapshot.cars;
   events = snapshot.events;
   selected = Math.max(0, Math.min(snapshot.selected, cars.length() - 1));
  }
 
  void restore(GarageStore.Snapshot snapshot) {
-  store.save(snapshot.cars, snapshot.events, snapshot.selected);
+  store.save(snapshot);
   reload();
-  show();
+  recreate();
  }
 
  @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -51,12 +82,195 @@ public class MainActivity extends Activity {
   store.close();
   super.onDestroy();
  }
- int dp(int n){return (int)(n*getResources().getDisplayMetrics().density);}
- TextView label(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(Color.WHITE);t.setPadding(dp(8),dp(10),dp(8),dp(10));root.addView(t);return t;}
- void button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(accent);root.addView(b,new LinearLayout.LayoutParams(-1,-2));b.setOnClickListener(v->action.run());}
- void base(){ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(32),dp(16),dp(32));root.setBackgroundColor(bg);scroll.addView(root);setContentView(scroll);}
- JSONObject car(){return cars.optJSONObject(selected);}
- void show(){base();label("Моё авто",30);if(cars.length()==0){label("Добавьте первый автомобиль",18);}else{JSONObject c=car();label(c.optString("name"),24);label("Пробег: "+c.optLong("km")+" км",18);double total=0;for(int i=0;i<events.length();i++){JSONObject e=events.optJSONObject(i);if(e.optString("car").equals(c.optString("id")))total+=e.optDouble("cost",0);}label("Всего расходов: "+String.format(java.util.Locale.forLanguageTag("ru"),"%.2f ₽",total),20);showFuel(c);button("Добавить событие",()->event(-1));button("История обслуживания и расходов",()->history());button("Выбрать автомобиль", this::choose);button("Редактировать автомобиль", () -> editCar(selected));}button("Добавить автомобиль",()->addCar());button("Резервная копия", backup::choose);}
+ int dp(int value) {
+  return Math.round(value * getResources().getDisplayMetrics().density);
+ }
+
+ private TextView text(LinearLayout parent, String value, int size, int color, boolean bold) {
+  TextView view = new TextView(this);
+  view.setText(value);
+  view.setTextSize(size);
+  view.setTextColor(color);
+  if (bold) view.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+  LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+  params.bottomMargin = dp(8);
+  parent.addView(view, params);
+  return view;
+ }
+
+ private TextView label(String value, int size) {
+  return text(root, value, size, foreground, size >= 20);
+ }
+
+ private android.graphics.drawable.Drawable surface(int color, int radius, boolean clickable) {
+  android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+  shape.setColor(color);
+  shape.setCornerRadius(dp(radius));
+  if (!clickable) return shape;
+  return new android.graphics.drawable.RippleDrawable(
+    android.content.res.ColorStateList.valueOf(dark ? 0x28ffffff : 0x22005347), shape, null);
+ }
+
+ private void action(String value, Runnable onClick, boolean primary) {
+  Button button = new Button(this);
+  button.setText(value);
+  button.setTextSize(15);
+  button.setAllCaps(false);
+  button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+  button.setTextColor(primary ? buttonText : foreground);
+  button.setBackground(surface(primary ? accent : panel, 16, true));
+  button.setMinHeight(dp(52));
+  button.setPadding(dp(16), dp(12), dp(16), dp(12));
+  LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+  params.bottomMargin = dp(10);
+  root.addView(button, params);
+  button.setOnClickListener(v -> onClick.run());
+ }
+
+ private void button(String value, Runnable onClick) {
+  action(value, onClick, false);
+ }
+
+ private LinearLayout card() {
+  LinearLayout card = new LinearLayout(this);
+  card.setOrientation(LinearLayout.VERTICAL);
+  card.setPadding(dp(18), dp(16), dp(18), dp(12));
+  card.setBackground(surface(panel, 22, false));
+  LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+  params.bottomMargin = dp(14);
+  root.addView(card, params);
+  return card;
+ }
+
+ private void base(boolean navigation) {
+  LinearLayout frame = new LinearLayout(this);
+  frame.setOrientation(LinearLayout.VERTICAL);
+  frame.setBackgroundColor(bg);
+  androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(frame, (view, insets) -> {
+   androidx.core.graphics.Insets edges = insets.getInsets(
+     androidx.core.view.WindowInsetsCompat.Type.systemBars()
+       | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+   view.setPadding(edges.left, edges.top, edges.right, edges.bottom);
+   return insets;
+  });
+  ScrollView scroll = new ScrollView(this);
+  scroll.setFillViewport(true);
+  frame.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+  root = new LinearLayout(this);
+  root.setOrientation(LinearLayout.VERTICAL);
+  root.setPadding(dp(20), dp(18), dp(20), dp(12));
+  scroll.addView(root);
+  if (navigation) {
+   HorizontalScrollView bar = new HorizontalScrollView(this);
+   bar.setFillViewport(true);
+   bar.setHorizontalScrollBarEnabled(false);
+   bar.setBackgroundColor(panel);
+   LinearLayout tabs = new LinearLayout(this);
+   tabs.setGravity(Gravity.CENTER);
+   bar.addView(tabs);
+   String[] names = {"Гараж", "Журнал", "Ещё"};
+   for (int i = 0; i < names.length; i++) {
+    int index = i;
+    Button tab = new Button(this, null, android.R.attr.borderlessButtonStyle);
+    tab.setText(names[i]);
+    tab.setAllCaps(false);
+    tab.setSingleLine(true);
+    tab.setTextColor(i == screen ? accent : foreground);
+    tab.setSelected(i == screen);
+    tab.setMinHeight(dp(56));
+    tab.setOnClickListener(v -> openScreen(index));
+    tabs.addView(tab, new LinearLayout.LayoutParams(-2, -2, 1));
+   }
+   frame.addView(bar);
+  }
+  setContentView(frame);
+  androidx.core.view.ViewCompat.requestApplyInsets(frame);
+ }
+
+ private void openScreen(int page) {
+  if (page == 1) history();
+  else if (page == 2) settings();
+  else show();
+ }
+
+ JSONObject car() {
+  return cars.optJSONObject(selected);
+ }
+
+ void show() {
+  screen = 0;
+  base(true);
+  label("Моё авто", 32);
+  if (cars.length() == 0) {
+   LinearLayout welcome = card();
+   text(welcome, "Ваш гараж пока пуст", 24, foreground, true);
+   text(welcome, "Добавьте автомобиль, чтобы записывать пробег, обслуживание и расходы.", 16, secondary, false);
+   action("Добавить автомобиль", this::addCar, true);
+   return;
+  }
+  JSONObject vehicle = car();
+  LinearLayout summary = card();
+  text(summary, vehicle.optString("name"), 26, foreground, true);
+  text(summary, number(vehicle.optLong("km")) + " км", 20, accent, true);
+  String details = vehicle.optString("type");
+  if (!vehicle.optString("year").isEmpty()) details += " · " + vehicle.optString("year");
+  if (!details.isEmpty()) text(summary, details, 15, secondary, false);
+  action("Добавить событие", () -> event(-1), true);
+
+  java.math.BigDecimal total = java.math.BigDecimal.ZERO;
+  for (int i = 0; i < events.length(); i++) {
+   JSONObject record = events.optJSONObject(i);
+   if (belongsToCar(record)) total = total.add(java.math.BigDecimal.valueOf(record.optDouble("cost", 0)));
+  }
+  LinearLayout spending = card();
+  text(spending, "Расходы по журналу", 17, secondary, false);
+  text(spending, number(total) + " ₽", 25, foreground, true);
+  showFuel(vehicle);
+  button("Выбрать автомобиль", this::choose);
+  button("Редактировать автомобиль", () -> editCar(selected));
+  button("Добавить автомобиль", this::addCar);
+ }
+
+ private String number(Number value) {
+  java.text.NumberFormat format = java.text.NumberFormat.getNumberInstance(java.util.Locale.forLanguageTag("ru"));
+  format.setMaximumFractionDigits(2);
+  return format.format(value);
+ }
+
+ private void settings() {
+  screen = 2;
+  base(true);
+  label("Ещё", 32);
+  button("Резервная копия", backup::choose);
+  button("Оформление", this::chooseTheme);
+  button("О приложении", () -> new AlertDialog.Builder(this).setTitle("Моё авто")
+    .setMessage("Твой автомобиль под контролем\n\nВерсия "
+      + getVersionName() + "\nРазработчик — Антон Ильинов\n\nЖурнал хранится на этом устройстве."
+      + " Резервные копии шифруются паролем. Отчёт передаётся только после выбора приложения в меню отправки.")
+    .setPositiveButton("Закрыть", null).show());
+ }
+
+ private String getVersionName() {
+  try {
+   return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+  } catch (android.content.pm.PackageManager.NameNotFoundException error) {
+   throw new IllegalStateException(error);
+  }
+ }
+
+ private void chooseTheme() {
+  String[] keys = {"system", "light", "dark"};
+  int selectedTheme = java.util.Arrays.asList(keys).indexOf(theme);
+  new AlertDialog.Builder(this).setTitle("Оформление")
+    .setSingleChoiceItems(new String[]{"Как в системе", "Светлая", "Тёмная"}, selectedTheme,
+      (dialog, index) -> {
+       if (persist(() -> theme = keys[index])) {
+        dialog.dismiss();
+        recreate();
+       }
+      }).setNegativeButton("Отмена", null).show();
+ }
+
  EditText field(LinearLayout l,String hint,boolean numeric){EditText e=new EditText(this);e.setHint(hint);e.setSingleLine(true);if(numeric)e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);l.addView(e);return e;}
  LinearLayout fields(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(20),dp(8),dp(20),dp(8));return l;}
  void addCar() {
@@ -69,7 +283,23 @@ public class MainActivity extends Activity {
   EditText name = field(fields, "Марка и модель", false);
   EditText km = field(fields, "Пробег, км", true);
   km.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+  Spinner type = new Spinner(this);
+  String[] types = {"Легковой", "Грузовой", "Мотоцикл", "Прицеп"};
+  type.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, types));
+  fields.addView(type);
+  EditText year = field(fields, "Год выпуска", true);
+  year.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+  EditText vin = field(fields, "VIN", false);
+  EditText number = field(fields, "Госномер", false);
+  EditText engine = field(fields, "Двигатель и топливо", false);
+  EditText transmission = field(fields, "Коробка передач", false);
   if (existing != null) {
+   type.setSelection(Math.max(0, java.util.Arrays.asList(types).indexOf(existing.optString("type"))));
+   year.setText(existing.optString("year"));
+   vin.setText(existing.optString("vin"));
+   number.setText(existing.optString("plate"));
+   engine.setText(existing.optString("engine"));
+   transmission.setText(existing.optString("transmission"));
    name.setText(existing.optString("name"));
    km.setText(existing.optString("km"));
   }
@@ -89,9 +319,22 @@ public class MainActivity extends Activity {
       km.setError("Укажите пробег целым числом");
       return;
      }
+     String productionYear = year.getText().toString().trim();
+     if (!productionYear.isEmpty() && (!productionYear.matches("[0-9]{4}")
+       || Integer.parseInt(productionYear) < 1886
+       || Integer.parseInt(productionYear) > java.time.Year.now().getValue() + 1)) {
+      year.setError("Проверьте год выпуска");
+      return;
+     }
      if (persist(() -> {
       JSONObject updated = existing == null ? new JSONObject() : new JSONObject(existing.toString());
       updated.put("name", model);
+      updated.put("type", type.getSelectedItem().toString());
+      updated.put("year", productionYear);
+      updated.put("vin", vin.getText().toString().trim());
+      updated.put("plate", number.getText().toString().trim());
+      updated.put("engine", engine.getText().toString().trim());
+      updated.put("transmission", transmission.getText().toString().trim());
       updated.put("km", mileage);
       if (existing == null) {
        updated.put("id", java.util.UUID.randomUUID().toString());
@@ -124,12 +367,15 @@ public class MainActivity extends Activity {
  private void showFuel(JSONObject vehicle) {
   java.util.Map<String, FuelStatistics.Result> summaries =
     FuelStatistics.calculate(events, vehicle.optString("id"));
+  if (summaries.isEmpty()) return;
+  LinearLayout consumption = card();
+  text(consumption, "Расход топлива и энергии", 17, secondary, false);
   for (java.util.Map.Entry<String, FuelStatistics.Result> entry : summaries.entrySet()) {
    boolean electric = "Электричество".equals(entry.getKey());
    FuelStatistics.Result result = entry.getValue();
-   label(entry.getKey() + " · " + result.quantityPer100Km.toPlainString().replace('.', ',')
+   text(consumption, entry.getKey() + " · " + number(result.quantityPer100Km)
      + (electric ? " кВт·ч/100 км" : " л/100 км") + " · "
-     + result.costPerKm.toPlainString().replace('.', ',') + " ₽/км", 16);
+     + number(result.costPerKm) + " ₽/км", 16, foreground, true);
   }
  }
 
@@ -303,7 +549,7 @@ public class MainActivity extends Activity {
  private boolean persist(Change change) {
   try {
    change.apply();
-   store.save(cars, events, selected);
+   store.save(cars, events, selected, theme);
    return true;
   } catch (JSONException | RuntimeException error) {
    android.util.Log.e("MoeAvto", "Could not save garage", error);
@@ -318,9 +564,15 @@ public class MainActivity extends Activity {
  }
 
  void history() {
-  base();
-  label("История", 26);
-  button("Назад", this::show);
+  screen = 1;
+  base(true);
+  label("Журнал", 32);
+  if (car() == null) {
+   label("Добавьте автомобиль, чтобы вести журнал", 17);
+   button("Добавить автомобиль", this::addCar);
+   return;
+  }
+  action("Добавить событие", () -> event(-1), true);
   button("Поделиться отчётом", this::chooseReport);
   java.util.List<Integer> matching = new java.util.ArrayList<>();
   for (int i = events.length() - 1; i >= 0; i--) {
