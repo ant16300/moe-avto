@@ -358,6 +358,7 @@ public class MainActivity extends Activity {
   text(spending, number(total) + " ₽", 25, foreground, true);
   button("Статистика расходов", () -> spending(false, java.time.YearMonth.now()));
   showFuel(vehicle);
+  button("История цен на топливо", () -> fuel(defaultFuel()));
   showReminders();
   button("Выбрать автомобиль", this::choose);
   button("Редактировать автомобиль", () -> editCar(selected));
@@ -365,7 +366,7 @@ public class MainActivity extends Activity {
   button("Добавить автомобиль", this::addCar);
  }
 
- private String number(Number value) {
+ String number(Number value) {
   java.text.NumberFormat format = java.text.NumberFormat.getNumberInstance(java.util.Locale.forLanguageTag("ru"));
   format.setMaximumFractionDigits(2);
   return format.format(value);
@@ -374,6 +375,20 @@ public class MainActivity extends Activity {
  int accentColor() { return accent; }
  int foregroundColor() { return foreground; }
  int secondaryColor() { return secondary; }
+
+ private String defaultFuel() {
+  String vehicleFuel = car().optString("engine").toLowerCase(java.util.Locale.forLanguageTag("ru"));
+  if (vehicleFuel.contains("электр")) return "Электричество";
+  if (vehicleFuel.contains("дизел")) return "Дизель";
+  if (vehicleFuel.contains("газ") || vehicleFuel.contains("гбо")) return "Газ";
+  return "Бензин";
+ }
+
+ void fuel(String type) {
+  screen = 0;
+  base(true);
+  new FuelScreen(this, type).render();
+ }
 
  void spending(boolean yearly, java.time.YearMonth month) {
   screen = 0;
@@ -691,6 +706,21 @@ public class MainActivity extends Activity {
     .ofPattern("dd.MM.uuuu", java.util.Locale.ROOT)
     .withResolverStyle(java.time.format.ResolverStyle.STRICT);
   EditText date = field(fields, "Дата, ДД.ММ.ГГГГ", false);
+  Button calendar = new Button(this);
+  calendar.setText("Выбрать дату в календаре");
+  calendar.setAllCaps(false);
+  calendar.setOnClickListener(v -> {
+   java.time.LocalDate initial;
+   try {
+    initial = java.time.LocalDate.parse(date.getText().toString().trim(), dates);
+   } catch (java.time.DateTimeException error) {
+    initial = java.time.LocalDate.now();
+   }
+   new DatePickerDialog(this, (picker, year, month, day) -> date.setText(
+     java.time.LocalDate.of(year, month + 1, day).format(dates)), initial.getYear(),
+     initial.getMonthValue() - 1, initial.getDayOfMonth()).show();
+  });
+  fields.addView(calendar);
   java.time.ZoneId zone = java.time.ZoneId.systemDefault();
   date.setText((existing == null ? java.time.LocalDate.now(zone)
     : java.time.Instant.ofEpochMilli(existing.optLong("time")).atZone(zone).toLocalDate()).format(dates));
