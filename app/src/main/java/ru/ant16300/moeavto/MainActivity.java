@@ -9,6 +9,7 @@ import org.json.*;
 public class MainActivity extends Activity {
  LinearLayout root;
  GarageStore store;
+ BackupController backup;
  JSONArray cars, events;
  int selected;
 
@@ -16,6 +17,7 @@ public class MainActivity extends Activity {
  @Override public void onCreate(Bundle state) {
   super.onCreate(state);
   store = new GarageStore(this);
+  backup = new BackupController(this);
   try {
    reload();
    show();
@@ -42,7 +44,19 @@ public class MainActivity extends Activity {
   }
  }
 
+ void restore(GarageStore.Snapshot snapshot) {
+  store.save(snapshot.cars, snapshot.events, snapshot.selected);
+  reload();
+  show();
+ }
+
+ @Override protected void onActivityResult(int request, int result, Intent data) {
+  super.onActivityResult(request, result, data);
+  backup.onResult(request, result, data);
+ }
+
  @Override protected void onDestroy() {
+  backup.close();
   store.close();
   super.onDestroy();
  }
@@ -51,7 +65,7 @@ public class MainActivity extends Activity {
  void button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(accent);root.addView(b,new LinearLayout.LayoutParams(-1,-2));b.setOnClickListener(v->action.run());}
  void base(){ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(16),dp(32),dp(16),dp(32));root.setBackgroundColor(bg);scroll.addView(root);setContentView(scroll);}
  JSONObject car(){return cars.optJSONObject(selected);}
- void show(){base();label("Моё авто",30);if(cars.length()==0){label("Добавьте первый автомобиль",18);}else{JSONObject c=car();label(c.optString("name"),24);label("Пробег: "+c.optLong("km")+" км",18);double total=0;for(int i=0;i<events.length();i++){JSONObject e=events.optJSONObject(i);if(e.optString("car").equals(c.optString("id")))total+=e.optDouble("cost",0);}label("Всего расходов: "+String.format(java.util.Locale.forLanguageTag("ru"),"%.2f ₽",total),20);button("Добавить событие",()->event());button("История обслуживания и расходов",()->history());button("Выбрать автомобиль",()->choose());}button("Добавить автомобиль",()->addCar());}
+ void show(){base();label("Моё авто",30);if(cars.length()==0){label("Добавьте первый автомобиль",18);}else{JSONObject c=car();label(c.optString("name"),24);label("Пробег: "+c.optLong("km")+" км",18);double total=0;for(int i=0;i<events.length();i++){JSONObject e=events.optJSONObject(i);if(e.optString("car").equals(c.optString("id")))total+=e.optDouble("cost",0);}label("Всего расходов: "+String.format(java.util.Locale.forLanguageTag("ru"),"%.2f ₽",total),20);button("Добавить событие",()->event());button("История обслуживания и расходов",()->history());button("Выбрать автомобиль",()->choose());}button("Добавить автомобиль",()->addCar());button("Резервная копия", backup::choose);}
  EditText field(LinearLayout l,String hint,boolean numeric){EditText e=new EditText(this);e.setHint(hint);e.setSingleLine(true);if(numeric)e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);l.addView(e);return e;}
  LinearLayout fields(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(20),dp(8),dp(20),dp(8));return l;}
  void addCar(){LinearLayout l=fields();EditText name=field(l,"Марка и модель",false),km=field(l,"Пробег, км",true);AlertDialog d=new AlertDialog.Builder(this).setTitle("Новый автомобиль").setView(l).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).create();d.setOnShowListener(x->d.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{try{String n=name.getText().toString().trim();long k=Long.parseLong(km.getText().toString());if(n.isEmpty()||k<0)throw new Exception();JSONObject c=new JSONObject();c.put("id",java.util.UUID.randomUUID().toString());c.put("name",n);c.put("km",k);cars.put(c);selected=cars.length()-1;save();d.dismiss();show();}catch(Exception ex){name.setError("Проверьте название и пробег");}}));d.show();}

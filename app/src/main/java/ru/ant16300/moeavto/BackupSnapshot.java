@@ -1,0 +1,49 @@
+package ru.ant16300.moeavto;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.HashSet;
+import java.util.Set;
+
+final class BackupSnapshot {
+    private BackupSnapshot() {}
+
+    static String encode(GarageStore.Snapshot snapshot) throws JSONException {
+        JSONObject data = new JSONObject();
+        data.put("cars", snapshot.cars);
+        data.put("events", snapshot.events);
+        data.put("selected", snapshot.selected);
+        return data.toString();
+    }
+
+    static GarageStore.Snapshot decode(String value) throws JSONException {
+        JSONObject data = new JSONObject(value);
+        JSONArray cars = data.getJSONArray("cars");
+        JSONArray events = data.getJSONArray("events");
+        int selected = data.getInt("selected");
+        if (selected < 0 || selected >= Math.max(1, cars.length())) {
+            throw new JSONException("Invalid active car");
+        }
+        Set<String> carIds = new HashSet<>();
+        for (int i = 0; i < cars.length(); i++) {
+            JSONObject car = cars.getJSONObject(i);
+            String id = car.getString("id");
+            if (id.isEmpty() || !carIds.add(id) || car.getString("name").trim().isEmpty()
+                    || car.getLong("km") < 0) {
+                throw new JSONException("Invalid vehicle");
+            }
+        }
+        for (int i = 0; i < events.length(); i++) {
+            JSONObject event = events.getJSONObject(i);
+            double cost = event.getDouble("cost");
+            if (!carIds.contains(event.getString("car")) || event.getString("type").isEmpty()
+                    || !Double.isFinite(cost) || cost < 0 || event.getLong("km") < 0
+                    || event.getLong("time") < 0) {
+                throw new JSONException("Invalid event");
+            }
+        }
+        return new GarageStore.Snapshot(cars, events, selected);
+    }
+}
