@@ -3,7 +3,7 @@ name: Signed Android APK
 on:
   push:
     branches: [main]
-    paths: ['docs/release-1.1.0.md']
+    paths: ['docs/release-1.1.0.md', 'ci/test-signed-upgrade.py']
   workflow_dispatch:
     inputs:
       previous_release_tag:
@@ -142,18 +142,37 @@ jobs:
       - name: Require successful Android checks for this exact revision
         env:
           GH_TOKEN: ${{ github.token }}
+        id: android
         run: |
           set -euo pipefail
           for _ in {1..44}; do
             status="$(gh run list --workflow build.yml --commit "$GITHUB_SHA" --event push \
               --json status,conclusion --jq '.[0] | if . == null then "" elif .status == "completed" then .conclusion else "" end')"
-            if [[ "$status" == success ]]; then exit 0; fi
+            if [[ "$status" == success ]]; then
+              run="$(gh run list --workflow build.yml --commit "$GITHUB_SHA" --event push --json databaseId --jq '.[0].databaseId')"
+              [[ "$run" =~ ^[0-9]+$ ]]
+              echo "run=$run" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             if [[ -n "$status" ]]; then echo "Android checks ended: $status"; exit 1; fi
             sleep 25
           done
           echo "No successful Android checks found for $GITHUB_SHA"
           exit 1
-      - name: Publish signed Android APK
+      - name: Package actual app screenshots and RuStore materials
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID_RUN: ${{ steps.android.outputs.run }}
+        run: |
+          set -euo pipefail
+          mkdir -p materials/screenshots
+          gh run download "$ANDROID_RUN" --name MoeAvto-API-35-screenshots --dir materials/screenshots
+          test "$(find materials/screenshots -type f -name '*.png' | wc -l)" -ge 3
+          cp docs/rustore-icon.png docs/privacy.md docs/release-1.1.0.md docs/rustore-upload-1.1.0.txt materials/
+          cp candidate/moe-avto.apk candidate/SHA256SUMS materials/
+          (cd materials && zip -q -r ../moe-avto-1.1.0-rustore.zip . && sha256sum -c SHA256SUMS)
+          unzip -tq moe-avto-1.1.0-rustore.zip
+      - name: Publish signed Android APK and RuStore materials
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -166,5 +185,5 @@ jobs:
           fi
           awk '/^## Что нового для RuStore/{show=1; next} /^## /{show=0} show' \
               docs/release-1.1.0.md > release-notes.txt
-          gh release create v1.1.0 candidate/moe-avto.apk candidate/SHA256SUMS \
+          gh release create v1.1.0 candidate/moe-avto.apk candidate/SHA256SUMS moe-avto-1.1.0-rustore.zip \
             --target "$GITHUB_SHA" --title "Моё авто 1.1.0" --notes-file release-notes.txt

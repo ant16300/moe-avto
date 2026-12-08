@@ -37,7 +37,7 @@ def apk_version(aapt, path):
 
 
 def screen():
-    adb("shell", "uiautomator", "dump", "--compressed", DUMP_FILE, timeout=20)
+    adb("shell", "uiautomator", "dump", DUMP_FILE, timeout=20)
     return adb("exec-out", "cat", DUMP_FILE)
 
 
@@ -95,13 +95,23 @@ def test_update(previous, candidate):
         raise RuntimeError("The new APK must have a higher version code")
     print(f"Testing {previous_version} ({previous_code}) → {candidate_version} ({candidate_code})", flush=True)
 
-    adb("shell", "wm", "size", "1080x2424")
-    adb("shell", "wm", "density", "420")
+    # Keep the actual emulator display metrics. An override can recreate the
+    # Activity and leave the first input event targeting a stale surface.
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
     adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "0")
 
     install(previous)
     launch()
-    tap("Добавить автомобиль")
+    for attempt in range(3):
+        tap("Добавить автомобиль", widget="android.widget.Button")
+        try:
+            find("Марка и модель", widget="android.widget.EditText")
+            break
+        except RuntimeError:
+            if attempt == 2:
+                raise
+            launch()
     fill("Марка и модель", VEHICLE)
     fill("Пробег, км", "12345")
     tap("Сохранить")
@@ -118,7 +128,7 @@ def test_update(previous, candidate):
     tap("Гараж")
     find(VEHICLE)
     find("Заправка", widget="android.widget.Button")
-    find("Зарядка", widget="android.widget.Button")
+    find("Расход", widget="android.widget.Button")
     tap("Журнал")
     entry = find(NOTE, partial=True)
     price = re.sub(r"\s+", "", entry.get("text", ""))
