@@ -42,15 +42,28 @@ jobs:
           trap 'rm -f -- "$MOE_AVTO_KEYSTORE"' EXIT
           printf '%s' "$MOE_AVTO_KEYSTORE_BASE64" | base64 --decode > "$MOE_AVTO_KEYSTORE"
           unset MOE_AVTO_KEYSTORE_BASE64
+          expected="$(tr -d '[:space:]:' <<< "$MOE_AVTO_CERT_SHA256" | tr '[:upper:]' '[:lower:]')"
+          if [[ ! "$expected" =~ ^[[:xdigit:]]{64}$ ]]; then
+            echo "::error::The pinned certificate fingerprint must have 64 hexadecimal digits."
+            exit 1
+          fi
+          key_cert="$(keytool -exportcert -keystore "$MOE_AVTO_KEYSTORE" -alias "$MOE_AVTO_KEY_ALIAS" \
+            -storepass:env MOE_AVTO_STORE_PASSWORD | sha256sum | cut -d ' ' -f 1)"
+          if [[ "$expected" != "$key_cert" ]]; then
+            echo "::error::The configured keystore certificate does not match the pinned public fingerprint."
+            printf 'Pinned certificate: %s\nKeystore certificate: %s\n' "$expected" "$key_cert"
+            exit 1
+          fi
           gradle --no-daemon :app:assembleRelease --stacktrace
           apk=app/build/outputs/apk/release/app-release.apk
           bash ci/check-apk.sh "$apk"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           verified="$("$apksigner" verify --verbose --print-certs "$apk")"
-          actual="$(awk -F ': ' '/Signer #1 certificate SHA-256 digest:/ {print $2}' <<< "$verified")"
-          expected="$(tr -d '[:space:]:' <<< "$MOE_AVTO_CERT_SHA256")"
-          if [[ ! "$actual" =~ ^[[:xdigit:]]{64}$ || "${actual,,}" != "${expected,,}" ]]; then
+          printf '%s\n' "$verified"
+          actual="$(awk -F ': ' '/^Signer .* certificate SHA-256 digest:/ {print tolower($2)}' <<< "$verified" | sort -u)"
+          if [[ "$actual" != "$expected" ]]; then
             echo "::error::The APK signing certificate does not match the pinned fingerprint."
+            printf 'Pinned certificate: %s\nVerified APK certificate: %s\n' "$expected" "$actual"
             exit 1
           fi
           mkdir -p release
