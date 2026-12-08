@@ -10,7 +10,7 @@ public class MainActivity extends Activity {
  LinearLayout root;
  GarageStore store;
  BackupController backup;
- JSONArray cars, events;
+ JSONArray cars, events, notebook;
  int selected;
  String theme = "system";
  private int screen;
@@ -26,7 +26,9 @@ public class MainActivity extends Activity {
    reload();
    applyTheme();
    screen = state == null ? 0 : state.getInt("screen");
-   openScreen(screen);
+   if (getIntent().getBooleanExtra("reminder_screen", false) && car() != null) reminders();
+   else openScreen(screen);
+   ReminderReceiver.refresh(this);
   } catch (RuntimeException error) {
    android.util.Log.e("MoeAvto", "Could not read the garage", error);
    applyTheme();
@@ -63,11 +65,13 @@ public class MainActivity extends Activity {
   theme = snapshot.theme;
   cars = snapshot.cars;
   events = snapshot.events;
+  notebook = snapshot.notebook;
   selected = Math.max(0, Math.min(snapshot.selected, cars.length() - 1));
  }
 
  void restore(GarageStore.Snapshot snapshot) {
   store.save(snapshot);
+  ReminderReceiver.refresh(this);
   reload();
   recreate();
  }
@@ -75,6 +79,16 @@ public class MainActivity extends Activity {
  @Override protected void onActivityResult(int request, int result, Intent data) {
   super.onActivityResult(request, result, data);
   backup.onResult(request, result, data);
+ }
+
+ @Override protected void onNewIntent(Intent intent) {
+  super.onNewIntent(intent);
+  if (intent.getBooleanExtra("reminder_screen", false) && cars != null && car() != null) reminders();
+ }
+
+ @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
+  super.onRequestPermissionsResult(request, permissions, grants);
+  if (request == 23) ReminderReceiver.refresh(this);
  }
 
  @Override protected void onDestroy() {
@@ -98,7 +112,7 @@ public class MainActivity extends Activity {
   return view;
  }
 
- private TextView label(String value, int size) {
+ TextView label(String value, int size) {
   return text(root, value, size, foreground, size >= 20);
  }
 
@@ -127,7 +141,7 @@ public class MainActivity extends Activity {
   button.setOnClickListener(v -> onClick.run());
  }
 
- private void button(String value, Runnable onClick) {
+ void button(String value, Runnable onClick) {
   action(value, onClick, false);
  }
 
@@ -226,6 +240,7 @@ public class MainActivity extends Activity {
   text(spending, "Расходы по журналу", 17, secondary, false);
   text(spending, number(total) + " ₽", 25, foreground, true);
   showFuel(vehicle);
+  showReminders();
   button("Выбрать автомобиль", this::choose);
   button("Редактировать автомобиль", () -> editCar(selected));
   button("Добавить автомобиль", this::addCar);
@@ -241,6 +256,7 @@ public class MainActivity extends Activity {
   screen = 2;
   base(true);
   label("Ещё", 32);
+  if (car() != null) button("Напоминания", this::reminders);
   button("Резервная копия", backup::choose);
   button("Оформление", this::chooseTheme);
   button("О приложении", () -> new AlertDialog.Builder(this).setTitle("Моё авто")
@@ -256,6 +272,27 @@ public class MainActivity extends Activity {
   } catch (android.content.pm.PackageManager.NameNotFoundException error) {
    throw new IllegalStateException(error);
   }
+ }
+
+ private void showReminders() {
+  JSONObject reminder = ReminderRules.next(notebook, car());
+  LinearLayout reminderCard = card();
+  text(reminderCard, "Ближайшее напоминание", 17, secondary, false);
+  if (reminder == null) {
+   text(reminderCard, "Напоминаний пока нет", 18, foreground, true);
+  } else {
+   text(reminderCard, reminder.optString("title"), 19, foreground, true);
+   text(reminderCard, ReminderRules.summary(reminder), 15, secondary, false);
+  }
+  button("Напоминания", this::reminders);
+ }
+
+ void reminders() {
+  screen = 2;
+  base(true);
+  label("Напоминания", 30);
+  button("Назад", this::settings);
+  if (car() != null) new ReminderEditor(this).render();
  }
 
  private void chooseTheme() {
@@ -287,6 +324,8 @@ public class MainActivity extends Activity {
   String[] types = {"Легковой", "Грузовой", "Мотоцикл", "Прицеп"};
   type.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, types));
   fields.addView(type);
+  EditText hours = field(fields, "Моточасы, если известны", true);
+  hours.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
   EditText year = field(fields, "Год выпуска", true);
   year.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
   EditText vin = field(fields, "VIN", false);
@@ -295,6 +334,7 @@ public class MainActivity extends Activity {
   EditText transmission = field(fields, "Коробка передач", false);
   if (existing != null) {
    type.setSelection(Math.max(0, java.util.Arrays.asList(types).indexOf(existing.optString("type"))));
+   hours.setText(existing.optString("hours"));
    year.setText(existing.optString("year"));
    vin.setText(existing.optString("vin"));
    number.setText(existing.optString("plate"));
@@ -319,6 +359,15 @@ public class MainActivity extends Activity {
       km.setError("Укажите пробег целым числом");
       return;
      }
+     long engineHours;
+     try {
+      String raw = hours.getText().toString().trim();
+      engineHours = raw.isEmpty() ? -1 : Long.parseLong(raw);
+      if (!raw.isEmpty() && engineHours < 0) throw new NumberFormatException();
+     } catch (NumberFormatException error) {
+      hours.setError("Проверьте моточасы");
+      return;
+     }
      String productionYear = year.getText().toString().trim();
      if (!productionYear.isEmpty() && (!productionYear.matches("[0-9]{4}")
        || Integer.parseInt(productionYear) < 1886
@@ -331,6 +380,8 @@ public class MainActivity extends Activity {
       updated.put("name", model);
       updated.put("type", type.getSelectedItem().toString());
       updated.put("year", productionYear);
+      if (engineHours < 0) updated.remove("hours");
+      else updated.put("hours", engineHours);
       updated.put("vin", vin.getText().toString().trim());
       updated.put("plate", number.getText().toString().trim());
       updated.put("engine", engine.getText().toString().trim());
@@ -535,21 +586,22 @@ public class MainActivity extends Activity {
   return new java.math.BigDecimal(text);
  }
 
- private AlertDialog editor(String title, LinearLayout fields) {
+ AlertDialog editor(String title, LinearLayout fields) {
   ScrollView scroll = new ScrollView(this);
   scroll.addView(fields);
   return new AlertDialog.Builder(this).setTitle(title).setView(scroll)
     .setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).create();
  }
 
- private interface Change {
+ interface Change {
   void apply() throws JSONException;
  }
 
- private boolean persist(Change change) {
+ boolean persist(Change change) {
   try {
    change.apply();
-   store.save(cars, events, selected, theme);
+   store.save(new GarageStore.Snapshot(cars, events, selected, theme, notebook));
+   ReminderReceiver.refresh(this);
    return true;
   } catch (JSONException | RuntimeException error) {
    android.util.Log.e("MoeAvto", "Could not save garage", error);

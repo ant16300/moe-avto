@@ -16,6 +16,7 @@ final class BackupSnapshot {
         data.put("events", snapshot.events);
         data.put("selected", snapshot.selected);
         data.put("theme", snapshot.theme);
+        data.put("notebook", snapshot.notebook);
         return data.toString();
     }
 
@@ -49,6 +50,16 @@ final class BackupSnapshot {
         if (!"light".equals(theme) && !"dark".equals(theme) && !"system".equals(theme)) {
             throw new JSONException("Invalid theme");
         }
-        return new GarageStore.Snapshot(cars, events, selected, theme);
+        JSONArray notebook = data.has("notebook") ? data.getJSONArray("notebook") : new JSONArray();
+        Set<String> ids = new HashSet<>();
+        for (int i = 0; i < notebook.length(); i++) {
+            JSONObject note = notebook.getJSONObject(i);
+            if (!carIds.contains(note.getString("car")) || !"reminder".equals(note.getString("kind"))
+                    || note.getString("title").trim().isEmpty() || note.getString("id").isEmpty()
+                    || !ids.add(note.getString("id"))) {
+                throw new JSONException("Invalid notebook entry");
+            }
+        }
+        return new GarageStore.Snapshot(cars, events, selected, theme, notebook);
     }
 }

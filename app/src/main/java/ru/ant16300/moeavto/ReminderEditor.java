@@ -1,0 +1,163 @@
+package ru.ant16300.moeavto;
+
+import android.Manifest;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.text.InputType;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.UUID;
+
+import org.json.JSONObject;
+
+final class ReminderEditor {
+    private final MainActivity activity;
+
+    ReminderEditor(MainActivity activity) {
+        this.activity = activity;
+    }
+
+    void render() {
+        activity.button("Добавить напоминание", () -> edit(-1));
+        String carId = activity.car().optString("id");
+        boolean found = false;
+        for (int i = 0; i < activity.notebook.length(); i++) {
+            JSONObject note = activity.notebook.optJSONObject(i);
+            if (!"reminder".equals(note.optString("kind")) || !carId.equals(note.optString("car"))) continue;
+            found = true;
+            int index = i;
+            String detail = note.optBoolean("completed") ? "Выполнено" : ReminderRules.summary(note);
+            if (ReminderRules.active(note) && ReminderRules.isDue(note, activity.car(), System.currentTimeMillis())) {
+                detail = "Пора выполнить · " + detail;
+            }
+            activity.button(note.optString("title") + "\n" + detail, () -> actions(index));
+        }
+        if (!found) activity.label("Запланируйте ТО, страховку или сезонную замену шин.", 16);
+    }
+
+    private void actions(int index) {
+        JSONObject note = activity.notebook.optJSONObject(index);
+        String[] items = note.optBoolean("completed")
+                ? new String[]{"Редактировать", "Удалить"}
+                : new String[]{"Редактировать", "Удалить", "Отметить выполненным"};
+        new AlertDialog.Builder(activity).setTitle(note.optString("title")).setItems(items, (dialog, action) -> {
+            if (action == 0) {
+                edit(index);
+            } else if (action == 1) {
+                new AlertDialog.Builder(activity).setTitle("Удалить напоминание?")
+                        .setNegativeButton("Отмена", null)
+                        .setPositiveButton("Удалить", (confirm, which) -> {
+                            if (activity.persist(() -> activity.notebook.remove(index))) activity.reminders();
+                        }).show();
+            } else {
+                if (activity.persist(() -> activity.notebook.put(index,
+                        ReminderRules.complete(note, activity.car(), System.currentTimeMillis())))) {
+                    activity.reminders();
+                }
+            }
+        }).show();
+    }
+
+    private void edit(int index) {
+        JSONObject old = activity.notebook.optJSONObject(index);
+        LinearLayout form = activity.fields();
+        EditText title = activity.field(form, "Название", false);
+        EditText date = activity.field(form, "Дата и время, ДД.ММ.ГГГГ ЧЧ:ММ", false);
+        EditText km = integer(form, "Пробег, км");
+        EditText hours = integer(form, "Моточасы");
+        EditText days = integer(form, "Повторять через дней");
+        EditText everyKm = integer(form, "Повторять через км");
+        EditText everyHours = integer(form, "Повторять через моточасов");
+        ZoneId zone = ZoneId.systemDefault();
+        if (old != null) {
+            title.setText(old.optString("title"));
+            if (old.has("date")) date.setText(Instant.ofEpochMilli(old.optLong("date")).atZone(zone)
+                    .format(ReminderRules.DATE));
+            km.setText(old.optString("km"));
+            hours.setText(old.optString("hours"));
+            days.setText(old.optString("repeatDays"));
+            everyKm.setText(old.optString("repeatKm"));
+            everyHours.setText(old.optString("repeatHours"));
+        }
+        AlertDialog dialog = activity.editor(index < 0 ? "Новое напоминание" : "Напоминание", form);
+        dialog.setOnShowListener(ignored -> dialog.getButton(DialogInterface.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String name = title.getText().toString().trim();
+                    if (name.isEmpty()) {
+                        title.setError("Укажите название");
+                        return;
+                    }
+                    long due = -1;
+                    if (date.length() > 0) {
+                        try {
+                            LocalDateTime value = LocalDateTime.parse(date.getText().toString(), ReminderRules.DATE);
+                            if (value.getYear() < 2000 || value.getYear() > 9999) {
+                                throw new java.time.DateTimeException("Invalid year");
+                            }
+                            due = value.atZone(zone).toInstant().toEpochMilli();
+                        } catch (java.time.DateTimeException error) {
+                            date.setError("Проверьте дату и время");
+                            return;
+                        }
+                    }
+                    long[] values = new long[5];
+                    EditText[] fields = {km, hours, days, everyKm, everyHours};
+                    for (int i = 0; i < fields.length; i++) {
+                        try {
+                            String raw = fields[i].getText().toString().trim();
+                            values[i] = raw.isEmpty() ? -1 : Long.parseLong(raw);
+                            if (!raw.isEmpty() && (values[i] < (i < 2 ? 0 : 1)
+                                    || values[i] > (i == 2 ? 36500 : 1_000_000_000L))) {
+                                throw new NumberFormatException();
+                            }
+                        } catch (NumberFormatException error) {
+                            fields[i].setError("Проверьте число");
+                            return;
+                        }
+                    }
+                    if (due < 0 && values[0] < 0 && values[1] < 0) {
+                        date.setError("Задайте дату, пробег или моточасы");
+                        return;
+                    }
+                    long[] thresholds = {due, values[0], values[1]};
+                    for (int i = 0; i < thresholds.length; i++) {
+                        if (thresholds[i] < 0 && values[i + 2] > 0) {
+                            fields[i + 2].setError("Сначала укажите соответствующий срок");
+                            return;
+                        }
+                    }
+                    if (activity.persist(() -> {
+                        JSONObject note = new JSONObject().put("kind", "reminder")
+                                .put("id", old == null ? UUID.randomUUID().toString() : old.optString("id"))
+                                .put("car", activity.car().optString("id")).put("title", name);
+                        String[] keys = {"date", "km", "hours", "repeatDays", "repeatKm", "repeatHours"};
+                        for (int i = 0; i < keys.length; i++) {
+                            long value = i < 3 ? thresholds[i] : values[i - 1];
+                            if (value >= 0) note.put(keys[i], value);
+                        }
+                        if (index < 0) activity.notebook.put(note);
+                        else activity.notebook.put(index, note);
+                    })) {
+                        dialog.dismiss();
+                        activity.reminders();
+                        if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(
+                                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 23);
+                        }
+                    }
+                }));
+        dialog.show();
+    }
+
+    private EditText integer(LinearLayout form, String hint) {
+        EditText edit = activity.field(form, hint, true);
+        edit.setInputType(InputType.TYPE_CLASS_NUMBER);
+        return edit;
+    }
+}

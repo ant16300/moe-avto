@@ -52,6 +52,22 @@ public final class GarageStoreTest {
         }
     }
 
+    @Test public void testSqliteVersionTwoMigratesWithTheme() throws Exception {
+        try (android.database.sqlite.SQLiteDatabase previous = context.openOrCreateDatabase(
+                testName, Context.MODE_PRIVATE, null)) {
+            previous.execSQL("CREATE TABLE garage (id INTEGER PRIMARY KEY, cars TEXT, events TEXT, selected INTEGER, theme TEXT)");
+            previous.execSQL("INSERT INTO garage VALUES(1, ?, '[]', 0, 'dark')",
+                    new String[]{"[{\"id\":\"car1\",\"name\":\"Волга\",\"km\":150}]"});
+            previous.setVersion(2);
+        }
+        try (GarageStore store = new GarageStore(context, testName, testName)) {
+            GarageStore.Snapshot imported = store.load();
+            assertEquals("dark", imported.theme);
+            assertEquals("car1", imported.cars.getJSONObject(0).getString("id"));
+            assertEquals(0, imported.notebook.length());
+        }
+    }
+
     @Test public void testUnreadableLegacySnapshotCanBeRetried() {
         assertTrue(context.getSharedPreferences(testName, Context.MODE_PRIVATE)
                 .edit().putString("cars", "{invalid").commit());

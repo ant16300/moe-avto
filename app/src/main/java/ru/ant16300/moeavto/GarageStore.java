@@ -10,11 +10,8 @@ import android.database.sqlite.SQLiteOpenHelper;
 
 import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 
-/**
- * Stores a garage snapshot atomically. The first read imports the original
- * preference values, which are kept as a migration fallback.
- */
 final class GarageStore extends SQLiteOpenHelper {
     private static final String DATABASE = "garage.db";
     private final SharedPreferences legacy;
@@ -24,21 +21,33 @@ final class GarageStore extends SQLiteOpenHelper {
     }
 
     GarageStore(Context context, String database, String preferences) {
-        super(context, database, null, 2);
+        super(context, database, null, 3);
         legacy = context.getSharedPreferences(preferences, Context.MODE_PRIVATE);
     }
 
     @Override public void onCreate(SQLiteDatabase database) {
-        database.execSQL("CREATE TABLE garage (id INTEGER PRIMARY KEY CHECK(id = 1), "
-                + "cars TEXT NOT NULL, events TEXT NOT NULL, selected INTEGER NOT NULL, theme TEXT NOT NULL DEFAULT 'system')");
+        database.execSQL("CREATE TABLE garage_settings (id INTEGER PRIMARY KEY CHECK(id = 1), "
+                + "selected INTEGER NOT NULL, theme TEXT NOT NULL)");
+        database.execSQL("CREATE TABLE garage_records (kind INTEGER NOT NULL, "
+                + "position INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(kind, position))");
     }
 
     @Override public void onUpgrade(SQLiteDatabase database, int oldVersion, int newVersion) {
-        if (oldVersion == 1 && newVersion == 2) {
-            database.execSQL("ALTER TABLE garage ADD COLUMN theme TEXT NOT NULL DEFAULT 'system'");
-        } else {
+        if ((oldVersion != 1 && oldVersion != 2) || newVersion != 3) {
             throw new SQLiteException("Unsupported migration " + oldVersion + " -> " + newVersion);
         }
+        onCreate(database);
+        String themeColumn = oldVersion == 1 ? "'system'" : "theme";
+        try (Cursor cursor = database.rawQuery(
+                "SELECT cars, events, selected, " + themeColumn + " FROM garage WHERE id = 1", null)) {
+            if (cursor.moveToFirst()) {
+                write(database, new Snapshot(new JSONArray(cursor.getString(0)),
+                        new JSONArray(cursor.getString(1)), cursor.getInt(2), cursor.getString(3)));
+            }
+        } catch (JSONException exception) {
+            throw new IllegalStateException("Could not migrate garage data", exception);
+        }
+        database.execSQL("DROP TABLE garage");
     }
 
     Snapshot load() {
@@ -64,33 +73,78 @@ final class GarageStore extends SQLiteOpenHelper {
 
     private Snapshot read(SQLiteDatabase database) throws JSONException {
         try (Cursor cursor = database.rawQuery(
-                "SELECT cars, events, selected, theme FROM garage WHERE id = 1", null)) {
-            if (!cursor.moveToFirst()) {
-                return null;
-            }
-            return new Snapshot(new JSONArray(cursor.getString(0)),
-                    new JSONArray(cursor.getString(1)), cursor.getInt(2), cursor.getString(3));
+                "SELECT selected, theme FROM garage_settings WHERE id = 1", null)) {
+            if (!cursor.moveToFirst()) return null;
+            return new Snapshot(readRecords(database, 0), readRecords(database, 1),
+                    cursor.getInt(0), cursor.getString(1), readRecords(database, 2));
         }
     }
 
+    private JSONArray readRecords(SQLiteDatabase database, int kind) throws JSONException {
+        JSONArray records = new JSONArray();
+        try (Cursor cursor = database.query("garage_records", new String[]{"data"},
+                "kind = ?", new String[]{Integer.toString(kind)}, null, null, "position ASC")) {
+            while (cursor.moveToNext()) {
+                records.put(new JSONObject(cursor.getString(0)));
+            }
+        }
+        return records;
+    }
+
     void save(JSONArray cars, JSONArray events, int selected, String theme) {
-        save(new Snapshot(cars, events, selected, theme));
+        SQLiteDatabase database = getWritableDatabase();
+        database.beginTransaction();
+        try {
+            writeSettings(database, selected, theme);
+            writeRecords(database, 0, cars);
+            writeRecords(database, 1, events);
+            database.setTransactionSuccessful();
+        } finally {
+            database.endTransaction();
+        }
     }
 
     void save(Snapshot snapshot) {
-        write(getWritableDatabase(), snapshot);
+        SQLiteDatabase database = getWritableDatabase();
+        database.beginTransaction();
+        try {
+            write(database, snapshot);
+            database.setTransactionSuccessful();
+        } finally {
+            database.endTransaction();
+        }
     }
 
     private void write(SQLiteDatabase database, Snapshot snapshot) {
+        writeSettings(database, snapshot.selected, snapshot.theme);
+        writeRecords(database, 0, snapshot.cars);
+        writeRecords(database, 1, snapshot.events);
+        writeRecords(database, 2, snapshot.notebook);
+    }
+
+    private void writeSettings(SQLiteDatabase database, int selected, String theme) {
         ContentValues values = new ContentValues();
-        values.put("cars", snapshot.cars.toString());
-        values.put("events", snapshot.events.toString());
-        values.put("selected", snapshot.selected);
-        values.put("theme", snapshot.theme);
+        values.put("selected", selected);
+        values.put("theme", theme);
         values.put("id", 1);
-        if (database.insertWithOnConflict("garage", null, values,
+        if (database.insertWithOnConflict("garage_settings", null, values,
                 SQLiteDatabase.CONFLICT_REPLACE) == -1) {
-            throw new SQLiteException("Could not save garage");
+            throw new SQLiteException("Could not save garage settings");
+        }
+    }
+
+    private void writeRecords(SQLiteDatabase database, int kind, JSONArray records) {
+        database.delete("garage_records", "kind = ?", new String[]{Integer.toString(kind)});
+        for (int i = 0; i < records.length(); i++) {
+            JSONObject record = records.optJSONObject(i);
+            if (record == null) {
+                throw new SQLiteException("Invalid garage record");
+            }
+            ContentValues values = new ContentValues();
+            values.put("kind", kind);
+            values.put("position", i);
+            values.put("data", record.toString());
+            database.insertOrThrow("garage_records", null, values);
         }
     }
 
@@ -99,16 +153,22 @@ final class GarageStore extends SQLiteOpenHelper {
         final JSONArray events;
         final int selected;
         final String theme;
+        final JSONArray notebook;
 
         Snapshot(JSONArray cars, JSONArray events, int selected) {
             this(cars, events, selected, "system");
         }
 
         Snapshot(JSONArray cars, JSONArray events, int selected, String theme) {
+            this(cars, events, selected, theme, new JSONArray());
+        }
+
+        Snapshot(JSONArray cars, JSONArray events, int selected, String theme, JSONArray notebook) {
             this.cars = cars;
             this.events = events;
             this.selected = selected;
             this.theme = theme;
+            this.notebook = notebook;
         }
     }
 }

@@ -100,7 +100,7 @@ final class BackupController {
         String payload;
         try {
             payload = export ? BackupSnapshot.encode(new GarageStore.Snapshot(
-                    activity.cars, activity.events, activity.selected, activity.theme)) : null;
+                    activity.cars, activity.events, activity.selected, activity.theme, activity.notebook)) : null;
         } catch (org.json.JSONException error) {
             Arrays.fill(password, '\0');
             toast("Не удалось подготовить копию");
@@ -140,6 +140,7 @@ final class BackupController {
         new AlertDialog.Builder(activity).setTitle("Заменить текущие данные?")
                 .setMessage("Автомобилей в копии: " + snapshot.cars.length()
                         + "\nЗаписей в копии: " + snapshot.events.length()
+                        + "\nДополнительных записей: " + snapshot.notebook.length()
                         + "\nТекущий гараж и история будут заменены.")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Восстановить", (dialog, which) -> {

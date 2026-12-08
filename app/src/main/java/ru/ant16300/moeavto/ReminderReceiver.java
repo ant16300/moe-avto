@@ -1,0 +1,122 @@
+package ru.ant16300.moeavto;
+
+import android.Manifest;
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import org.json.JSONObject;
+
+public final class ReminderReceiver extends BroadcastReceiver {
+    private static final String CHANNEL = "vehicle_reminders";
+    private static final String ACTION = "ru.ant16300.moeavto.REMINDER_CHECK";
+    private static final ExecutorService TASKS = Executors.newSingleThreadExecutor();
+
+    static void refresh(Context context) {
+        Context application = context.getApplicationContext();
+        TASKS.execute(() -> check(application));
+    }
+
+    @Override public void onReceive(Context context, Intent intent) {
+        PendingResult result = goAsync();
+        Context application = context.getApplicationContext();
+        TASKS.execute(() -> {
+            try {
+                check(application);
+            } finally {
+                result.finish();
+            }
+        });
+    }
+
+    private static void check(Context context) {
+        try (GarageStore store = new GarageStore(context)) {
+            schedule(context, store.load());
+        } catch (RuntimeException error) {
+            android.util.Log.e("MoeAvto", "Could not check reminders", error);
+        }
+    }
+
+    private static void schedule(Context context, GarageStore.Snapshot snapshot) {
+        AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        SharedPreferences delivered = context.getSharedPreferences("reminder_delivery", Context.MODE_PRIVATE);
+        SharedPreferences.Editor changes = delivered.edit();
+        Map<String, JSONObject> cars = new HashMap<>();
+        for (int i = 0; i < snapshot.cars.length(); i++) {
+            JSONObject car = snapshot.cars.optJSONObject(i);
+            cars.put(car.optString("id"), car);
+        }
+        Map<String, String> due = new HashMap<>();
+        long next = Long.MAX_VALUE;
+        long now = System.currentTimeMillis();
+        boolean permission = Build.VERSION.SDK_INT < 33
+                || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        == PackageManager.PERMISSION_GRANTED;
+        boolean canNotify = permission && notifications.areNotificationsEnabled();
+        for (int i = 0; i < snapshot.notebook.length(); i++) {
+            JSONObject note = snapshot.notebook.optJSONObject(i);
+            if (!ReminderRules.active(note)) continue;
+            JSONObject car = cars.get(note.optString("car"));
+            if (car == null) continue;
+            if (ReminderRules.isDue(note, car, now)) {
+                String id = note.optString("id");
+                String token = ReminderRules.summary(note);
+                due.put(id, token);
+                if (canNotify && !token.equals(delivered.getString(id, ""))) {
+                    notify(context, notifications, car, note, token);
+                    changes.putString(id, token);
+                }
+            } else {
+                next = Math.min(next, note.optLong("date", Long.MAX_VALUE));
+            }
+        }
+        for (String id : delivered.getAll().keySet()) {
+            if (!due.containsKey(id)) {
+                notifications.cancel(id, 1);
+                changes.remove(id);
+            }
+        }
+        changes.apply();
+        Intent intent = new Intent(context, ReminderReceiver.class).setAction(ACTION);
+        PendingIntent alarm = PendingIntent.getBroadcast(context, 1, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        alarms.cancel(alarm);
+        if (next != Long.MAX_VALUE) {
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm);
+        }
+    }
+
+    private static void notify(Context context, NotificationManager manager,
+            JSONObject car, JSONObject note, String summary) {
+        manager.createNotificationChannel(new NotificationChannel(
+                CHANNEL, "Напоминания об автомобиле", NotificationManager.IMPORTANCE_DEFAULT));
+        Intent view = new Intent(context, MainActivity.class)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra("reminder_screen", true);
+        PendingIntent tap = PendingIntent.getActivity(context, 2, view,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification notification = new Notification.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_reminder)
+                .setContentTitle(note.optString("title"))
+                .setContentText(car.optString("name") + " · " + summary)
+                .setContentIntent(tap)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setAutoCancel(true)
+                .build();
+        manager.notify(note.optString("id"), 1, notification);
+    }
+}
