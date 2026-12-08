@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+adb shell wm size "$SCREEN_SIZE"
+adb shell wm density "$SCREEN_DENSITY"
+adb shell settings put system font_scale "$FONT_SCALE"
+adb shell cmd connectivity airplane-mode enable || {
+  adb shell settings put global airplane_mode_on 1
+  adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
+}
+
+gradle :app:connectedDebugAndroidTest --stacktrace
+
+# AGP can uninstall the APK after connected tests; collect screenshots via a direct test run.
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+package=ru.ant16300.moeavto
+adb shell am instrument -w -e class "$package.ScreenTest" \
+  "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/moe-avto-screen-tests.log
+grep -Fq 'OK (1 test)' /tmp/moe-avto-screen-tests.log
+
+mkdir -p screenshots
+for png in 01-garage-dark 02-journal-dark 03-settings-dark 04-garage-light 05-journal-light; do
+  adb exec-out run-as "$package" cat "files/screenshots/$png.png" > "screenshots/$png.png"
+  test -s "screenshots/$png.png"
+done

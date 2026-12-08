@@ -3,6 +3,14 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,9 +28,23 @@ jobs:
         with:
           name: MoeAvto-debug
           path: app/build/outputs/apk/debug/*.apk
-
+          if-no-files-found: error
   instrumented:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api-level: 35
+            size: 1080x2424
+            density: 420
+            font-scale: '1.0'
+            arch: x86_64
+          - api-level: 26
+            size: 720x1280
+            density: 320
+            font-scale: '1.4'
+            arch: x86
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -38,8 +60,23 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SCREEN_SIZE: ${{ matrix.size }}
+          SCREEN_DENSITY: ${{ matrix.density }}
+          FONT_SCALE: ${{ matrix.font-scale }}
         with:
-          api-level: 35
+          api-level: ${{ matrix.api-level }}
           target: default
-          arch: x86_64
-          script: gradle :app:connectedDebugAndroidTest --stacktrace
+          arch: ${{ matrix.arch }}
+          disable-animations: true
+          script: bash ci/test-android.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MoeAvto-API-${{ matrix.api-level }}-test-report
+          path: app/build/reports/androidTests/connected/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MoeAvto-API-${{ matrix.api-level }}-screenshots
+          path: screenshots/
+          if-no-files-found: error
