@@ -39,6 +39,8 @@ jobs:
           quality="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALITY_RUN")"
           jq -e '.name == "Signed Android APK" and .head_branch == "main" and .conclusion == "success"' <<< "$signed"
           jq -e '.name == "Android build" and .head_branch == "main" and .conclusion == "success"' <<< "$quality"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SIGNED_RUN/jobs" |
+            jq -e '.jobs | any(.name == "Verify update from published APK" and .conclusion == "success")'
           signed_sha="$(jq -r .head_sha <<< "$signed")"
           quality_sha="$(jq -r .head_sha <<< "$quality")"
           git diff --exit-code "$signed_sha" "$quality_sha" -- app/src/main app/build.gradle build.gradle settings.gradle gradle.properties

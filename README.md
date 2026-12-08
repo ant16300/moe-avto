@@ -23,4 +23,4 @@ gradle :app:connectedDebugAndroidTest
 - [Политика конфиденциальности](docs/privacy.md)
 - [Библиотеки и разрешения](docs/dependencies.md)
 
-Application ID — `ru.ant16300.moeavto`. Первая публичная версия — 1.0.0 после подписания и проверки release APK.
+Application ID — `ru.ant16300.moeavto`. Подписанные APK доступны в [GitHub Releases](https://github.com/ant16300/moe-avto/releases).
