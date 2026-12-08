@@ -351,12 +351,19 @@ public class MainActivity extends Activity {
   }
   if (car() != null) button("Напоминания", this::reminders);
   button("Резервная копия", backup::choose);
+  button("Помощник", this::assistant);
   button("Оформление", this::chooseTheme);
   button("О приложении", () -> new AlertDialog.Builder(this).setTitle("Моё авто")
     .setMessage("Твой автомобиль под контролем\n\nВерсия "
       + getVersionName() + "\nРазработчик — Антон Ильинов\n\nЖурнал хранится на этом устройстве."
       + " Резервные копии шифруются паролем. Отчёт передаётся только после выбора приложения в меню отправки.")
     .setPositiveButton("Закрыть", null).show());
+ }
+
+ private void assistant() {
+  screen = 2;
+  base(true);
+  new VehicleAssistant(this).render();
  }
 
  private String getVersionName() {
