@@ -18,6 +18,7 @@ public class MainActivity extends Activity {
  private static final int RECOGNIZE_PHOTO = 306;
  private int recognitionType;
  private String recognitionCar;
+ private String receiptFuel;
  private String photoKind;
  private String photoId;
  private NotebookEditor.Section notebookSection;
@@ -39,6 +40,7 @@ public class MainActivity extends Activity {
    if (state != null) {
     recognitionType = state.getInt("recognitionType");
     recognitionCar = state.getString("recognitionCar");
+    receiptFuel = state.getString("receiptFuel");
     photoKind = state.getString("photoKind");
     photoId = state.getString("photoId");
     String section = state.getString("notebookSection");
@@ -60,6 +62,7 @@ public class MainActivity extends Activity {
   state.putInt("screen", screen);
   state.putInt("recognitionType", recognitionType);
   state.putString("recognitionCar", recognitionCar);
+  state.putString("receiptFuel", receiptFuel);
   state.putString("photoKind", photoKind);
   state.putString("photoId", photoId);
   if (notebookSection != null) state.putString("notebookSection", notebookSection.name());
@@ -114,6 +117,7 @@ public class MainActivity extends Activity {
  private void chooseRecognition() {
   new AlertDialog.Builder(this).setTitle("Что распознать?")
     .setItems(PhotoRecognition.DOCUMENT_TYPES, (dialog, index) -> {
+     receiptFuel = null;
      recognitionType = index;
      recognitionCar = car().optString("id");
      Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
@@ -136,7 +140,9 @@ public class MainActivity extends Activity {
   } else if (type == 3) {
    new NotebookEditor(this, NotebookEditor.Section.DOCUMENTS).edit(-1, result);
   } else {
-   event(-1, result, null);
+   String forFuel = receiptFuel;
+   receiptFuel = null;
+   event(-1, result, forFuel);
   }
  }
 
@@ -325,7 +331,8 @@ public class MainActivity extends Activity {
  void show() {
   screen = 0;
   base(true);
-  label("Моё авто", 32);
+  text(root, "МОЁ АВТО", 12, accent, true);
+  label("Мой гараж", 32);
   if (cars.length() == 0) {
    LinearLayout welcome = card();
    text(welcome, "Ваш гараж пока пуст", 24, foreground, true);
@@ -335,58 +342,104 @@ public class MainActivity extends Activity {
   }
   JSONObject vehicle = car();
   LinearLayout summary = card();
-  android.graphics.Bitmap image = PhotoSupport.bitmap(vehicle);
-  if (image != null) {
-   ImageView picture = new ImageView(this);
-   picture.setImageBitmap(image);
-   picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
-   picture.setContentDescription("Фото автомобиля");
-   LinearLayout.LayoutParams photo = new LinearLayout.LayoutParams(-1, dp(144));
-   photo.bottomMargin = dp(12);
-   summary.addView(picture, photo);
-   picture.setOnClickListener(v -> PhotoSupport.preview(this, vehicle));
-  }
+  summary.setBackground(surface(dark ? 0xff233540 : 0xffdeeeed, 24, false));
   text(summary, vehicle.optString("name"), 26, foreground, true);
-  text(summary, number(vehicle.optLong("km")) + " км", 20, accent, true);
   String details = vehicle.optString("type");
   if (!vehicle.optString("year").isEmpty()) details += " · " + vehicle.optString("year");
   if (!vehicle.optString("power").isEmpty()) details += " · " + vehicle.optString("power");
   if (!details.isEmpty()) text(summary, details, 15, secondary, false);
-  action("Добавить событие", () -> event(-1), true);
-  addFuelShortcuts();
-  if (cars.length() > 1) button("Выбрать автомобиль", this::choose);
+  android.graphics.Bitmap image = PhotoSupport.bitmap(vehicle);
+  View picture;
+  if (image != null) {
+   ImageView photo = new ImageView(this);
+   photo.setImageBitmap(image);
+   photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+   photo.setContentDescription("Фото автомобиля");
+   photo.setOnClickListener(v -> PhotoSupport.preview(this, vehicle));
+   picture = photo;
+  } else {
+   picture = new GarageArtwork(this, vehicle.optString("name"), vehicle.optInt("year"), vehicle.optString("type"), dark);
+  }
+  summary.addView(picture, new LinearLayout.LayoutParams(-1, dp(115)));
+  text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
 
-  java.math.BigDecimal total = java.math.BigDecimal.ZERO;
+  LinearLayout shortcuts = new LinearLayout(this);
+  root.addView(shortcuts);
+  String fuelType = defaultFuel();
+  dashboardShortcut(shortcuts, "Электричество".equals(fuelType) ? "Зарядка" : "Заправка",
+       () -> event(-1, null, fuelType), true);
+  dashboardShortcut(shortcuts, "Расход", () -> fuel(fuelType), false);
+  dashboardShortcut(shortcuts, "ТО", this::reminders, false);
+  showDashboardReminder(vehicle);
+
+  java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+  java.time.YearMonth month = java.time.YearMonth.now(zone);
+  double total = 0, fuelTotal = 0;
   for (int i = 0; i < events.length(); i++) {
    JSONObject record = events.optJSONObject(i);
-   if (belongsToCar(record)) total = total.add(java.math.BigDecimal.valueOf(record.optDouble("cost", 0)));
+   if (!belongsToCar(record) || !month.equals(java.time.YearMonth.from(
+       java.time.Instant.ofEpochMilli(record.optLong("time")).atZone(zone)))) continue;
+   total += record.optDouble("cost", 0);
+   if ("Заправка".equals(record.optString("type"))) fuelTotal += record.optDouble("cost", 0);
   }
   LinearLayout spending = card();
-  text(spending, "Расходы по журналу", 17, secondary, false);
+  text(spending, "Расходы за месяц", 17, secondary, false);
   text(spending, number(total) + " ₽", 25, foreground, true);
-  button("Статистика расходов", () -> spending(false, java.time.YearMonth.now()));
-  showFuel(vehicle);
-  button("История цен на топливо", () -> fuel(defaultFuel()));
-  showReminders();
-  button("Управление автомобилем", this::manageCar);
-  button("Фото автомобиля", () -> photoActions(vehicle, "car", this::show));
+  text(spending, "Топливо и зарядка: " + number(fuelTotal) + " ₽", 14, secondary, false);
+  spending.setOnClickListener(v -> spending(false, month));
+  button("Статистика расходов", () -> spending(false, month));
+  action("Добавить событие", () -> event(-1), true);
+  if (!"Электричество".equals(fuelType)) button("Зарядка", () -> event(-1, null, "Электричество"));
+  button("Управление гаражом", () -> garageMenu(vehicle));
   button("Добавить автомобиль", this::addCar);
  }
 
- private void addFuelShortcuts() {
-  LinearLayout row = new LinearLayout(this);
-  row.setBaselineAligned(false);
-  LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(-1, -2);
-  spacing.bottomMargin = dp(10);
-  root.addView(row, spacing);
+ private void dashboardShortcut(LinearLayout row, String title, Runnable click, boolean primary) {
+  Button button = actionButton(title, click, primary);
+  button.setGravity(Gravity.CENTER);
+  button.setPadding(dp(2), dp(10), dp(2), dp(10));
+  LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+  if (row.getChildCount() != 0) params.setMarginStart(dp(6));
+  params.bottomMargin = dp(12);
+  row.addView(button, params);
+ }
 
-  String suggestedFuel = defaultFuel();
-  String refuelType = "Электричество".equals(suggestedFuel) ? "Бензин" : suggestedFuel;
-  LinearLayout.LayoutParams first = new LinearLayout.LayoutParams(0, -2, 1);
-  first.setMarginEnd(dp(8));
-  row.addView(actionButton("Заправка", () -> event(-1, null, refuelType), false), first);
-  row.addView(actionButton("Зарядка", () -> event(-1, null, "Электричество"), false),
-      new LinearLayout.LayoutParams(0, -2, 1));
+ private void garageMenu(JSONObject vehicle) {
+  String[] options = {"Выбрать автомобиль", "Добавить автомобиль", "Управление автомобилем",
+      "Фото автомобиля", "История цен на топливо", "Записать заправку", "Записать зарядку"};
+  new AlertDialog.Builder(this).setTitle("Гараж").setItems(options, (dialog, index) -> {
+   switch (index) {
+    case 0: choose(); break;
+    case 1: addCar(); break;
+    case 2: manageCar(); break;
+    case 3: photoActions(vehicle, "car", this::show); break;
+    case 4: fuel(defaultFuel()); break;
+    case 5: event(-1, null, "Электричество".equals(defaultFuel()) ? "Бензин" : defaultFuel()); break;
+    case 6: event(-1, null, "Электричество"); break;
+   }
+  }).show();
+ }
+
+ private void showDashboardReminder(JSONObject vehicle) {
+  JSONObject reminder = ReminderRules.next(notebook, vehicle);
+  LinearLayout panel = card();
+  panel.setBackground(surface(dark ? 0xff382c20 : 0xffffefdc, 20, false));
+  text(panel, "БЛИЖАЙШЕЕ НАПОМИНАНИЕ", 11, dark ? 0xffffce91 : 0xff8c4f13, true);
+  if (reminder == null) {
+   text(panel, "Напоминаний пока нет", 17, foreground, true);
+   panel.setOnClickListener(v -> reminders());
+   return;
+  }
+  text(panel, reminder.optString("title"), 19, foreground, true);
+  long now = System.currentTimeMillis();
+  String detail = ReminderRules.isDue(reminder, vehicle, now) ? "Пора выполнить"
+    : reminder.has("km") ? "Осталось " + number(reminder.optLong("km") - vehicle.optLong("km")) + " км"
+    : ReminderRules.summary(reminder);
+  text(panel, detail, 15, secondary, false);
+  text(panel, ReminderRules.summary(reminder), 13, secondary, false);
+  panel.setOnClickListener(v -> reminders());
+  Button done = actionButton("Записать выполнение", () -> event(-1, null, null, reminder), false);
+  panel.addView(done);
  }
 
  String number(Number value) {
@@ -708,6 +761,10 @@ public class MainActivity extends Activity {
  }
 
  private void event(int index, PhotoRecognition.Result recognized, String presetFuel) {
+  event(index, recognized, presetFuel, null);
+ }
+
+ private void event(int index, PhotoRecognition.Result recognized, String presetFuel, JSONObject reminder) {
   JSONObject existing = events.optJSONObject(index);
   LinearLayout fields = fields();
   Spinner type = new Spinner(this);
@@ -738,6 +795,7 @@ public class MainActivity extends Activity {
   fuel.setSelection(java.util.Arrays.asList(FuelStatistics.FUELS).indexOf(initialFuel));
   if (presetFuel != null) type.setSelection(java.util.Arrays.asList(TYPES).indexOf("Заправка"));
   EditText quantity = field(fuelFields, "Количество, л или кВт·ч", true);
+  EditText unitPrice = field(fuelFields, "Цена за литр или кВт·ч (необязательно)", true);
   CheckBox full = new CheckBox(this);
   full.setText("Полный бак или заряд до 100%");
   fuelFields.addView(full);
@@ -814,14 +872,47 @@ public class MainActivity extends Activity {
    quantity.setText(existing.optString("quantity"));
    full.setChecked(existing.optBoolean("full"));
   }
+  if (reminder != null) {
+   type.setSelection(java.util.Arrays.asList(TYPES).indexOf("ТО"));
+   description.setText(reminder.optString("title"));
+   cost.setText("0");
+  }
   if (recognized != null) {
    description.setText(recognized.text);
    cost.setText(recognized.amount);
    if (!recognized.date.isEmpty()) date.setText(recognized.date);
   }
   String title = existing != null ? "Редактировать событие"
-    : presetFuel == null ? "Событие" : "Электричество".equals(presetFuel) ? "Зарядка" : "Заправка";
+    : reminder != null ? "Записать выполнение" : presetFuel == null ? "Событие" : "Электричество".equals(presetFuel) ? "Зарядка" : "Заправка";
+  if (existing == null && recognized == null) {
+   Button scan = new Button(this);
+   scan.setText("Распознать фото чека");
+   scan.setAllCaps(false);
+   fuelFields.addView(scan);
+   scan.setOnClickListener(v -> {
+    // Reopen the quick form with OCR values after the document is reviewed.
+    if (cost.length() > 0 || quantity.length() > 0 || unitPrice.length() > 0
+        || description.length() > 0 || full.isChecked()
+        || !Long.toString(car().optLong("km")).contentEquals(km.getText())
+        || !java.time.LocalDate.now(zone).format(dates).contentEquals(date.getText())) {
+     Toast.makeText(this, "Чтобы не потерять введённое, распознавайте чек перед заполнением", Toast.LENGTH_LONG).show();
+     return;
+    }
+    receiptFuel = fuel.getSelectedItem().toString();
+    recognitionCar = car().optString("id");
+    recognitionType = 0;
+    try {
+     startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
+         .addCategory(Intent.CATEGORY_OPENABLE), RECOGNIZE_PHOTO);
+     ((AlertDialog) fields.getTag()).dismiss();
+    } catch (ActivityNotFoundException error) {
+     receiptFuel = null;
+     Toast.makeText(this, "Системный выбор фото недоступен", Toast.LENGTH_LONG).show();
+    }
+   });
+  }
   AlertDialog dialog = editor(title, fields);
+  fields.setTag(dialog);
   dialog.setOnShowListener(ignored -> dialog.getButton(DialogInterface.BUTTON_POSITIVE)
     .setOnClickListener(v -> {
      long mileage;
@@ -849,6 +940,21 @@ public class MainActivity extends Activity {
       labor.setError("Проверьте стоимость работ и запчастей");
       return;
      }
+     boolean isFill = "Заправка".equals(category);
+     if (isFill && unitPrice.length() > 0 && (cost.length() == 0 || quantity.length() == 0)) {
+      try {
+       java.math.BigDecimal unit = asDecimal(unitPrice);
+       if (unit.signum() <= 0) throw new NumberFormatException();
+       if (cost.length() == 0 && quantity.length() > 0) {
+        cost.setText(asDecimal(quantity).multiply(unit).setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
+       } else if (quantity.length() == 0 && cost.length() > 0) {
+        quantity.setText(asDecimal(cost).divide(unit, 3, java.math.RoundingMode.HALF_UP).toPlainString());
+       }
+      } catch (NumberFormatException error) {
+       unitPrice.setError("Проверьте цену, количество и сумму");
+       return;
+      }
+     }
      double price;
      try {
       if (laborCost != null || partsCost != null) {
@@ -861,7 +967,6 @@ public class MainActivity extends Activity {
       cost.setError("Укажите неотрицательную стоимость");
       return;
      }
-     boolean isFill = "Заправка".equals(category);
      String volume;
      try {
       if (isFill && quantity.length() > 0) {
@@ -924,6 +1029,19 @@ public class MainActivity extends Activity {
       if (existing == null) events.put(updated);
       else events.put(index, updated);
       car().put("km", Math.max(mileage, car().optLong("km")));
+      if (reminder != null) {
+       int noteIndex = -1;
+       for (int i = 0; i < notebook.length(); i++) {
+        JSONObject note = notebook.optJSONObject(i);
+        if (note != null && note.optString("id").equals(reminder.optString("id"))
+            && note.optString("car").equals(car().optString("id")) && ReminderRules.active(note)) {
+         noteIndex = i;
+         break;
+        }
+       }
+       if (noteIndex < 0) throw new IllegalStateException("Reminder no longer active");
+       notebook.put(noteIndex, ReminderRules.complete(reminder, car(), System.currentTimeMillis()));
+      }
      })) {
       dialog.dismiss();
       if (existing == null) show();

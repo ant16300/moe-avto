@@ -1,6 +1,9 @@
 name: Signed Android APK
 
 on:
+  push:
+    branches: [main]
+    paths: ['docs/release-1.1.0.md']
   workflow_dispatch:
     inputs:
       previous_release_tag:
@@ -83,7 +86,7 @@ jobs:
           if-no-files-found: error
   upgrade:
     name: Verify update from published APK
-    if: inputs.previous_release_tag != ''
+    if: github.event_name == 'push' || inputs.previous_release_tag != ''
     needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -96,7 +99,7 @@ jobs:
       - name: Download published APK and verify artifact integrity
         env:
           GH_TOKEN: ${{ github.token }}
-          PREVIOUS_TAG: ${{ inputs.previous_release_tag }}
+          PREVIOUS_TAG: ${{ github.event_name == 'push' && 'v1.0.1' || inputs.previous_release_tag }}
         run: |
           [[ "$PREVIOUS_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           gh release view "$PREVIOUS_TAG" --json isDraft,isPrerelease | jq -e '.isDraft == false and .isPrerelease == false'
@@ -121,3 +124,47 @@ jobs:
           name: MoeAvto-signed-upgrade-diagnostics
           path: signed-upgrade-diagnostics/
           if-no-files-found: ignore
+  publish_110:
+    name: Publish verified 1.1.0 to GitHub Releases
+    if: github.event_name == 'push'
+    needs: [release, upgrade]
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: MoeAvto-signed
+          path: candidate
+      - name: Require successful Android checks for this exact revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for _ in {1..44}; do
+            status="$(gh run list --workflow build.yml --commit "$GITHUB_SHA" --event push \
+              --json status,conclusion --jq '.[0] | if . == null then "" elif .status == "completed" then .conclusion else "" end')"
+            if [[ "$status" == success ]]; then exit 0; fi
+            if [[ -n "$status" ]]; then echo "Android checks ended: $status"; exit 1; fi
+            sleep 25
+          done
+          echo "No successful Android checks found for $GITHUB_SHA"
+          exit 1
+      - name: Publish signed Android APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          grep -Fq "versionName '1.1.0'" app/build.gradle
+          (cd candidate && sha256sum -c SHA256SUMS)
+          if gh release view v1.1.0 >/dev/null 2>&1; then
+            echo "v1.1.0 already exists; refusing to replace it."
+            exit 1
+          fi
+          awk '/^## Что нового для RuStore/{show=1; next} /^## /{show=0} show' \
+              docs/release-1.1.0.md > release-notes.txt
+          gh release create v1.1.0 candidate/moe-avto.apk candidate/SHA256SUMS \
+            --target "$GITHUB_SHA" --title "Моё авто 1.1.0" --notes-file release-notes.txt
