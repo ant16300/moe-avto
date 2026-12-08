@@ -35,12 +35,32 @@ final class VehicleReport {
     private static final int PAGE_HEIGHT = 842;
     private static final int MARGIN = 42;
 
+    enum Scope {
+        EXPENSES("Отчёт по расходам", true),
+        SERVICE("Сервисная история", true),
+        BUYER("История для покупателя", false);
+
+        final String title;
+        final boolean prices;
+
+        Scope(String title, boolean prices) {
+            this.title = title;
+            this.prices = prices;
+        }
+    }
+
+    private final Scope scope;
     private final String car;
     private final long mileage;
     private final List<Row> rows = new ArrayList<>();
     private BigDecimal total = BigDecimal.ZERO;
 
     VehicleReport(JSONObject vehicle, JSONArray history, boolean redact) {
+        this(vehicle, history, Scope.EXPENSES, redact);
+    }
+
+    VehicleReport(JSONObject vehicle, JSONArray history, Scope scope, boolean redact) {
+        this.scope = scope;
         car = redact ? "Автомобиль" : vehicle.optString("name");
         mileage = vehicle.optLong("km");
         for (int i = 0; i < history.length(); i++) {
@@ -48,6 +68,9 @@ final class VehicleReport {
             if (record == null || !vehicle.optString("id").equals(record.optString("car"))) {
                 continue;
             }
+            String category = record.optString("type");
+            if (scope != Scope.EXPENSES && !"ТО".equals(category) && !"Ремонт".equals(category)
+                    && !"Запчасти".equals(category)) continue;
             Row row = new Row(record, redact);
             rows.add(row);
             total = total.add(row.cost);
@@ -92,12 +115,15 @@ final class VehicleReport {
         try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(
                 new FileOutputStream(file), StandardCharsets.UTF_8))) {
             writer.write('\ufeff');
-            csvRow(writer, "Автомобиль", "Дата", "Категория", "Пробег, км", "Стоимость, ₽", "Описание");
+            csvRow(writer, "Автомобиль", "Дата", "Категория", "Пробег, км",
+                    scope.prices ? "Стоимость, ₽" : "", "Описание", "Автосервис");
             for (Row row : rows) {
                 csvRow(writer, car, date.format(new Date(row.time)), row.category,
-                        Long.toString(row.mileage), amount(row.cost), row.description);
+                        Long.toString(row.mileage), scope.prices ? amount(row.cost) : "",
+                        row.description, row.service);
             }
-            csvRow(writer, car, "", "Всего", Long.toString(mileage), amount(total), "");
+            csvRow(writer, car, "", scope.prices ? "Всего" : "Текущий пробег",
+                    Long.toString(mileage), scope.prices ? amount(total) : "", "", "");
         }
     }
 
@@ -129,12 +155,13 @@ final class VehicleReport {
         try (FileOutputStream output = new FileOutputStream(file)) {
             PageWriter writer = new PageWriter(document);
             try {
-                writer.write("Моё авто · история и расходы", header);
+                writer.write("Моё авто · " + scope.title, header);
                 writer.write(car + " · " + mileage + " км", body);
-                writer.write("Всего расходов: " + amount(total) + " ₽", body);
+                if (scope.prices) writer.write("Всего расходов: " + amount(total) + " ₽", body);
                 for (Row row : rows) {
                     writer.write(date.format(new Date(row.time)) + " · " + row.category + " · "
-                            + row.mileage + " км · " + amount(row.cost) + " ₽", body);
+                            + row.mileage + " км" + (scope.prices ? " · " + amount(row.cost) + " ₽" : ""), body);
+                    if (!row.service.isEmpty()) writer.write(row.service, body);
                     if (!row.description.isEmpty()) writer.write(row.description, body);
                 }
             } finally {
@@ -193,6 +220,7 @@ final class VehicleReport {
         final long time;
         final String category;
         final String description;
+        final String service;
         final long mileage;
         final BigDecimal cost;
 
@@ -200,6 +228,7 @@ final class VehicleReport {
             time = record.optLong("time");
             category = record.optString("type");
             description = redact ? "" : record.optString("description");
+            service = redact ? "" : record.optString("service");
             mileage = record.optLong("km");
             cost = BigDecimal.valueOf(record.optDouble("cost", 0));
         }

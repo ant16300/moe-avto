@@ -121,6 +121,8 @@ public final class ScreenTest {
 
     private void screenshot(Instrumentation instrumentation, MainActivity activity, File directory,
             String name) throws Exception {
+        instrumentation.waitForIdleSync();
+        android.os.SystemClock.sleep(350);
         int[] bounds = new int[4];
         instrumentation.runOnMainSync(() -> {
             ViewGroup content = activity.findViewById(android.R.id.content);

@@ -978,18 +978,26 @@ public class MainActivity extends Activity {
  }
 
  private void chooseReport() {
-  String[] formats = {"PDF", "CSV"};
+  VehicleReport.Scope[] scopes = VehicleReport.Scope.values();
+  String[] labels = new String[scopes.length];
+  for (int i = 0; i < scopes.length; i++) labels[i] = scopes[i].title;
+  new AlertDialog.Builder(this).setTitle("Что включить в отчёт?")
+    .setItems(labels, (dialog, index) -> chooseReportFormat(scopes[index]))
+    .setNegativeButton("Отмена", null).show();
+ }
+
+ private void chooseReportFormat(VehicleReport.Scope scope) {
   new AlertDialog.Builder(this).setTitle("Формат отчёта")
-    .setItems(formats, (dialog, format) -> new AlertDialog.Builder(this)
+    .setItems(new String[]{"PDF", "CSV"}, (dialog, format) -> new AlertDialog.Builder(this)
       .setTitle("Данные в отчёте")
-      .setItems(new String[]{"Без названия автомобиля и заметок", "С названием и заметками"},
-        (selection, privacy) -> shareReport(format == 0, privacy == 0))
+      .setItems(new String[]{"Без названия, заметок и сервиса", "С названием, заметками и сервисом"},
+        (selection, privacy) -> shareReport(scope, format == 0, privacy == 0))
       .setNegativeButton("Отмена", null).show())
     .setNegativeButton("Отмена", null).show();
  }
 
- private void shareReport(boolean pdf, boolean redact) {
-  VehicleReport report = new VehicleReport(car(), events, redact);
+ private void shareReport(VehicleReport.Scope scope, boolean pdf, boolean redact) {
+  VehicleReport report = new VehicleReport(car(), events, scope, redact);
   new Thread(() -> {
    try {
     Intent intent = report.createShareIntent(this, pdf);
