@@ -15,6 +15,9 @@ public class MainActivity extends Activity {
  String theme = "system";
  private int screen;
  private static final int PICK_PHOTO = 305;
+ private static final int RECOGNIZE_PHOTO = 306;
+ private int recognitionType;
+ private String recognitionCar;
  private String photoKind;
  private String photoId;
  private NotebookEditor.Section notebookSection;
@@ -31,6 +34,8 @@ public class MainActivity extends Activity {
    applyTheme();
    screen = state == null ? 0 : state.getInt("screen");
    if (state != null) {
+    recognitionType = state.getInt("recognitionType");
+    recognitionCar = state.getString("recognitionCar");
     photoKind = state.getString("photoKind");
     photoId = state.getString("photoId");
     String section = state.getString("notebookSection");
@@ -50,6 +55,8 @@ public class MainActivity extends Activity {
 
  @Override protected void onSaveInstanceState(Bundle state) {
   state.putInt("screen", screen);
+  state.putInt("recognitionType", recognitionType);
+  state.putString("recognitionCar", recognitionCar);
   state.putString("photoKind", photoKind);
   state.putString("photoId", photoId);
   if (notebookSection != null) state.putString("notebookSection", notebookSection.name());
@@ -95,6 +102,38 @@ public class MainActivity extends Activity {
   backup.onResult(request, result, data);
   if (request == PICK_PHOTO && result == RESULT_OK && data != null && data.getData() != null) {
    importPhoto(data.getData(), photoKind, photoId);
+  }
+  if (request == RECOGNIZE_PHOTO && result == RESULT_OK && data != null && data.getData() != null) {
+   PhotoRecognition.recognize(this, data.getData(), recognitionType);
+  }
+ }
+
+ private void chooseRecognition() {
+  new AlertDialog.Builder(this).setTitle("Что распознать?")
+    .setItems(PhotoRecognition.DOCUMENT_TYPES, (dialog, index) -> {
+     recognitionType = index;
+     recognitionCar = car().optString("id");
+     Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
+       .addCategory(Intent.CATEGORY_OPENABLE);
+     try {
+      startActivityForResult(picker, RECOGNIZE_PHOTO);
+     } catch (ActivityNotFoundException error) {
+      Toast.makeText(this, "Системный выбор фото недоступен", Toast.LENGTH_LONG).show();
+     }
+    }).show();
+ }
+
+ void reviewedRecognition(int type, PhotoRecognition.Result result) {
+  if (car() == null || !car().optString("id").equals(recognitionCar)) {
+   Toast.makeText(this, "Автомобиль сменился. Выберите фото ещё раз.", Toast.LENGTH_LONG).show();
+   return;
+  }
+  if (type == 2) {
+   editCar(selected, result.mileage);
+  } else if (type == 3) {
+   new NotebookEditor(this, NotebookEditor.Section.DOCUMENTS).edit(-1, result);
+  } else {
+   event(-1, result);
   }
  }
 
@@ -437,6 +476,10 @@ public class MainActivity extends Activity {
  }
 
  void editCar(int index) {
+  editCar(index, null);
+ }
+
+ private void editCar(int index, String recognizedMileage) {
   JSONObject existing = cars.optJSONObject(index);
   LinearLayout fields = fields();
   EditText name = field(fields, "Марка и модель", false);
@@ -465,6 +508,7 @@ public class MainActivity extends Activity {
    name.setText(existing.optString("name"));
    km.setText(existing.optString("km"));
   }
+  if (recognizedMileage != null) km.setText(recognizedMileage);
   AlertDialog dialog = editor(existing == null ? "Новый автомобиль" : "Автомобиль", fields);
   dialog.setOnShowListener(ignored -> dialog.getButton(DialogInterface.BUTTON_POSITIVE)
     .setOnClickListener(v -> {
@@ -567,12 +611,18 @@ public class MainActivity extends Activity {
    "Страховка", "Налоги", "Парковка", "Мойка", "Штраф", "Прочее", "Своя категория"};
 
  void event(int index) {
+  event(index, null);
+ }
+
+ private void event(int index, PhotoRecognition.Result recognized) {
   JSONObject existing = events.optJSONObject(index);
   LinearLayout fields = fields();
   Spinner type = new Spinner(this);
   type.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, TYPES));
   fields.addView(type);
   EditText description = field(fields, "Описание", false);
+  description.setSingleLine(false);
+  description.setMaxLines(8);
   EditText km = field(fields, "Пробег, км", true);
   km.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
   EditText cost = field(fields, "Общая стоимость, ₽", true);
@@ -652,6 +702,11 @@ public class MainActivity extends Activity {
    fuel.setSelection(Math.max(0, fuelType));
    quantity.setText(existing.optString("quantity"));
    full.setChecked(existing.optBoolean("full"));
+  }
+  if (recognized != null) {
+   description.setText(recognized.text);
+   cost.setText(recognized.amount);
+   if (!recognized.date.isEmpty()) date.setText(recognized.date);
   }
   AlertDialog dialog = editor(existing == null ? "Событие" : "Редактировать событие", fields);
   dialog.setOnShowListener(ignored -> dialog.getButton(DialogInterface.BUTTON_POSITIVE)
@@ -743,6 +798,7 @@ public class MainActivity extends Activity {
       updated.put("km", mileage);
       updated.put("cost", price);
       updated.put("time", time);
+      if (recognized != null) updated.put(PhotoSupport.KEY, recognized.image);
       if (volume != null) {
        updated.put("fuel", fuel.getSelectedItem().toString());
        updated.put("quantity", volume);
@@ -809,6 +865,7 @@ public class MainActivity extends Activity {
    return;
   }
   action("Добавить событие", () -> event(-1), true);
+  button("Распознать фото", this::chooseRecognition);
   button("Поделиться отчётом", this::chooseReport);
   java.util.List<Integer> matching = new java.util.ArrayList<>();
   for (int i = events.length() - 1; i >= 0; i--) {

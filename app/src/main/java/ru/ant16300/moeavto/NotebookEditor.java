@@ -124,6 +124,10 @@ final class NotebookEditor {
     }
 
     private void edit(int index) {
+        edit(index, null);
+    }
+
+    void edit(int index, PhotoRecognition.Result recognized) {
         JSONObject old = activity.notebook.optJSONObject(index);
         LinearLayout form = activity.fields();
         String hint = section == Section.DOCUMENTS ? "Документ (СТС, ПТС, ОСАГО, права)"
@@ -143,6 +147,11 @@ final class NotebookEditor {
             fields[i] = activity.field(form, date ? field + ", ДД.ММ.ГГГГ" : field, isNumeric(field));
             if (field.equals("Телефон")) fields[i].setInputType(InputType.TYPE_CLASS_PHONE);
             if (old != null) fields[i].setText(old.optString("field" + i));
+        }
+        if (recognized != null && section == Section.DOCUMENTS) {
+            fields[3].setSingleLine(false);
+            fields[3].setMaxLines(8);
+            fields[3].setText(recognized.text);
         }
         AlertDialog dialog = activity.editor(index < 0 ? section.add : "Редактировать запись", form);
         dialog.setOnShowListener(ignored -> dialog.getButton(DialogInterface.BUTTON_POSITIVE)
@@ -179,6 +188,7 @@ final class NotebookEditor {
                         note.put("kind", section.key).put("title", name)
                                 .put("car", activity.car().optString("id"));
                         if (old == null) note.put("id", UUID.randomUUID().toString());
+                        if (recognized != null) note.put(PhotoSupport.KEY, recognized.image);
                         if (section == Section.PARTS) note.put("shopping", shopping.isChecked());
                         for (int i = 0; i < values.length; i++) {
                             String key = "field" + i;
