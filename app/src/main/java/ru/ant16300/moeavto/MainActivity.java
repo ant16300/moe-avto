@@ -163,7 +163,7 @@ public class MainActivity extends Activity {
   return Math.round(value * getResources().getDisplayMetrics().density);
  }
 
- private TextView text(LinearLayout parent, String value, int size, int color, boolean bold) {
+ TextView text(LinearLayout parent, String value, int size, int color, boolean bold) {
   TextView view = new TextView(this);
   view.setText(value);
   view.setTextSize(size);
@@ -208,7 +208,7 @@ public class MainActivity extends Activity {
   action(value, onClick, false);
  }
 
- private LinearLayout card() {
+ LinearLayout card() {
   LinearLayout card = new LinearLayout(this);
   card.setOrientation(LinearLayout.VERTICAL);
   card.setPadding(dp(18), dp(16), dp(18), dp(12));
@@ -314,6 +314,7 @@ public class MainActivity extends Activity {
   LinearLayout spending = card();
   text(spending, "Расходы по журналу", 17, secondary, false);
   text(spending, number(total) + " ₽", 25, foreground, true);
+  button("Статистика расходов", () -> spending(false, java.time.YearMonth.now()));
   showFuel(vehicle);
   showReminders();
   button("Выбрать автомобиль", this::choose);
@@ -326,6 +327,16 @@ public class MainActivity extends Activity {
   java.text.NumberFormat format = java.text.NumberFormat.getNumberInstance(java.util.Locale.forLanguageTag("ru"));
   format.setMaximumFractionDigits(2);
   return format.format(value);
+ }
+
+ int accentColor() { return accent; }
+ int foregroundColor() { return foreground; }
+ int secondaryColor() { return secondary; }
+
+ void spending(boolean yearly, java.time.YearMonth month) {
+  screen = 0;
+  base(true);
+  new SpendingScreen(this, yearly, month).render();
  }
 
  private void settings() {
@@ -482,7 +493,18 @@ public class MainActivity extends Activity {
      if (persist(() -> {
       JSONObject updated = existing == null ? new JSONObject() : new JSONObject(existing.toString());
       updated.put("name", model);
-      updated.put("type", type.getSelectedItem().toString());
+      updated.put("type", category);
+      if (serviceEvent) {
+       updated.put("service", service.getText().toString().trim());
+       updated.put("serviceContact", phone.getText().toString().trim());
+       updated.put("laborCost", laborCost == null ? null : laborCost.stripTrailingZeros().toPlainString());
+       updated.put("partsCost", partsCost == null ? null : partsCost.stripTrailingZeros().toPlainString());
+      } else {
+       updated.remove("service");
+       updated.remove("serviceContact");
+       updated.remove("laborCost");
+       updated.remove("partsCost");
+      }
       updated.put("year", productionYear);
       if (engineHours < 0) updated.remove("hours");
       else updated.put("hours", engineHours);
@@ -535,7 +557,7 @@ public class MainActivity extends Activity {
  }
 
  private static final String[] TYPES = {"ТО", "Ремонт", "Заправка", "Запчасти",
-   "Страховка", "Налоги", "Парковка", "Мойка", "Штраф", "Прочее"};
+   "Страховка", "Налоги", "Парковка", "Мойка", "Штраф", "Прочее", "Своя категория"};
 
  void event(int index) {
   JSONObject existing = events.optJSONObject(index);
@@ -546,7 +568,16 @@ public class MainActivity extends Activity {
   EditText description = field(fields, "Описание", false);
   EditText km = field(fields, "Пробег, км", true);
   km.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-  EditText cost = field(fields, "Стоимость, ₽", true);
+  EditText cost = field(fields, "Общая стоимость, ₽", true);
+  EditText customCategory = field(fields, "Своя категория", false);
+  customCategory.setVisibility(View.GONE);
+  LinearLayout serviceFields = new LinearLayout(this);
+  serviceFields.setOrientation(LinearLayout.VERTICAL);
+  fields.addView(serviceFields);
+  EditText service = field(serviceFields, "Автосервис", false);
+  EditText phone = field(serviceFields, "Контакты сервиса", false);
+  EditText labor = field(serviceFields, "Стоимость работ, ₽", true);
+  EditText parts = field(serviceFields, "Стоимость запчастей, ₽", true);
   LinearLayout fuelFields = new LinearLayout(this);
   fuelFields.setOrientation(LinearLayout.VERTICAL);
   fields.addView(fuelFields);
@@ -581,13 +612,17 @@ public class MainActivity extends Activity {
   cost.addTextChangedListener(priceWatcher);
   type.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
    @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-    fuelFields.setVisibility("Заправка".equals(TYPES[position]) ? View.VISIBLE : View.GONE);
+    String category = TYPES[position];
+    fuelFields.setVisibility("Заправка".equals(category) ? View.VISIBLE : View.GONE);
+    serviceFields.setVisibility("ТО".equals(category) || "Ремонт".equals(category) ? View.VISIBLE : View.GONE);
+    customCategory.setVisibility("Своя категория".equals(category) ? View.VISIBLE : View.GONE);
    }
    @Override public void onNothingSelected(AdapterView<?> parent) {
     fuelFields.setVisibility(View.GONE);
    }
   });
   fuelFields.setVisibility(View.GONE);
+  serviceFields.setVisibility(View.VISIBLE);
   final java.time.format.DateTimeFormatter dates = java.time.format.DateTimeFormatter
     .ofPattern("dd.MM.uuuu", java.util.Locale.ROOT)
     .withResolverStyle(java.time.format.ResolverStyle.STRICT);
@@ -599,6 +634,11 @@ public class MainActivity extends Activity {
   if (existing != null) {
    int selectedType = java.util.Arrays.asList(TYPES).indexOf(existing.optString("type"));
    type.setSelection(selectedType < 0 ? TYPES.length - 1 : selectedType);
+   if (selectedType < 0) customCategory.setText(existing.optString("type"));
+   service.setText(existing.optString("service"));
+   phone.setText(existing.optString("serviceContact"));
+   labor.setText(existing.optString("laborCost"));
+   parts.setText(existing.optString("partsCost"));
    description.setText(existing.optString("description"));
    cost.setText(existing.optString("cost"));
    int fuelType = java.util.Arrays.asList(FuelStatistics.FUELS).indexOf(existing.optString("fuel"));
@@ -617,15 +657,36 @@ public class MainActivity extends Activity {
       km.setError("Укажите пробег целым числом");
       return;
      }
+     String typeName = type.getSelectedItem().toString();
+     boolean serviceEvent = "ТО".equals(typeName) || "Ремонт".equals(typeName);
+     String category = "Своя категория".equals(typeName) ? customCategory.getText().toString().trim() : typeName;
+     if (category.isEmpty() || ("Своя категория".equals(typeName)
+         && java.util.Arrays.asList(TYPES).contains(category))) {
+      customCategory.setError("Укажите отдельное название категории");
+      return;
+     }
+     java.math.BigDecimal laborCost;
+     java.math.BigDecimal partsCost;
+     try {
+      laborCost = serviceEvent && labor.length() > 0 ? asDecimal(labor) : null;
+      partsCost = serviceEvent && parts.length() > 0 ? asDecimal(parts) : null;
+     } catch (NumberFormatException error) {
+      labor.setError("Проверьте стоимость работ и запчастей");
+      return;
+     }
      double price;
      try {
-      price = asDecimal(cost).doubleValue();
-      if (price < 0 || !Double.isFinite(price)) throw new NumberFormatException();
+      if (laborCost != null || partsCost != null) {
+       price = (laborCost == null ? java.math.BigDecimal.ZERO : laborCost)
+         .add(partsCost == null ? java.math.BigDecimal.ZERO : partsCost).doubleValue();
+      } else {
+       price = asDecimal(cost).doubleValue();
+      }
      } catch (NumberFormatException error) {
       cost.setError("Укажите неотрицательную стоимость");
       return;
      }
-     boolean isFill = "Заправка".equals(type.getSelectedItem());
+     boolean isFill = "Заправка".equals(category);
      String volume;
      try {
       if (isFill && quantity.length() > 0) {
@@ -659,7 +720,18 @@ public class MainActivity extends Activity {
       JSONObject updated = existing == null ? new JSONObject() : new JSONObject(existing.toString());
       if (!updated.has("id")) updated.put("id", java.util.UUID.randomUUID().toString());
       updated.put("car", car().optString("id"));
-      updated.put("type", type.getSelectedItem().toString());
+      updated.put("type", category);
+      if (serviceEvent) {
+       updated.put("service", service.getText().toString().trim());
+       updated.put("serviceContact", phone.getText().toString().trim());
+       updated.put("laborCost", laborCost == null ? null : laborCost.stripTrailingZeros().toPlainString());
+       updated.put("partsCost", partsCost == null ? null : partsCost.stripTrailingZeros().toPlainString());
+      } else {
+       updated.remove("service");
+       updated.remove("serviceContact");
+       updated.remove("laborCost");
+       updated.remove("partsCost");
+      }
       updated.put("description", description.getText().toString().trim());
       updated.put("km", mileage);
       updated.put("cost", price);
@@ -685,7 +757,7 @@ public class MainActivity extends Activity {
   dialog.show();
  }
 
- private java.math.BigDecimal asDecimal(EditText field) {
+ java.math.BigDecimal asDecimal(EditText field) {
   String text = field.getText().toString().trim().replace(',', '.');
   if (!text.matches("[0-9]{1,14}(\\.[0-9]{1,6})?")) throw new NumberFormatException();
   return new java.math.BigDecimal(text);

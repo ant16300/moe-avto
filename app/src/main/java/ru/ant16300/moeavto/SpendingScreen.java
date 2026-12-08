@@ -1,0 +1,168 @@
+package ru.ant16300.moeavto;
+
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.text.NumberFormat;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import org.json.JSONObject;
+
+final class SpendingScreen {
+    private static final Locale RUSSIAN = Locale.forLanguageTag("ru");
+    private final MainActivity activity;
+    private final boolean yearly;
+    private final YearMonth period;
+
+    SpendingScreen(MainActivity activity, boolean yearly, YearMonth period) {
+        this.activity = activity;
+        this.yearly = yearly;
+        this.period = period;
+    }
+
+    void render() {
+        LocalDate start = yearly ? period.atDay(1).withDayOfYear(1) : period.atDay(1);
+        LocalDate end = yearly ? start.plusYears(1) : start.plusMonths(1);
+        LocalDate lastStart = yearly ? start.minusYears(1) : start.minusMonths(1);
+        activity.label("Расходы", 31);
+        activity.button(yearly ? "По годам" : "По месяцам", () -> choosePeriod());
+        String title = yearly ? Integer.toString(period.getYear())
+                : period.format(DateTimeFormatter.ofPattern("LLLL yyyy", RUSSIAN));
+        activity.label(title, 23);
+        activity.button("Предыдущий период", () -> shift(-1));
+        if (start.isBefore(yearly ? LocalDate.now().withDayOfYear(1) : LocalDate.now().withDayOfMonth(1))) {
+            activity.button("Следующий период", () -> shift(1));
+        }
+
+        Summary recent = new Summary();
+        Summary previous = new Summary();
+        BigDecimal lifetime = BigDecimal.ZERO;
+        String id = activity.car().optString("id");
+        for (int i = 0; i < activity.events.length(); i++) {
+            JSONObject record = activity.events.optJSONObject(i);
+            if (!id.equals(record.optString("car"))) continue;
+            BigDecimal cost = BigDecimal.valueOf(record.optDouble("cost", 0));
+            lifetime = lifetime.add(cost);
+            LocalDate date = Instant.ofEpochMilli(record.optLong("time"))
+                    .atZone(ZoneId.systemDefault()).toLocalDate();
+            if (!date.isBefore(start) && date.isBefore(end)) recent.add(record, cost);
+            else if (!date.isBefore(lastStart) && date.isBefore(start)) previous.add(record, cost);
+        }
+
+        LinearLayout totals = activity.card();
+        activity.text(totals, "За период", 16, activity.secondaryColor(), false);
+        activity.text(totals, rubles(recent.total), 28, activity.foregroundColor(), true);
+        activity.text(totals, "За предыдущий период · " + rubles(previous.total), 16,
+                activity.secondaryColor(), false);
+        if (recent.count > 0) {
+            activity.text(totals, "Изменение · " + rubles(recent.total.subtract(previous.total)), 16,
+                    activity.secondaryColor(), false);
+        }
+        if (recent.maxKm > recent.minKm) {
+            BigDecimal perKm = recent.total.divide(BigDecimal.valueOf(recent.maxKm - recent.minKm),
+                    2, RoundingMode.HALF_UP);
+            activity.text(totals, "По пробегу между записями периода · " + rubles(perKm) + "/км",
+                    16, activity.secondaryColor(), false);
+        }
+        activity.text(totals, "За всё время · " + rubles(lifetime), 16, activity.secondaryColor(), false);
+        if (recent.categories.isEmpty()) {
+            activity.label("В этом периоде расходов нет", 17);
+        } else {
+            List<Map.Entry<String, BigDecimal>> rows = new ArrayList<>(recent.categories.entrySet());
+            rows.sort(Map.Entry.comparingByValue(Comparator.reverseOrder()));
+            LinearLayout chart = activity.card();
+            activity.text(chart, "По категориям", 20, activity.foregroundColor(), true);
+            for (Map.Entry<String, BigDecimal> row : rows) {
+                activity.text(chart, row.getKey() + " · " + rubles(row.getValue()), 15,
+                        activity.foregroundColor(), false);
+                android.widget.ProgressBar bar = new android.widget.ProgressBar(activity, null,
+                        android.R.attr.progressBarStyleHorizontal);
+                bar.setMax(100);
+                bar.setProgressTintList(android.content.res.ColorStateList.valueOf(activity.accentColor()));
+                BigDecimal ratio = recent.total.signum() == 0 ? BigDecimal.ZERO
+                        : row.getValue().scaleByPowerOfTen(2).divide(recent.total, 0, RoundingMode.HALF_UP);
+                bar.setProgress(ratio.intValue());
+                bar.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                chart.addView(bar);
+            }
+        }
+        activity.button("Калькулятор поездки", this::trip);
+    }
+
+    private void choosePeriod() {
+        new AlertDialog.Builder(activity).setTitle("Период")
+                .setItems(new String[]{"По месяцам", "По годам"}, (dialog, index) ->
+                        activity.spending(index == 1, period)).show();
+    }
+
+    private void shift(int amount) {
+        activity.spending(yearly, yearly ? period.plusYears(amount) : period.plusMonths(amount));
+    }
+
+    private void trip() {
+        LinearLayout fields = activity.fields();
+        EditText distance = activity.field(fields, "Расстояние, км", true);
+        EditText consumption = activity.field(fields, "Расход, л или кВт·ч на 100 км", true);
+        EditText price = activity.field(fields, "Цена литра или кВт·ч, ₽", true);
+        TextView result = new TextView(activity);
+        fields.addView(result);
+        AlertDialog dialog = activity.editor("Калькулятор поездки", fields);
+        dialog.setOnShowListener(ignored -> {
+            android.widget.Button calculate = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+            calculate.setText("Рассчитать");
+            calculate.setOnClickListener(v -> {
+                EditText[] inputs = {distance, consumption, price};
+                BigDecimal[] values = new BigDecimal[inputs.length];
+                for (int i = 0; i < inputs.length; i++) {
+                    try {
+                        values[i] = activity.asDecimal(inputs[i]);
+                    } catch (NumberFormatException error) {
+                        inputs[i].setError("Введите число");
+                        result.setText("");
+                        return;
+                    }
+                }
+                result.setText("Стоимость топлива или зарядки · "
+                        + rubles(values[0].multiply(values[1]).multiply(values[2]).scaleByPowerOfTen(-2)));
+            });
+        });
+        dialog.show();
+    }
+
+    private String rubles(BigDecimal cost) {
+        NumberFormat number = NumberFormat.getNumberInstance(RUSSIAN);
+        number.setMaximumFractionDigits(2);
+        return number.format(cost) + " ₽";
+    }
+
+    private static final class Summary {
+        BigDecimal total = BigDecimal.ZERO;
+        long minKm = Long.MAX_VALUE;
+        long maxKm = Long.MIN_VALUE;
+        int count;
+        final Map<String, BigDecimal> categories = new LinkedHashMap<>();
+
+        void add(JSONObject record, BigDecimal cost) {
+            total = total.add(cost);
+            categories.merge(record.optString("type"), cost, BigDecimal::add);
+            minKm = Math.min(minKm, record.optLong("km"));
+            maxKm = Math.max(maxKm, record.optLong("km"));
+            count++;
+        }
+    }
+}
