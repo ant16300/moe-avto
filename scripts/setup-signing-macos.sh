@@ -23,19 +23,27 @@ if ! command -v gh >/dev/null 2>&1; then
     fi
   done
 fi
+temporary="$(mktemp -d "${TMPDIR:-/tmp}/moe-avto.XXXXXXXX")"
 if ! command -v gh >/dev/null 2>&1; then
-  for brew in /opt/homebrew/bin/brew /usr/local/bin/brew; do
-    if [[ -x "$brew" ]]; then
-      printf '%s\n' 'Устанавливаю GitHub CLI через Homebrew.'
-      "$brew" install gh
-      export PATH="$(dirname "$brew"):$PATH"
-      break
-    fi
-  done
-fi
-if ! command -v gh >/dev/null 2>&1; then
-  printf '%s\n' 'Установите GitHub CLI с https://cli.github.com/ и запустите помощник снова.' >&2
-  exit 1
+  version=2.106.1
+  case "$(uname -m)" in
+    arm64)
+      arch=arm64
+      checksum=629e8b6ea3d0e915091e65ef6477515c839885eba7c188383dc8773702c746d1
+      ;;
+    x86_64)
+      arch=amd64
+      checksum=58e9120d5a62718d5e9f467478e58177fe27a5764c421181742bcd10d961a5ba
+      ;;
+    *) printf '%s\n' 'Архитектура Mac не поддерживается.' >&2; exit 1 ;;
+  esac
+  asset="gh_${version}_macOS_${arch}"
+  printf '%s\n' 'Загружаю официальный GitHub CLI для одного запуска.'
+  /usr/bin/curl -fSsL --proto '=https' --retry 2 -o "$temporary/gh.zip" \
+    "https://github.com/cli/cli/releases/download/v$version/$asset.zip"
+  printf '%s  %s\n' "$checksum" "$temporary/gh.zip" | /usr/bin/shasum -a 256 -c -
+  /usr/bin/unzip -q "$temporary/gh.zip" -d "$temporary"
+  export PATH="$temporary/$asset/bin:$PATH"
 fi
 
 if ! gh auth status --hostname github.com >/dev/null 2>&1; then
@@ -63,7 +71,6 @@ if [[ ! -f "$keystore" ]]; then
     printf '%s\n' "$directory" >&2
     exit 1
   fi
-  temporary="$(mktemp -d "${TMPDIR:-/tmp}/moe-avto.XXXXXXXX")"
   export MOE_AVTO_LOCAL_PASSWORD="$(/usr/bin/openssl rand -hex 32)"
   /usr/bin/openssl req -new -x509 -sha256 -days 12000 -newkey rsa:3072 -nodes \
     -subj '/CN=MoeAvto Release' -keyout "$temporary/private.pem" -out "$temporary/certificate.pem"
