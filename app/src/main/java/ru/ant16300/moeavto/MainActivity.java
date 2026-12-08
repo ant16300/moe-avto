@@ -14,6 +14,10 @@ public class MainActivity extends Activity {
  int selected;
  String theme = "system";
  private int screen;
+ private static final int PICK_PHOTO = 305;
+ private String photoKind;
+ private String photoId;
+ private NotebookEditor.Section notebookSection;
 
  private int bg, panel, accent, foreground, secondary, buttonText;
  private boolean dark;
@@ -26,7 +30,14 @@ public class MainActivity extends Activity {
    reload();
    applyTheme();
    screen = state == null ? 0 : state.getInt("screen");
+   if (state != null) {
+    photoKind = state.getString("photoKind");
+    photoId = state.getString("photoId");
+    String section = state.getString("notebookSection");
+    if (section != null) notebookSection = NotebookEditor.Section.valueOf(section);
+   }
    if (getIntent().getBooleanExtra("reminder_screen", false) && car() != null) reminders();
+   else if (notebookSection != null && car() != null) notebook(notebookSection);
    else openScreen(screen);
    ReminderReceiver.refresh(this);
   } catch (RuntimeException error) {
@@ -39,6 +50,9 @@ public class MainActivity extends Activity {
 
  @Override protected void onSaveInstanceState(Bundle state) {
   state.putInt("screen", screen);
+  state.putString("photoKind", photoKind);
+  state.putString("photoId", photoId);
+  if (notebookSection != null) state.putString("notebookSection", notebookSection.name());
   super.onSaveInstanceState(state);
  }
 
@@ -79,6 +93,55 @@ public class MainActivity extends Activity {
  @Override protected void onActivityResult(int request, int result, Intent data) {
   super.onActivityResult(request, result, data);
   backup.onResult(request, result, data);
+  if (request == PICK_PHOTO && result == RESULT_OK && data != null && data.getData() != null) {
+   importPhoto(data.getData(), photoKind, photoId);
+  }
+ }
+
+ void pickPhoto(String kind, String id) {
+  photoKind = kind;
+  photoId = id;
+  Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
+    .addCategory(Intent.CATEGORY_OPENABLE);
+  try {
+   startActivityForResult(picker, PICK_PHOTO);
+  } catch (ActivityNotFoundException error) {
+   Toast.makeText(this, "Системный выбор фото недоступен", Toast.LENGTH_LONG).show();
+  }
+ }
+
+ private void importPhoto(android.net.Uri source, String kind, String id) {
+  if (kind == null || id == null) return;
+  new Thread(() -> {
+   try {
+    String image = PhotoSupport.copy(getContentResolver(), source);
+    runOnUiThread(() -> {
+     if (isFinishing() || isDestroyed()) return;
+     JSONObject target = findPhotoTarget(kind, id);
+     if (target == null) {
+      Toast.makeText(this, "Запись уже удалена", Toast.LENGTH_LONG).show();
+     } else if (persist(() -> target.put(PhotoSupport.KEY, image))) {
+      if (notebookSection != null) notebook(notebookSection);
+      else openScreen(screen);
+     }
+    });
+   } catch (java.io.IOException | RuntimeException error) {
+    runOnUiThread(() -> {
+     if (!isFinishing() && !isDestroyed()) {
+      Toast.makeText(this, "Не удалось открыть выбранное фото", Toast.LENGTH_LONG).show();
+     }
+    });
+   }
+  }, "import-photo").start();
+ }
+
+ private JSONObject findPhotoTarget(String kind, String id) {
+  JSONArray list = "car".equals(kind) ? cars : ("event".equals(kind) ? events : notebook);
+  for (int i = 0; i < list.length(); i++) {
+   JSONObject item = list.optJSONObject(i);
+   if (item != null && id.equals(item.optString("id"))) return item;
+  }
+  return null;
  }
 
  @Override protected void onNewIntent(Intent intent) {
@@ -202,6 +265,7 @@ public class MainActivity extends Activity {
  }
 
  private void openScreen(int page) {
+  notebookSection = null;
   if (page == 1) history();
   else if (page == 2) settings();
   else show();
@@ -224,6 +288,17 @@ public class MainActivity extends Activity {
   }
   JSONObject vehicle = car();
   LinearLayout summary = card();
+  android.graphics.Bitmap image = PhotoSupport.bitmap(vehicle);
+  if (image != null) {
+   ImageView picture = new ImageView(this);
+   picture.setImageBitmap(image);
+   picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+   picture.setContentDescription("Фото автомобиля");
+   LinearLayout.LayoutParams photo = new LinearLayout.LayoutParams(-1, dp(144));
+   photo.bottomMargin = dp(12);
+   summary.addView(picture, photo);
+   picture.setOnClickListener(v -> PhotoSupport.preview(this, vehicle));
+  }
   text(summary, vehicle.optString("name"), 26, foreground, true);
   text(summary, number(vehicle.optLong("km")) + " км", 20, accent, true);
   String details = vehicle.optString("type");
@@ -243,6 +318,7 @@ public class MainActivity extends Activity {
   showReminders();
   button("Выбрать автомобиль", this::choose);
   button("Редактировать автомобиль", () -> editCar(selected));
+  button("Фото автомобиля", () -> photoActions(vehicle, "car", this::show));
   button("Добавить автомобиль", this::addCar);
  }
 
@@ -254,8 +330,14 @@ public class MainActivity extends Activity {
 
  private void settings() {
   screen = 2;
+  notebookSection = null;
   base(true);
   label("Ещё", 32);
+  if (car() != null) {
+   for (NotebookEditor.Section section : NotebookEditor.Section.values()) {
+    button(section.title, () -> notebook(section));
+   }
+  }
   if (car() != null) button("Напоминания", this::reminders);
   button("Резервная копия", backup::choose);
   button("Оформление", this::chooseTheme);
@@ -285,6 +367,28 @@ public class MainActivity extends Activity {
    text(reminderCard, ReminderRules.summary(reminder), 15, secondary, false);
   }
   button("Напоминания", this::reminders);
+ }
+
+ void notebook(NotebookEditor.Section section) {
+  screen = 2;
+  notebookSection = section;
+  base(true);
+  label(section.title, 30);
+  button("Назад", this::settings);
+  if (car() != null) new NotebookEditor(this, section).render();
+ }
+
+ private void photoActions(JSONObject record, String kind, Runnable refresh) {
+  if (!record.has(PhotoSupport.KEY)) {
+   pickPhoto(kind, record.optString("id"));
+   return;
+  }
+  new AlertDialog.Builder(this).setTitle("Фото")
+    .setItems(new String[]{"Посмотреть", "Заменить", "Удалить"}, (dialog, option) -> {
+     if (option == 0) PhotoSupport.preview(this, record);
+     else if (option == 1) pickPhoto(kind, record.optString("id"));
+     else if (persist(() -> record.remove(PhotoSupport.KEY))) refresh.run();
+    }).show();
  }
 
  void reminders() {
@@ -553,6 +657,7 @@ public class MainActivity extends Activity {
      }
      if (persist(() -> {
       JSONObject updated = existing == null ? new JSONObject() : new JSONObject(existing.toString());
+      if (!updated.has("id")) updated.put("id", java.util.UUID.randomUUID().toString());
       updated.put("car", car().optString("id"));
       updated.put("type", type.getSelectedItem().toString());
       updated.put("description", description.getText().toString().trim());
@@ -680,9 +785,14 @@ public class MainActivity extends Activity {
 
  private void eventActions(int index, String title) {
   new AlertDialog.Builder(this).setTitle(title).setItems(
-    new String[]{"Редактировать", "Удалить"}, (dialog, action) -> {
+    new String[]{"Редактировать", "Удалить", "Фото чека или заказ-наряда"}, (dialog, action) -> {
      if (action == 0) {
       event(index);
+     } else if (action == 2) {
+      JSONObject record = events.optJSONObject(index);
+      if (record.has("id") || persist(() -> record.put("id", java.util.UUID.randomUUID().toString()))) {
+       photoActions(record, "event", this::history);
+      }
      } else {
       new AlertDialog.Builder(this).setTitle("Удалить запись?")
         .setNegativeButton("Отмена", null)

@@ -54,7 +54,8 @@ final class BackupSnapshot {
         Set<String> ids = new HashSet<>();
         for (int i = 0; i < notebook.length(); i++) {
             JSONObject note = notebook.getJSONObject(i);
-            if (!carIds.contains(note.getString("car")) || !"reminder".equals(note.getString("kind"))
+            if (!carIds.contains(note.getString("car")) || !java.util.Arrays.asList("reminder", "part", "tires", "document", "contact")
+                    .contains(note.getString("kind"))
                     || note.getString("title").trim().isEmpty() || note.getString("id").isEmpty()
                     || !ids.add(note.getString("id"))) {
                 throw new JSONException("Invalid notebook entry");
