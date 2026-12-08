@@ -346,6 +346,7 @@ public class MainActivity extends Activity {
   text(summary, number(vehicle.optLong("km")) + " км", 20, accent, true);
   String details = vehicle.optString("type");
   if (!vehicle.optString("year").isEmpty()) details += " · " + vehicle.optString("year");
+  if (!vehicle.optString("power").isEmpty()) details += " · " + vehicle.optString("power");
   if (!details.isEmpty()) text(summary, details, 15, secondary, false);
   action("Добавить событие", () -> event(-1), true);
 
@@ -362,7 +363,7 @@ public class MainActivity extends Activity {
   button("История цен на топливо", () -> fuel(defaultFuel()));
   showReminders();
   button("Выбрать автомобиль", this::choose);
-  button("Редактировать автомобиль", () -> editCar(selected));
+  button("Управление автомобилем", this::manageCar);
   button("Фото автомобиля", () -> photoActions(vehicle, "car", this::show));
   button("Добавить автомобиль", this::addCar);
  }
@@ -378,7 +379,8 @@ public class MainActivity extends Activity {
  int secondaryColor() { return secondary; }
 
  private String defaultFuel() {
-  String vehicleFuel = car().optString("engine").toLowerCase(java.util.Locale.forLanguageTag("ru"));
+  String vehicleFuel = (car().optString("power") + " " + car().optString("engine"))
+    .toLowerCase(java.util.Locale.forLanguageTag("ru"));
   if (vehicleFuel.contains("электр")) return "Электричество";
   if (vehicleFuel.contains("дизел")) return "Дизель";
   if (vehicleFuel.contains("газ") || vehicleFuel.contains("гбо")) return "Газ";
@@ -508,6 +510,35 @@ public class MainActivity extends Activity {
 
  EditText field(LinearLayout l,String hint,boolean numeric){EditText e=new EditText(this);e.setHint(hint);e.setSingleLine(true);if(numeric)e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);l.addView(e);return e;}
  LinearLayout fields(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(20),dp(8),dp(20),dp(8));return l;}
+ private void manageCar() {
+  JSONObject vehicle = car();
+  new AlertDialog.Builder(this).setTitle(vehicle.optString("name"))
+    .setItems(new String[]{"Редактировать", "Удалить автомобиль"}, (dialog, index) -> {
+     if (index == 0) {
+      editCar(selected);
+      return;
+     }
+     new AlertDialog.Builder(this).setTitle("Удалить автомобиль?")
+       .setMessage("Журнал, документы, запчасти, шины и напоминания этого автомобиля будут удалены.")
+       .setNegativeButton("Отмена", null)
+       .setPositiveButton("Удалить", (confirm, which) -> {
+        String id = vehicle.optString("id");
+        if (persist(() -> {
+         removeForVehicle(events, id);
+         removeForVehicle(notebook, id);
+         cars.remove(selected);
+         selected = Math.max(0, Math.min(selected, cars.length() - 1));
+        })) show();
+       }).show();
+    }).show();
+ }
+
+ private static void removeForVehicle(JSONArray records, String id) {
+  for (int i = records.length() - 1; i >= 0; i--) {
+   if (id.equals(records.optJSONObject(i).optString("car"))) records.remove(i);
+  }
+ }
+
  void addCar() {
   editCar(-1);
  }
@@ -532,7 +563,11 @@ public class MainActivity extends Activity {
   year.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
   EditText vin = field(fields, "VIN", false);
   EditText number = field(fields, "Госномер", false);
-  EditText engine = field(fields, "Двигатель и топливо", false);
+  EditText engine = field(fields, "Двигатель", false);
+  String[] powers = {"Не указано", "Бензин", "Дизель", "ГБО", "Гибрид", "Электричество"};
+  Spinner power = new Spinner(this);
+  power.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, powers));
+  fields.addView(power);
   EditText transmission = field(fields, "Коробка передач", false);
   if (existing != null) {
    type.setSelection(Math.max(0, java.util.Arrays.asList(types).indexOf(existing.optString("type"))));
@@ -541,6 +576,7 @@ public class MainActivity extends Activity {
    vin.setText(existing.optString("vin"));
    number.setText(existing.optString("plate"));
    engine.setText(existing.optString("engine"));
+   power.setSelection(Math.max(0, java.util.Arrays.asList(powers).indexOf(existing.optString("power"))));
    transmission.setText(existing.optString("transmission"));
    name.setText(existing.optString("name"));
    km.setText(existing.optString("km"));
@@ -588,6 +624,8 @@ public class MainActivity extends Activity {
       updated.put("vin", vin.getText().toString().trim());
       updated.put("plate", number.getText().toString().trim());
       updated.put("engine", engine.getText().toString().trim());
+      if (power.getSelectedItemPosition() == 0) updated.remove("power");
+      else updated.put("power", power.getSelectedItem().toString());
       updated.put("transmission", transmission.getText().toString().trim());
       updated.put("km", mileage);
       if (existing == null) {
