@@ -436,16 +436,24 @@ public class MainActivity extends Activity {
   button("Оформление", this::chooseTheme);
   button("Проверить обновления в RuStore", () -> openWebsite(
     "https://www.rustore.ru/catalog/app/ru.ant16300.moeavto"));
-  button("О приложении", () -> new AlertDialog.Builder(this).setTitle("Моё авто")
+  button("О приложении", this::showAbout);
+ }
+
+ private void showAbout() {
+  AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Моё авто")
     .setMessage("Твой автомобиль под контролем\n\nВерсия "
       + getVersionName() + "\nРазработчик — Антон Ильинов\n\nЖурнал и фото хранятся на устройстве."
       + " Резервные копии шифруются паролем. OCR выполняется на устройстве."
-      + " Отчёт передаётся только после выбора приложения в меню отправки.")
-    .setNeutralButton("Конфиденциальность", (dialog, which) -> openWebsite(
+      + " Отчёт передаётся только после выбора приложения в меню отправки."
+      + "\n\nДобровольная поддержка автора\nКошелёк ЮMoney — 4100119455641770."
+      + "\nПеревод по вашему желанию. Все функции доступны бесплатно.")
+    .setNeutralButton("Конфиденциальность", (window, which) -> openWebsite(
       "https://github.com/ant16300/moe-avto/blob/main/docs/privacy.md"))
-    .setNegativeButton("Связаться", (dialog, which) -> openWebsite(
+    .setNegativeButton("Связаться", (window, which) -> openWebsite(
       "https://github.com/ant16300/moe-avto/issues"))
-    .setPositiveButton("Закрыть", null).show());
+    .setPositiveButton("Закрыть", null).show();
+  TextView info = dialog.findViewById(android.R.id.message);
+  if (info != null) info.setTextIsSelectable(true);
  }
 
  private void openWebsite(String url) {

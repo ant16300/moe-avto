@@ -67,8 +67,15 @@ def tap(label, *, widget=None):
 
 
 def fill(hint, value):
-    tap(hint, widget="android.widget.EditText")
-    adb("shell", "input", "text", value)
+    widget = "android.widget.EditText"
+    for _ in range(4):
+        field = find(hint, widget=widget)
+        if field.get("focused") == "true":
+            adb("shell", "input", "text", value)
+            find(value, widget=widget)
+            return
+        tap(hint, widget=widget)
+    raise RuntimeError(f"Could not focus input: {hint}")
 
 
 def install(path, *, update=False):
