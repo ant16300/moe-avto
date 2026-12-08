@@ -122,7 +122,7 @@ final class BackupController {
                     onScreen(() -> confirm(snapshot));
                 }
             } catch (IOException | java.security.GeneralSecurityException | org.json.JSONException
-                    | SecurityException error) {
+                    | RuntimeException error) {
                 onScreen(() -> toast(export ? "Не удалось записать копию"
                         : "Проверьте пароль и целостность файла"));
             } finally {
