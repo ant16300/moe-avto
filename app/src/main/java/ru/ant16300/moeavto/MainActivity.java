@@ -230,6 +230,7 @@ public class MainActivity extends Activity {
   base();
   label("История", 26);
   button("Назад", this::show);
+  button("Поделиться отчётом", this::chooseReport);
   java.util.List<Integer> matching = new java.util.ArrayList<>();
   for (int i = events.length() - 1; i >= 0; i--) {
    if (belongsToCar(events.optJSONObject(i))) matching.add(i);
@@ -245,6 +246,37 @@ public class MainActivity extends Activity {
       + record.optLong("km") + " км · " + record.optDouble("cost") + " ₽", () -> eventActions(index, title));
   }
   if (matching.isEmpty()) label("История пока пуста", 18);
+ }
+
+ private void chooseReport() {
+  String[] formats = {"PDF", "CSV"};
+  new AlertDialog.Builder(this).setTitle("Формат отчёта")
+    .setItems(formats, (dialog, format) -> new AlertDialog.Builder(this)
+      .setTitle("Данные в отчёте")
+      .setItems(new String[]{"Без названия автомобиля и заметок", "С названием и заметками"},
+        (selection, privacy) -> shareReport(format == 0, privacy == 0))
+      .setNegativeButton("Отмена", null).show())
+    .setNegativeButton("Отмена", null).show();
+ }
+
+ private void shareReport(boolean pdf, boolean redact) {
+  VehicleReport report = new VehicleReport(car(), events, redact);
+  new Thread(() -> {
+   try {
+    Intent intent = report.createShareIntent(this, pdf);
+    runOnUiThread(() -> {
+     if (!isFinishing() && !isDestroyed()) {
+      startActivity(Intent.createChooser(intent, "Поделиться отчётом"));
+     }
+    });
+   } catch (java.io.IOException | RuntimeException error) {
+    runOnUiThread(() -> {
+     if (!isFinishing() && !isDestroyed()) {
+      Toast.makeText(this, "Не удалось создать отчёт", Toast.LENGTH_LONG).show();
+     }
+    });
+   }
+  }, "vehicle-report").start();
  }
 
  private void eventActions(int index, String title) {

@@ -38,9 +38,9 @@ final class BackupSnapshot {
         for (int i = 0; i < events.length(); i++) {
             JSONObject event = events.getJSONObject(i);
             double cost = event.getDouble("cost");
+            event.getLong("time");
             if (!carIds.contains(event.getString("car")) || event.getString("type").isEmpty()
-                    || !Double.isFinite(cost) || cost < 0 || event.getLong("km") < 0
-                    || event.getLong("time") < 0) {
+                    || !Double.isFinite(cost) || cost < 0 || event.getLong("km") < 0) {
                 throw new JSONException("Invalid event");
             }
         }
