@@ -63,6 +63,18 @@ public final class JournalFlowTest {
             try (GarageStore store = new GarageStore(context)) {
                 assertEquals(0, store.load().events.length());
             }
+            onView(withText("Гараж")).perform(click());
+            onView(withText("Зарядка")).perform(scrollTo(), click());
+            onView(withHint("Количество, л или кВт·ч")).inRoot(isDialog()).perform(scrollTo(), replaceText("28"));
+            onView(withHint("Общая стоимость, ₽")).inRoot(isDialog()).perform(scrollTo(),
+                    replaceText("420"), closeSoftKeyboard());
+            onView(withText("Сохранить")).inRoot(isDialog()).perform(click());
+            try (GarageStore store = new GarageStore(context)) {
+                org.json.JSONObject saved = store.load().events.getJSONObject(0);
+                assertEquals("Заправка", saved.getString("type"));
+                assertEquals("Электричество", saved.getString("fuel"));
+                assertEquals("28", saved.getString("quantity"));
+            }
         } finally {
             if (activity != null) {
                 MainActivity closing = activity;

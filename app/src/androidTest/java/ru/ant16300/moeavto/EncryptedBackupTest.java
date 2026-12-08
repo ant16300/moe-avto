@@ -73,6 +73,25 @@ public final class EncryptedBackupTest {
                 new ByteArrayInputStream(output.toByteArray()), password).cars.length());
     }
 
+    @Test public void rejectsOversizedRecordWhenWritingArchive() throws Exception {
+        char[] password = "тестовый пароль".toCharArray();
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        char[] description = new char[1024 * 1024];
+        java.util.Arrays.fill(description, 'x');
+        org.json.JSONObject vehicle = new org.json.JSONObject()
+                .put("id", "a").put("name", "Лада").put("km", 42)
+                .put("notes", new String(description));
+        GarageStore.Snapshot source = new GarageStore.Snapshot(
+                new JSONArray().put(vehicle), new JSONArray(), 0);
+
+        try {
+            BackupArchive.write(output, source, password);
+            fail("A record too large for restore was exported");
+        } catch (BackupArchive.ArchiveTooLargeException expected) {
+            // Export must surface the same limit as restore.
+        }
+    }
+
     private void expectRejected(byte[] encoded, char[] password) throws Exception {
         try {
             EncryptedBackup.read(new ByteArrayInputStream(encoded), password);

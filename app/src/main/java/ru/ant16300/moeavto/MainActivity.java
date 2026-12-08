@@ -136,7 +136,7 @@ public class MainActivity extends Activity {
   } else if (type == 3) {
    new NotebookEditor(this, NotebookEditor.Section.DOCUMENTS).edit(-1, result);
   } else {
-   event(-1, result);
+   event(-1, result, null);
   }
  }
 
@@ -230,7 +230,7 @@ public class MainActivity extends Activity {
     android.content.res.ColorStateList.valueOf(dark ? 0x28ffffff : 0x22005347), shape, null);
  }
 
- private void action(String value, Runnable onClick, boolean primary) {
+ private Button actionButton(String value, Runnable onClick, boolean primary) {
   Button button = new Button(this);
   button.setText(value);
   button.setTextSize(15);
@@ -240,10 +240,14 @@ public class MainActivity extends Activity {
   button.setBackground(surface(primary ? accent : panel, 16, true));
   button.setMinHeight(dp(52));
   button.setPadding(dp(16), dp(12), dp(16), dp(12));
+  button.setOnClickListener(v -> onClick.run());
+  return button;
+ }
+
+ private void action(String value, Runnable onClick, boolean primary) {
   LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
   params.bottomMargin = dp(10);
-  root.addView(button, params);
-  button.setOnClickListener(v -> onClick.run());
+  root.addView(actionButton(value, onClick, primary), params);
  }
 
  void button(String value, Runnable onClick) {
@@ -349,6 +353,8 @@ public class MainActivity extends Activity {
   if (!vehicle.optString("power").isEmpty()) details += " · " + vehicle.optString("power");
   if (!details.isEmpty()) text(summary, details, 15, secondary, false);
   action("Добавить событие", () -> event(-1), true);
+  addFuelShortcuts();
+  if (cars.length() > 1) button("Выбрать автомобиль", this::choose);
 
   java.math.BigDecimal total = java.math.BigDecimal.ZERO;
   for (int i = 0; i < events.length(); i++) {
@@ -362,10 +368,25 @@ public class MainActivity extends Activity {
   showFuel(vehicle);
   button("История цен на топливо", () -> fuel(defaultFuel()));
   showReminders();
-  button("Выбрать автомобиль", this::choose);
   button("Управление автомобилем", this::manageCar);
   button("Фото автомобиля", () -> photoActions(vehicle, "car", this::show));
   button("Добавить автомобиль", this::addCar);
+ }
+
+ private void addFuelShortcuts() {
+  LinearLayout row = new LinearLayout(this);
+  row.setBaselineAligned(false);
+  LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(-1, -2);
+  spacing.bottomMargin = dp(10);
+  root.addView(row, spacing);
+
+  String suggestedFuel = defaultFuel();
+  String refuelType = "Электричество".equals(suggestedFuel) ? "Бензин" : suggestedFuel;
+  LinearLayout.LayoutParams first = new LinearLayout.LayoutParams(0, -2, 1);
+  first.setMarginEnd(dp(8));
+  row.addView(actionButton("Заправка", () -> event(-1, null, refuelType), false), first);
+  row.addView(actionButton("Зарядка", () -> event(-1, null, "Электричество"), false),
+      new LinearLayout.LayoutParams(0, -2, 1));
  }
 
  String number(Number value) {
@@ -675,10 +696,10 @@ public class MainActivity extends Activity {
    "Страховка", "Налоги", "Парковка", "Мойка", "Штраф", "Прочее", "Своя категория"};
 
  void event(int index) {
-  event(index, null);
+  event(index, null, null);
  }
 
- private void event(int index, PhotoRecognition.Result recognized) {
+ private void event(int index, PhotoRecognition.Result recognized, String presetFuel) {
   JSONObject existing = events.optJSONObject(index);
   LinearLayout fields = fields();
   Spinner type = new Spinner(this);
@@ -705,6 +726,9 @@ public class MainActivity extends Activity {
   Spinner fuel = new Spinner(this);
   fuel.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, FuelStatistics.FUELS));
   fuelFields.addView(fuel);
+  String initialFuel = presetFuel == null ? defaultFuel() : presetFuel;
+  fuel.setSelection(java.util.Arrays.asList(FuelStatistics.FUELS).indexOf(initialFuel));
+  if (presetFuel != null) type.setSelection(java.util.Arrays.asList(TYPES).indexOf("Заправка"));
   EditText quantity = field(fuelFields, "Количество, л или кВт·ч", true);
   CheckBox full = new CheckBox(this);
   full.setText("Полный бак или заряд до 100%");
@@ -787,7 +811,9 @@ public class MainActivity extends Activity {
    cost.setText(recognized.amount);
    if (!recognized.date.isEmpty()) date.setText(recognized.date);
   }
-  AlertDialog dialog = editor(existing == null ? "Событие" : "Редактировать событие", fields);
+  String title = existing != null ? "Редактировать событие"
+    : presetFuel == null ? "Событие" : "Электричество".equals(presetFuel) ? "Зарядка" : "Заправка";
+  AlertDialog dialog = editor(title, fields);
   dialog.setOnShowListener(ignored -> dialog.getButton(DialogInterface.BUTTON_POSITIVE)
     .setOnClickListener(v -> {
      long mileage;
@@ -968,7 +994,8 @@ public class MainActivity extends Activity {
    LinearLayout matches = new LinearLayout(this);
    matches.setOrientation(LinearLayout.VERTICAL);
    toolbar.addView(matches);
-   renderJournalRows(matches);
+   java.util.Map<Integer, Long> distances = JournalIntervals.calculate(events, car().optString("id"));
+   renderJournalRows(matches, distances);
    search.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
     @Override public boolean onQueryTextSubmit(String query) {
      search.clearFocus();
@@ -976,7 +1003,7 @@ public class MainActivity extends Activity {
     }
     @Override public boolean onQueryTextChange(String query) {
      journalQuery = query;
-     renderJournalRows(matches);
+     renderJournalRows(matches, distances);
      return true;
     }
    });
@@ -999,7 +1026,7 @@ public class MainActivity extends Activity {
       }).setNegativeButton("Отмена", null).show();
  }
 
- private void renderJournalRows(LinearLayout container) {
+ private void renderJournalRows(LinearLayout container, java.util.Map<Integer, Long> distances) {
   container.removeAllViews();
   LinearLayout screenRoot = root;
   root = container;
@@ -1035,9 +1062,16 @@ public class MainActivity extends Activity {
     String service = record.optString("service");
     String description = record.optString("description");
     if (description.length() > 180) description = description.substring(0, 180) + "…";
+    Long distance = distances.get(index);
+    String interval = "";
+    if (distance != null) {
+     String relation = fuel.isEmpty() ? "После аналогичной записи"
+       : "Электричество".equals(fuel) ? "После предыдущей зарядки" : "После заправки тем же топливом";
+     interval = "\n" + relation + " · " + number(distance) + " км";
+    }
     button(title + "\n" + fill + (service.isEmpty() ? "" : service + "\n")
        + (description.isEmpty() ? "" : description + "\n") + number(record.optLong("km"))
-       + " км · " + number(record.optDouble("cost")) + " ₽", () -> eventActions(index, title));
+       + " км · " + number(record.optDouble("cost")) + " ₽" + interval, () -> eventActions(index, title));
    }
    if (matching.isEmpty()) label("Совпадений нет", 18);
   } finally {

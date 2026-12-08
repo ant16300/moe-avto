@@ -10,6 +10,9 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -18,9 +21,21 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 final class BackupController {
-    private static final int CREATE = 301;
-    private static final int OPEN = 302;
     private static final String MIME = "application/octet-stream";
+
+    private enum Operation {
+        SAVE(301, "Сохранить копию"),
+        RESTORE(302, "Восстановить из файла"),
+        VERIFY(303, "Проверить копию");
+
+        final int request;
+        final String label;
+
+        Operation(int request, String label) {
+            this.request = request;
+            this.label = label;
+        }
+    }
     private final MainActivity activity;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
 
@@ -29,13 +44,15 @@ final class BackupController {
     }
 
     void choose() {
+        Operation[] operations = Operation.values();
+        String[] labels = Arrays.stream(operations).map(operation -> operation.label).toArray(String[]::new);
         new AlertDialog.Builder(activity).setTitle("Резервная копия")
-                .setItems(new String[]{"Сохранить копию", "Восстановить из файла"},
-                        (dialog, position) -> launch(position == 0))
+                .setItems(labels, (dialog, position) -> launch(operations[position]))
                 .show();
     }
 
-    private void launch(boolean export) {
+    private void launch(Operation operation) {
+        boolean export = operation == Operation.SAVE;
         Intent picker = new Intent(export ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(export ? MIME : "*/*");
@@ -43,16 +60,19 @@ final class BackupController {
             picker.putExtra(Intent.EXTRA_TITLE, "moe-avto.moeavto");
         }
         try {
-            activity.startActivityForResult(picker, export ? CREATE : OPEN);
+            activity.startActivityForResult(picker, operation.request);
         } catch (android.content.ActivityNotFoundException error) {
             toast("Системный выбор файла недоступен");
         }
     }
 
     void onResult(int request, int result, Intent data) {
-        if ((request == CREATE || request == OPEN) && result == Activity.RESULT_OK
-                && data != null && data.getData() != null) {
-            askPassword(data.getData(), request == CREATE);
+        if (result != Activity.RESULT_OK || data == null || data.getData() == null) return;
+        for (Operation operation : Operation.values()) {
+            if (operation.request == request) {
+                askPassword(data.getData(), operation);
+                return;
+            }
         }
     }
 
@@ -66,7 +86,8 @@ final class BackupController {
         return password;
     }
 
-    private void askPassword(Uri uri, boolean export) {
+    private void askPassword(Uri uri, Operation operation) {
+        boolean export = operation == Operation.SAVE;
         LinearLayout fields = activity.fields();
         EditText password = passwordField(fields, export ? "Пароль, от 10 символов" : "Пароль копии");
         EditText confirmation = export ? passwordField(fields, "Повторите пароль") : null;
@@ -91,39 +112,35 @@ final class BackupController {
                         confirmation.getText().clear();
                     }
                     dialog.dismiss();
-                    transfer(uri, export, value);
+                    transfer(uri, operation, value);
                 }));
         dialog.show();
     }
 
-    private void transfer(Uri uri, boolean export, char[] password) {
+    private void transfer(Uri uri, Operation operation, char[] password) {
         worker.execute(() -> {
             try {
-                if (export) {
-                    GarageStore.Snapshot source;
-                    try (GarageStore store = new GarageStore(activity.getApplicationContext())) {
-                        source = store.load();
-                    }
-                    try (OutputStream output = activity.getContentResolver().openOutputStream(uri, "wt")) {
-                        if (output == null) {
-                            throw new IOException("No output stream");
-                        }
-                        BackupArchive.write(output, source, password);
-                    }
+                if (operation == Operation.SAVE) {
+                    exportArchive(uri, password);
                     onScreen(() -> toast("Резервная копия сохранена"));
                 } else {
                     GarageStore.Snapshot snapshot;
                     try (InputStream input = activity.getContentResolver().openInputStream(uri)) {
-                        if (input == null) {
-                            throw new IOException("No input stream");
-                        }
+                        if (input == null) throw new IOException("No input stream");
                         snapshot = BackupArchive.read(input, password);
                     }
-                    onScreen(() -> confirm(snapshot));
+                    if (operation == Operation.VERIFY) {
+                        onScreen(() -> new AlertDialog.Builder(activity).setTitle("Копия проверена")
+                                .setMessage(summary(snapshot)).setPositiveButton("Закрыть", null).show());
+                    } else {
+                        onScreen(() -> confirm(snapshot));
+                    }
                 }
+            } catch (BackupArchive.ArchiveTooLargeException error) {
+                onScreen(() -> toast("На этом устройстве копия такого размера не помещается в лимит восстановления"));
             } catch (IOException | java.security.GeneralSecurityException | org.json.JSONException
                     | RuntimeException error) {
-                onScreen(() -> toast(export ? "Не удалось записать копию"
+                onScreen(() -> toast(operation == Operation.SAVE ? "Не удалось записать копию"
                         : "Проверьте пароль и целостность файла"));
             } finally {
                 Arrays.fill(password, '\0');
@@ -131,12 +148,39 @@ final class BackupController {
         });
     }
 
+    private void exportArchive(Uri uri, char[] password)
+            throws IOException, java.security.GeneralSecurityException, org.json.JSONException {
+        GarageStore.Snapshot source;
+        try (GarageStore store = new GarageStore(activity.getApplicationContext())) {
+            source = store.load();
+        }
+        // Finish the encrypted archive before writing anything to the selected document.
+        File staged = File.createTempFile("garage-backup-", ".moeavto", activity.getCacheDir());
+        try {
+            try (OutputStream output = new FileOutputStream(staged)) {
+                BackupArchive.write(output, source, password);
+            }
+            try (InputStream input = new FileInputStream(staged);
+                    OutputStream output = activity.getContentResolver().openOutputStream(uri, "wt")) {
+                if (output == null) throw new IOException("No output stream");
+                byte[] buffer = new byte[32 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            }
+        } finally {
+            if (!staged.delete()) android.util.Log.w("MoeAvto", "Could not remove temporary encrypted backup");
+        }
+    }
+
+    private static String summary(GarageStore.Snapshot snapshot) {
+        return "Автомобилей в копии: " + snapshot.cars.length()
+                + "\nЗаписей в копии: " + snapshot.events.length()
+                + "\nДополнительных записей: " + snapshot.notebook.length();
+    }
+
     private void confirm(GarageStore.Snapshot snapshot) {
         new AlertDialog.Builder(activity).setTitle("Заменить текущие данные?")
-                .setMessage("Автомобилей в копии: " + snapshot.cars.length()
-                        + "\nЗаписей в копии: " + snapshot.events.length()
-                        + "\nДополнительных записей: " + snapshot.notebook.length()
-                        + "\nТекущий гараж и история будут заменены.")
+                .setMessage(summary(snapshot) + "\nТекущий гараж и история будут заменены.")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Восстановить", (dialog, which) -> {
                     try {

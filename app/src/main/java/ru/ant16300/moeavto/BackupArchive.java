@@ -31,11 +31,20 @@ final class BackupArchive {
     private static final int MAX_RECORD = 1024 * 1024;
     private static final int MAX_COUNT = 100_000;
     private static final int TAG_BYTES = 16;
+    private static final long MAX_PAYLOAD_BYTES = Math.min(128L * 1024 * 1024,
+            Runtime.getRuntime().maxMemory() / 4);
 
     private BackupArchive() {}
 
+    static final class ArchiveTooLargeException extends IOException {
+        ArchiveTooLargeException() {
+            super("Backup exceeds supported size");
+        }
+    }
+
     static void write(OutputStream output, GarageStore.Snapshot snapshot, char[] password)
             throws IOException, GeneralSecurityException, JSONException {
+        BackupSnapshot.validate(snapshot.cars, snapshot.events, snapshot.notebook, snapshot.selected, snapshot.theme);
         byte[] salt = new byte[16];
         byte[] prefix = new byte[8];
         SecureRandom random = new SecureRandom();
@@ -52,7 +61,7 @@ final class BackupArchive {
                 .put("selected", snapshot.selected).put("theme", snapshot.theme);
         frames.write(data, header.toString());
         for (JSONArray entries : new JSONArray[]{snapshot.cars, snapshot.events, snapshot.notebook}) {
-            if (entries.length() > MAX_COUNT) throw new IOException("Too many backup records");
+            if (entries.length() > MAX_COUNT) throw new ArchiveTooLargeException();
             for (int i = 0; i < entries.length(); i++) frames.write(data, entries.getJSONObject(i).toString());
         }
         frames.write(data, "");
@@ -100,8 +109,12 @@ final class BackupArchive {
         private final byte[] prefix;
         private int index;
         private long bytes;
-        private static final long MAX_IMPORT_BYTES = Math.min(128L * 1024 * 1024,
-                Runtime.getRuntime().maxMemory() / 4);
+        private void reserve(int length) throws ArchiveTooLargeException {
+            if (length > MAX_RECORD + TAG_BYTES || bytes + length > MAX_PAYLOAD_BYTES) {
+                throw new ArchiveTooLargeException();
+            }
+            bytes += length;
+        }
 
         CipherFrames(char[] password, byte[] salt, byte[] prefix) throws GeneralSecurityException {
             this.prefix = prefix;
@@ -127,7 +140,7 @@ final class BackupArchive {
         void write(DataOutputStream output, String text) throws IOException, GeneralSecurityException {
             byte[] raw = text.getBytes(StandardCharsets.UTF_8);
             try {
-                if (raw.length > MAX_RECORD) throw new IOException("Backup record is too large");
+                reserve(raw.length + TAG_BYTES);
                 byte[] ciphertext = cipher(Cipher.ENCRYPT_MODE).doFinal(raw);
                 output.writeInt(ciphertext.length);
                 output.write(ciphertext);
@@ -138,9 +151,8 @@ final class BackupArchive {
 
         String read(DataInputStream input) throws IOException, GeneralSecurityException {
             int length = input.readInt();
-            if (length < TAG_BYTES || length > MAX_RECORD + TAG_BYTES
-                    || bytes + length > MAX_IMPORT_BYTES) throw new IOException("Backup exceeds memory limits");
-            bytes += length;
+            if (length < TAG_BYTES) throw new IOException("Invalid backup frame length");
+            reserve(length);
             byte[] ciphertext = new byte[length];
             input.readFully(ciphertext);
             byte[] raw = cipher(Cipher.DECRYPT_MODE).doFinal(ciphertext);
