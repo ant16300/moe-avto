@@ -26,10 +26,12 @@ for png in 01-garage-dark 02-journal-dark 03-settings-dark 04-garage-light 05-jo
 done
 
 
-if [[ "$RUN_UPGRADE" == true ]]; then
-  bash ci/test-upgrade.sh
-fi
+mkdir -p diagnostics
+adb shell am force-stop "$package"
+adb shell am start -W -n "$package/.MainActivity" | tee diagnostics/cold-start.txt
+adb shell dumpsys meminfo "$package" > diagnostics/memory.txt
 
 if [[ "$RUN_UPGRADE" == true ]]; then
+  bash ci/test-upgrade.sh
   bash ci/test-reminder-reboot.sh
 fi

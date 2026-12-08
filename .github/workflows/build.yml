@@ -90,3 +90,8 @@ jobs:
           name: MoeAvto-API-${{ matrix.api-level }}-screenshots
           path: screenshots/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MoeAvto-API-${{ matrix.api-level }}-diagnostics
+          path: diagnostics/

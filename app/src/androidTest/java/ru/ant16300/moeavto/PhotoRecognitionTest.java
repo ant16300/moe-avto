@@ -34,6 +34,27 @@ public final class PhotoRecognitionTest {
         }
     }
 
+    @Test public void readsRenderedCyrillicReceipt() throws Exception {
+        Bitmap bitmap = Bitmap.createBitmap(900, 600, Bitmap.Config.ARGB_8888);
+        try {
+            Canvas canvas = new Canvas(bitmap);
+            canvas.drawColor(Color.WHITE);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setTypeface(Typeface.MONOSPACE);
+            paint.setTextSize(66);
+            paint.setColor(Color.BLACK);
+            canvas.drawText("КАССОВЫЙ ЧЕК", 55, 140, paint);
+            canvas.drawText("Топливо АИ-95", 55, 245, paint);
+            canvas.drawText("ИТОГО 1470,50", 55, 350, paint);
+            String text = PhotoRecognition.read(
+                    InstrumentationRegistry.getInstrumentation().getTargetContext(), bitmap, false);
+            assertTrue(text, text.contains("ЧЕК"));
+            assertTrue(text, text.contains("1470"));
+        } finally {
+            bitmap.recycle();
+        }
+    }
+
     @Test public void parsesRussianReceiptAmountAndDate() {
         PhotoRecognition.Result result = new PhotoRecognition.Result(
                 "КАССОВЫЙ ЧЕК\n08.12.2026\nИТОГО 1 420,50 руб.", "");

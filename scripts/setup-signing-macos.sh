@@ -60,7 +60,7 @@ secrets="$(gh secret list --repo "$repository" --json name --jq '.[].name')"
 variables="$(gh variable list --repo "$repository" --json name --jq '.[].name')"
 pinned=
 if printf '%s\n' "$variables" | grep -Fxq MOE_AVTO_CERT_SHA256; then
-  pinned="$(gh variable get MOE_AVTO_CERT_SHA256 --repo "$repository" | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')"
+  pinned="$(gh api "repos/$repository/actions/variables/MOE_AVTO_CERT_SHA256" --jq .value | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')"
 fi
 
 mkdir -p "$directory"
