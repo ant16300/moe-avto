@@ -544,18 +544,7 @@ public class MainActivity extends Activity {
      if (persist(() -> {
       JSONObject updated = existing == null ? new JSONObject() : new JSONObject(existing.toString());
       updated.put("name", model);
-      updated.put("type", category);
-      if (serviceEvent) {
-       updated.put("service", service.getText().toString().trim());
-       updated.put("serviceContact", phone.getText().toString().trim());
-       updated.put("laborCost", laborCost == null ? null : laborCost.stripTrailingZeros().toPlainString());
-       updated.put("partsCost", partsCost == null ? null : partsCost.stripTrailingZeros().toPlainString());
-      } else {
-       updated.remove("service");
-       updated.remove("serviceContact");
-       updated.remove("laborCost");
-       updated.remove("partsCost");
-      }
+      updated.put("type", type.getSelectedItem().toString());
       updated.put("year", productionYear);
       if (engineHours < 0) updated.remove("hours");
       else updated.put("hours", engineHours);
