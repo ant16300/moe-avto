@@ -21,6 +21,9 @@ public class MainActivity extends Activity {
  private String photoKind;
  private String photoId;
  private NotebookEditor.Section notebookSection;
+ private String journalQuery = "";
+ private String journalCategory = "";
+ private boolean newestFirst = true;
 
  private int bg, panel, accent, foreground, secondary, buttonText;
  private boolean dark;
@@ -392,11 +395,26 @@ public class MainActivity extends Activity {
   button("Резервная копия", backup::choose);
   button("Помощник", this::assistant);
   button("Оформление", this::chooseTheme);
+  button("Проверить обновления в RuStore", () -> openWebsite(
+    "https://www.rustore.ru/catalog/app/ru.ant16300.moeavto"));
   button("О приложении", () -> new AlertDialog.Builder(this).setTitle("Моё авто")
     .setMessage("Твой автомобиль под контролем\n\nВерсия "
-      + getVersionName() + "\nРазработчик — Антон Ильинов\n\nЖурнал хранится на этом устройстве."
-      + " Резервные копии шифруются паролем. Отчёт передаётся только после выбора приложения в меню отправки.")
+      + getVersionName() + "\nРазработчик — Антон Ильинов\n\nЖурнал и фото хранятся на устройстве."
+      + " Резервные копии шифруются паролем. OCR выполняется на устройстве."
+      + " Отчёт передаётся только после выбора приложения в меню отправки.")
+    .setNeutralButton("Конфиденциальность", (dialog, which) -> openWebsite(
+      "https://github.com/ant16300/moe-avto/blob/main/docs/privacy.md"))
+    .setNegativeButton("Связаться", (dialog, which) -> openWebsite(
+      "https://github.com/ant16300/moe-avto/issues"))
     .setPositiveButton("Закрыть", null).show());
+ }
+
+ private void openWebsite(String url) {
+  try {
+   startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+  } catch (ActivityNotFoundException error) {
+   Toast.makeText(this, "На устройстве нет приложения для открытия ссылки", Toast.LENGTH_LONG).show();
+  }
  }
 
  private void assistant() {
@@ -856,25 +874,107 @@ public class MainActivity extends Activity {
   action("Добавить событие", () -> event(-1), true);
   button("Распознать фото", this::chooseRecognition);
   button("Поделиться отчётом", this::chooseReport);
-  java.util.List<Integer> matching = new java.util.ArrayList<>();
-  for (int i = events.length() - 1; i >= 0; i--) {
-   if (belongsToCar(events.optJSONObject(i))) matching.add(i);
+  java.util.Set<String> categories = new java.util.TreeSet<>();
+  for (int i = 0; i < events.length(); i++) {
+   JSONObject record = events.optJSONObject(i);
+   if (belongsToCar(record)) categories.add(record.optString("type"));
   }
-  matching.sort(java.util.Comparator.comparingLong((Integer index) ->
-    events.optJSONObject(index).optLong("time")).reversed());
-  java.text.DateFormat date = java.text.DateFormat.getDateInstance(
-    java.text.DateFormat.MEDIUM, java.util.Locale.forLanguageTag("ru"));
-  for (int index : matching) {
-   JSONObject record = events.optJSONObject(index);
-   String title = record.optString("type") + " · " + date.format(new java.util.Date(record.optLong("time")));
-   String fuel = record.optString("fuel");
-   String fill = fuel.isEmpty() ? "" : fuel + " · " + record.optString("quantity")
-     + ("Электричество".equals(fuel) ? " кВт·ч" : " л")
-     + (record.optBoolean("full") ? " · полная\n" : " · частичная\n");
-   button(title + "\n" + fill + record.optString("description") + "\n"
-      + record.optLong("km") + " км · " + record.optDouble("cost") + " ₽", () -> eventActions(index, title));
+  if (!categories.contains(journalCategory)) journalCategory = "";
+  LinearLayout toolbar = root;
+  if (!categories.isEmpty()) {
+   SearchView search = new SearchView(this);
+   search.setIconifiedByDefault(false);
+   search.setQueryHint("Поиск по журналу");
+   search.setQuery(journalQuery, false);
+   toolbar.addView(search);
+   button(journalCategory.isEmpty() ? "Все категории" : journalCategory,
+     () -> chooseJournalCategory(categories));
+   button(newestFirst ? "Сначала новые" : "Сначала старые", () -> {
+    newestFirst = !newestFirst;
+    history();
+   });
+   LinearLayout matches = new LinearLayout(this);
+   matches.setOrientation(LinearLayout.VERTICAL);
+   toolbar.addView(matches);
+   renderJournalRows(matches);
+   search.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
+    @Override public boolean onQueryTextSubmit(String query) {
+     search.clearFocus();
+     return true;
+    }
+    @Override public boolean onQueryTextChange(String query) {
+     journalQuery = query;
+     renderJournalRows(matches);
+     return true;
+    }
+   });
+   search.clearFocus();
+  } else {
+   label("История пока пуста", 18);
   }
-  if (matching.isEmpty()) label("История пока пуста", 18);
+ }
+
+ private void chooseJournalCategory(java.util.Set<String> categories) {
+  java.util.List<String> values = new java.util.ArrayList<>();
+  values.add("Все категории");
+  values.addAll(categories);
+  new AlertDialog.Builder(this).setTitle("Категория")
+    .setSingleChoiceItems(values.toArray(new String[0]), journalCategory.isEmpty() ? 0 : values.indexOf(journalCategory),
+      (dialog, position) -> {
+       journalCategory = position == 0 ? "" : values.get(position);
+       dialog.dismiss();
+       history();
+      }).setNegativeButton("Отмена", null).show();
+ }
+
+ private void renderJournalRows(LinearLayout container) {
+  container.removeAllViews();
+  LinearLayout screenRoot = root;
+  root = container;
+  try {
+   java.util.List<Integer> matching = new java.util.ArrayList<>();
+   String query = searchText(journalQuery);
+   for (int i = events.length() - 1; i >= 0; i--) {
+    JSONObject record = events.optJSONObject(i);
+    if (!belongsToCar(record) || (!journalCategory.isEmpty() && !journalCategory.equals(record.optString("type")))) continue;
+    if (searchText(record.optString("type") + " " + record.optString("description") + " "
+       + record.optString("service") + " " + record.optString("fuel")).contains(query)) matching.add(i);
+   }
+   java.util.Comparator<Integer> chronology = java.util.Comparator.comparingLong(index ->
+     events.optJSONObject(index).optLong("time"));
+   matching.sort(newestFirst ? chronology.reversed() : chronology);
+   java.text.DateFormat date = java.text.DateFormat.getDateInstance(
+     java.text.DateFormat.MEDIUM, java.util.Locale.forLanguageTag("ru"));
+   for (int index : matching) {
+    JSONObject record = events.optJSONObject(index);
+    String title = record.optString("type") + " · " + date.format(new java.util.Date(record.optLong("time")));
+    String fuel = record.optString("fuel");
+    String fill = fuel.isEmpty() ? "" : fuel + " · " + record.optString("quantity")
+      + ("Электричество".equals(fuel) ? " кВт·ч" : " л")
+      + (record.optBoolean("full") ? " · полная\n" : " · частичная\n");
+    if (!fuel.isEmpty()) {
+     java.math.BigDecimal quantity = new java.math.BigDecimal(record.optString("quantity"));
+     if (quantity.signum() > 0) {
+      java.math.BigDecimal rate = java.math.BigDecimal.valueOf(record.optDouble("cost"))
+        .divide(quantity, 2, java.math.RoundingMode.HALF_UP);
+      fill += number(rate) + ("Электричество".equals(fuel) ? " ₽/кВт·ч\n" : " ₽/л\n");
+     }
+    }
+    String service = record.optString("service");
+    String description = record.optString("description");
+    if (description.length() > 180) description = description.substring(0, 180) + "…";
+    button(title + "\n" + fill + (service.isEmpty() ? "" : service + "\n")
+       + (description.isEmpty() ? "" : description + "\n") + number(record.optLong("km"))
+       + " км · " + number(record.optDouble("cost")) + " ₽", () -> eventActions(index, title));
+   }
+   if (matching.isEmpty()) label("Совпадений нет", 18);
+  } finally {
+   root = screenRoot;
+  }
+ }
+
+ private static String searchText(String value) {
+  return value.trim().toLowerCase(java.util.Locale.forLanguageTag("ru")).replace('ё', 'е');
  }
 
  private void chooseReport() {

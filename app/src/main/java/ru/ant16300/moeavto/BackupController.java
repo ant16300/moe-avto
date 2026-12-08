@@ -97,11 +97,13 @@ final class BackupController {
     }
 
     private void transfer(Uri uri, boolean export, char[] password) {
-        GarageStore.Snapshot source = export ? new GarageStore.Snapshot(activity.cars,
-                activity.events, activity.selected, activity.theme, activity.notebook) : null;
         worker.execute(() -> {
             try {
                 if (export) {
+                    GarageStore.Snapshot source;
+                    try (GarageStore store = new GarageStore(activity.getApplicationContext())) {
+                        source = store.load();
+                    }
                     try (OutputStream output = activity.getContentResolver().openOutputStream(uri, "wt")) {
                         if (output == null) {
                             throw new IOException("No output stream");
