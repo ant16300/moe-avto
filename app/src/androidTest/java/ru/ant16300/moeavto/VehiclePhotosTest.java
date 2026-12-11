@@ -27,6 +27,23 @@ public final class VehiclePhotosTest {
   assertTrue(coverage.getInt("photos")>=500);
   List<JSONObject> photos=VehiclePhotos.load(c);
   assertTrue(photos.size()>=coverage.getInt("photos"));
+  org.json.JSONArray reviewed=coverage.getJSONArray("curatedMasks");
+  assertTrue("Expected at least 30 reviewed library photos",reviewed.length()>=30);
+  Map<String,JSONObject> byId=new HashMap<>();
+  for(JSONObject entry:photos)byId.put(entry.optString("id"),entry);
+  for(int i=0;i<reviewed.length();i++){
+   String id=reviewed.getString(i);
+   JSONObject entry=byId.get(id);
+   assertNotNull(id,entry);
+   assertFalse(id,HeadlightPhoto.read(entry).isEmpty());
+   try(java.io.InputStream in=c.getAssets().open(entry.optString("root")+"/"+entry.optString("file"))){
+    android.graphics.Bitmap image=android.graphics.BitmapFactory.decodeStream(in);
+    assertNotNull(id,image);image.recycle();
+   }
+  }
+  for(String name:Arrays.asList("Лада Веста NG","Лада Гранта лифтбек","Хавал Джолион","Volkswagen Tiguan II","Volkswagen Tiguan III")){
+   assertFalse(name,VehiclePhotos.matching(photos,name).isEmpty());
+  }
   for(String name:Arrays.asList("Toyota Camry XV70","BMW 3 Series G20","Volkswagen Golf Mk7")){
    JSONObject entry=VehiclePhotos.matching(photos,name).get(0);
    try(java.io.InputStream in=c.getAssets().open(entry.optString("root")+"/"+entry.optString("file"))){
