@@ -169,7 +169,7 @@ public class MainActivity extends Activity {
      JSONObject target = findPhotoTarget(kind, id);
      if (target == null) {
       Toast.makeText(this, "Запись уже удалена", Toast.LENGTH_LONG).show();
-     } else if (persist(() -> { target.put(PhotoSupport.KEY, image); if ("car".equals(kind)) target.remove(HeadlightPhoto.KEY); })) {
+     } else if (persist(() -> { target.put(PhotoSupport.KEY, image); if ("car".equals(kind)) { target.remove(HeadlightPhoto.KEY); target.remove(VehiclePhotos.CREDIT); } })) {
       if (notebookSection != null) notebook(notebookSection);
       else openScreen(screen);
       if ("car".equals(kind) && screen == 0 && car() != null && id.equals(car().optString("id"))) editHeadlights(target);
@@ -365,9 +365,15 @@ public class MainActivity extends Activity {
   summary.addView(picture, new LinearLayout.LayoutParams(-1, dp(image == null ? 115 : 180)));
   if (image == null) {
    text(summary, "Условная иллюстрация · не точное изображение модели", 12, secondary, false);
-   text(summary, "Добавить настоящее фото", 14, accent, true).setOnClickListener(v -> photoActions(vehicle, "car", this::show));
+   text(summary, "Выбрать фото из каталога", 14, accent, true).setOnClickListener(v -> VehiclePhotos.choose(this, vehicle));
+   text(summary, "Добавить своё фото", 14, accent, true).setOnClickListener(v -> pickPhoto("car",vehicle.optString("id")));
   } else if (HeadlightPhoto.read(vehicle).isEmpty()) {
    text(summary, "Настроить мигание фар на фото", 14, accent, true).setOnClickListener(v -> editHeadlights(vehicle));
+  }
+  if(image != null && vehicle.optJSONObject(VehiclePhotos.CREDIT)!=null) {
+   JSONObject credit=vehicle.optJSONObject(VehiclePhotos.CREDIT);
+   text(summary,"Фото из каталога · "+credit.optString("name"),12,secondary,false);
+   text(summary,"Автор и лицензия",12,accent,true).setOnClickListener(v->VehiclePhotos.showCredit(this,credit));
   }
   if (greeting) HeadlightPhoto.greet(picture);
   text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
@@ -572,6 +578,13 @@ public class MainActivity extends Activity {
   if (car() != null) new NotebookEditor(this, section).render();
  }
 
+ void applyCatalogPhoto(JSONObject record,JSONObject entry,String photo) {
+  if(car()==null || !record.optString("id").equals(car().optString("id")))return;
+  if(persist(()->{record.put(PhotoSupport.KEY,photo);record.put(VehiclePhotos.CREDIT,entry);record.remove(HeadlightPhoto.KEY);})) {
+   show();editHeadlights(record);
+  }
+ }
+
  private void editHeadlights(JSONObject record) {
   android.graphics.Bitmap image = PhotoSupport.bitmap(record);
   if (image == null) return;
@@ -592,15 +605,18 @@ public class MainActivity extends Activity {
 
  private void photoActions(JSONObject record, String kind, Runnable refresh) {
   if (!record.has(PhotoSupport.KEY)) {
-   pickPhoto(kind, record.optString("id"));
+   if("car".equals(kind))new AlertDialog.Builder(this).setTitle("Фото автомобиля")
+    .setItems(new String[]{"Выбрать из каталога","Добавить своё фото"},(d,i)->{if(i==0)VehiclePhotos.choose(this,record);else pickPhoto(kind,record.optString("id"));}).show();
+   else pickPhoto(kind, record.optString("id"));
    return;
   }
   new AlertDialog.Builder(this).setTitle("Фото")
-    .setItems("car".equals(kind) ? new String[]{"Посмотреть", "Заменить", "Удалить", "Настроить фары"} : new String[]{"Посмотреть", "Заменить", "Удалить"}, (dialog, option) -> {
+    .setItems("car".equals(kind) ? new String[]{"Посмотреть", "Заменить", "Удалить", "Настроить фары", "Выбрать из каталога"} : new String[]{"Посмотреть", "Заменить", "Удалить"}, (dialog, option) -> {
      if (option == 0) PhotoSupport.preview(this, record);
      else if (option == 1) pickPhoto(kind, record.optString("id"));
      else if (option == 3 && "car".equals(kind)) editHeadlights(record);
-     else if (persist(() -> { record.remove(PhotoSupport.KEY); if ("car".equals(kind)) record.remove(HeadlightPhoto.KEY); })) refresh.run();
+     else if (option == 4 && "car".equals(kind)) VehiclePhotos.choose(this,record);
+     else if (persist(() -> { record.remove(PhotoSupport.KEY); if ("car".equals(kind)) { record.remove(HeadlightPhoto.KEY); record.remove(VehiclePhotos.CREDIT); } })) refresh.run();
     }).show();
  }
 
@@ -738,6 +754,9 @@ public class MainActivity extends Activity {
      }
      if (persist(() -> {
       JSONObject updated = existing == null ? new JSONObject() : new JSONObject(existing.toString());
+      if(existing!=null && updated.has(VehiclePhotos.CREDIT) && (!model.equals(existing.optString("name")) || !productionYear.equals(existing.optString("year")))) {
+       updated.remove(VehiclePhotos.CREDIT);updated.remove(PhotoSupport.KEY);updated.remove(HeadlightPhoto.KEY);
+      }
       updated.put("name", model);
       updated.put("type", type.getSelectedItem().toString());
       updated.put("year", productionYear);
