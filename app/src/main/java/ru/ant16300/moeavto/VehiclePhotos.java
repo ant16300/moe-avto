@@ -54,11 +54,13 @@ final class VehiclePhotos {
 
     static String normalize(String s){
         String n=Normalizer.normalize(s.toLowerCase(Locale.ROOT),Normalizer.Form.NFKD).replaceAll("\\p{M}+","");
-        n=n.replace("лада","lada").replace("ваз","lada").replace("kalina ii","kalina 2")
+        n=n.replace("лада","lada").replace("ваз","lada")
             .replace("калина","kalina").replace("веста","vesta").replace("гранта","granta")
             .replace("джили","geely").replace("монджаро","monjaro").replace("монжаро","monjaro")
             .replace("тойота","toyota").replace("камри","camry").replace("королла","corolla");
-        return n.replaceAll("[^\\p{L}\\p{N}]+"," ").trim().replaceAll(" +"," ");
+        n=n.replaceAll("[^\\p{L}\\p{N}]+"," ").trim().replaceAll(" +"," ");
+        n=n.replaceAll("\\bvaz\\b","lada").replaceAll("\\bkalina ii\\b","kalina 2");
+        return n;
     }
 
     static List<JSONObject> matching(List<JSONObject> entries,String query){
