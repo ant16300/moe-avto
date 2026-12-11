@@ -60,7 +60,11 @@ final class VehiclePhotos {
             .replace("тойота","toyota").replace("камри","camry").replace("королла","corolla");
         n=n.replaceAll("[^\\p{L}\\p{N}]+"," ").trim().replaceAll(" +"," ");
         n=n.replaceAll("\\bvaz\\b","lada").replaceAll("\\bkalina ii\\b","kalina 2");
-        return n;
+        // Common Russian make names, matched as complete words (never model-number substrings).
+        String[][] aliases={{"фольксваген","volkswagen"},{"фольцваген","volkswagen"},{"бмв","bmw"},{"мерседес бенц","mercedes benz"},{"мерседес","mercedes"},{"ауди","audi"},{"шкода","skoda"},{"киа","kia"},{"хендай","hyundai"},{"хёндай","hyundai"},{"хундай","hyundai"},{"хавал","haval"},{"рено","renault"},{"ниссан","nissan"},{"митсубиси","mitsubishi"},{"митсубиши","mitsubishi"},{"шевроле","chevrolet"},{"форд","ford"},{"мазда","mazda"},{"хонда","honda"},{"субару","subaru"},{"сузуки","suzuki"},{"опель","opel"},{"пежо","peugeot"},{"ситроен","citroen"},{"ситроэн","citroen"},{"вольво","volvo"},{"лексус","lexus"},{"чери тигго","chery tiggo"},{"чери","chery"},{"гольф","golf"},{"тигуан","tiguan"},{"поло","polo"},{"солярис","solaris"},{"рио","rio"},{"дастер","duster"},{"логан","logan"},{"октавия","octavia"}};
+        String padded=" "+n+" ";
+        for(String[] pair:aliases)padded=padded.replace(" "+pair[0]+" "," "+pair[1]+" ");
+        return padded.trim();
     }
 
     static List<JSONObject> matching(List<JSONObject> entries,String query){
