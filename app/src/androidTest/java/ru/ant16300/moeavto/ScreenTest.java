@@ -70,6 +70,31 @@ public final class ScreenTest {
             screenshot(instrumentation, activity, output, "04-garage-light.png");
             click(instrumentation, activity, "Журнал");
             screenshot(instrumentation, activity, output, "05-journal-light.png");
+            finish(instrumentation, activity);
+            activity = null;
+            org.json.JSONObject photo = null;
+            for(org.json.JSONObject candidate : VehiclePhotos.load(context)){
+                if("lada-vesta-ng-2023".equals(candidate.optString("id"))){photo=candidate;break;}
+                if("Q104541218".equals(candidate.optString("id")))photo=candidate;
+            }
+            assertNotNull("Reviewed vehicle photo",photo);
+            java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+            try(java.io.InputStream input=context.getAssets().open(photo.optString("root")+"/"+photo.optString("file"))){
+                byte[] buffer=new byte[4096];int n;while((n=input.read(buffer))!=-1)bytes.write(buffer,0,n);
+            }
+            try(GarageStore store=new GarageStore(context)){
+                GarageStore.Snapshot fixture=store.load();
+                org.json.JSONObject car=fixture.cars.getJSONObject(0);
+                car.put("name",photo.optString("name"));
+                car.put("year",photo.optString("year"));
+                car.put(PhotoSupport.KEY,android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP));
+                car.put(VehiclePhotos.CREDIT,photo);
+                car.put(HeadlightPhoto.KEY,HeadlightPhoto.encode(HeadlightPhoto.read(photo)));
+                store.save(fixture.cars,fixture.events,0,"dark");
+            }
+            activity=launch(instrumentation,context);
+            assertVisible(instrumentation,activity,"Фото из каталога · "+photo.optString("name"));
+            screenshot(instrumentation,activity,output,"06-garage-reviewed-photo.png");
         } finally {
             if (activity != null) finish(instrumentation, activity);
             try (GarageStore store = new GarageStore(context)) {
