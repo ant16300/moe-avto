@@ -61,4 +61,22 @@ public final class VehiclePhotosTest {
   assertEquals(3,VehiclePhotos.matching(p,"Volkswagen Golf","").size());
   assertEquals(1,VehiclePhotos.matching(p,"Volkswagen Golf Mk8","2017").size());
  }
+ @Test public void russianBrandAliasesAndReviewedMasks() throws Exception {
+  List<JSONObject> p=Arrays.asList(
+   new JSONObject().put("name","Volkswagen Golf Mk7"),
+   new JSONObject().put("name","Volkswagen Golf Mk8"),
+   new JSONObject().put("name","Hyundai Solaris"),
+   new JSONObject().put("name","Mercedes-Benz C 200"));
+  assertEquals(1,VehiclePhotos.matching(p,"Фольксваген Гольф Mk7").size());
+  assertEquals(1,VehiclePhotos.matching(p,"Хёндай Солярис").size());
+  assertEquals(1,VehiclePhotos.matching(p,"Мерседес Бенц C 200").size());
+  Context c=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+  List<JSONObject> photos=VehiclePhotos.load(c);
+  for(String id:Arrays.asList("Q104541218","Q56856213","Q55533476","Q62362","Q56403002")){
+   JSONObject entry=null;
+   for(JSONObject photo:photos)if(id.equals(photo.optString("id"))){entry=photo;break;}
+   assertNotNull(id,entry);
+   assertFalse(id,HeadlightPhoto.read(entry).isEmpty());
+  }
+ }
 }
