@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Build a redistributable, offline photo library from pinned sources.
+
+Only vehicle identity facts and individually freely licensed Commons images
+are used. No source-site code, logo, or unlicensed photo is copied.
+No runtime downloads or API keys. Run at build preparation time.
+"""
+import base64
+import collections
+import concurrent.futures
+import hashlib
+import io
+import json
+import pathlib
+import re
+import shutil
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+from PIL import Image, ImageOps
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+OUT = ROOT / "app/src/main/assets/vehicle-photo-library"
+PIN = "491917deada70d809d89113af165b0a1e9127ddc"
+BASE = "https://raw.githubusercontent.com/pujiverse/Vehicle-Universe/" + PIN + "/"
+# Passenger vehicles first, followed by vans, pickups, motorcycles and trucks.
+TYPES = ("VT08","VT09","VT10","VT11","VT12","VT05","VT13","VT14","VT15","VT16")
+BUDGET = 48 * 1024 * 1024
+MAX_PHOTO = 160 * 1024
+LICENSE = re.compile(r"CC BY(?:-SA)? (?:2\.0|2\.5|3\.0|4\.0)$")
+LICENSE_URL = re.compile(r"https?://creativecommons\.org/licenses/(?:by|by-sa)/(?:2\.0|2\.5|3\.0|4\.0)/?$")
+UA = "MoeAvtoPhotoPreparation/1.1.1 (https://github.com/ant16300/moe-avto; offline photo catalog preparation)"
+CURATED = [
+    dict(id="kalina-2192-2013",name="Lada Kalina 2 (VAZ-2192)",brand="Lada",year="2013",
+         aliases="Лада Калина II Калина 2 ВАЗ 2192",
+         title="Lada Kalina II (VAZ-2192) front.JPG",author="ShinePhantom",
+         license="CC BY-SA 3.0",licenseUrl="https://creativecommons.org/licenses/by-sa/3.0/",
+         sha1="68c1f1ca074eaa9f291c95153ad3bd70eb608e27",
+         headlightRegions=[[.468,.553,.588,.621],[.737,.529,.773,.591]]),
+    dict(id="monjaro-2023-russia",name="Geely Monjaro (2023, Russia)",brand="Geely",year="2023",
+         aliases="Джили Монджаро Монжаро",
+         title="Geely Monjaro.jpg",author="Milhouse35",
+         license="CC BY-SA 4.0",licenseUrl="https://creativecommons.org/licenses/by-sa/4.0/",
+         sha1="7d1a00c9b96df7decbc08c3ec01a7f4ee580ccc8",
+         headlightRegions=[[.325,.452,.458,.516],[.084,.446,.109,.501]]),
+    dict(id="lada-2107-2012",name="Lada 2107 (VAZ-210740, 2012)",brand="Lada",year="2012",
+         aliases="ВАЗ 2107 Лада 2107",
+         title="2012 VAZ 210740 silver front.jpg",author="Throwawayacc222",
+         license="CC0 1.0",licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/",
+         sha1="216dc6cdf7922aa104071d6556e585bcac5e2375",
+         headlightRegions=[[.032,.462,.087,.575],[.268,.566,.354,.679]])
+]
+
+def fetch(url, limit=8*1024*1024):
+    last=None
+    for attempt in range(3):
+        try:
+            request=urllib.request.Request(url,headers={"User-Agent":UA,"Accept":"*/*"})
+            with urllib.request.urlopen(request,timeout=35) as response:
+                data=response.read(limit+1)
+            if len(data)>limit: raise ValueError("source exceeds limit")
+            return data
+        except (OSError,ValueError) as err:
+            last=err
+            if attempt<2: time.sleep(2**attempt)
+    raise RuntimeError(f"Unable to read {url}: {last}")
+
+def source_url(title):
+    return "https://commons.wikimedia.org/wiki/File:" + urllib.parse.quote(title.replace(" ","_"),safe="")
+
+def compact(value, limit=600):
+    return " ".join(str(value or "").split())[:limit]
+
+def webp(data,maxedge=960):
+    with Image.open(io.BytesIO(data)) as original:
+        if original.width*original.height>50_000_000: raise ValueError("oversized image")
+        image=ImageOps.exif_transpose(original).convert("RGB")
+        image.thumbnail((maxedge,maxedge),Image.Resampling.LANCZOS)
+        for quality in (84,74,64,54):
+            result=io.BytesIO()
+            image.save(result,format="WEBP",quality=quality,method=4)
+            if result.tell()<=MAX_PHOTO: return result.getvalue()
+    raise ValueError("image does not fit byte limit")
+
+def direct_photo(entry):
+    title=entry["title"].replace(" ","_")
+    md5=hashlib.md5(title.encode()).hexdigest()
+    url="https://upload.wikimedia.org/wikipedia/commons/"+md5[0]+"/"+md5[:2]+"/"+urllib.parse.quote(title,safe="")
+    data=fetch(url)
+    if hashlib.sha1(data).hexdigest()!=entry["sha1"]: raise ValueError("Commons original changed")
+    result=dict(entry)
+    result.pop("sha1")
+    result["source"]=source_url(entry["title"])
+    result["changes"]="Уменьшение размера и кодирование WebP; визуальный эффект фар."
+    return result,webp(data)
+
+def eligible(record):
+    c=record.get("image_credit") or {}
+    return (re.fullmatch(r"[A-Za-z0-9_-]+",str(record.get("id","")))
+            and re.fullmatch(r"VT\d{2}-b\d+-\d+",str(record.get("img_chunk","")))
+            and record.get("image") and record.get("name") and record.get("brand")
+            and compact(c.get("artist")) and LICENSE.fullmatch(str(c.get("license","")))
+            and LICENSE_URL.fullmatch(str(c.get("license_url",""))))
+
+def metadata(record):
+    c=record["image_credit"]
+    title=compact(record["image"],800)
+    return dict(id=record["id"],name=compact(record["name"],180),brand=compact(record["brand"],120),
+        year=compact(record.get("first_launched"),20),title=title,author=compact(c["artist"],800),
+        license=c["license"],licenseUrl=c["license_url"].replace("http:","https:",1),
+        source=source_url(title),changes="Уменьшение размера и кодирование WebP; возможна визуальная подсветка фар.")
+
+def get_json(path):
+    return json.loads(fetch(BASE+path))
+
+def chunk_data(chunk):
+    return get_json("img/"+chunk+".json")
+
+def main():
+    tmp=OUT.with_name(OUT.name+".tmp")
+    if tmp.exists(): shutil.rmtree(tmp)
+    tmp.mkdir(parents=True)
+    records=[]; used=set(); used_sources=set(); errors=[]; total=0
+    def add(entry,content):
+        nonlocal total
+        if entry["id"] in used or entry["source"] in used_sources or total+len(content)>BUDGET:return False
+        entry=dict(entry,file=entry["id"]+".webp")
+        (tmp/entry["file"]).write_bytes(content)
+        records.append(entry);used.add(entry["id"]);used_sources.add(entry["source"]);total+=len(content)
+        return True
+
+    # These three photos have visually checked lamp coordinates, bound to verified originals.
+    for entry in CURATED:
+        try:
+            item,photo=direct_photo(entry);add(item,photo)
+        except Exception as error:
+            errors.append({"id":entry["id"],"error":str(error)})
+            print("Curated photo unavailable:",entry["id"],error, file=sys.stderr)
+
+    groups=collections.OrderedDict()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+        futures=[executor.submit(get_json,"data/p/"+kind+".json") for kind in TYPES]
+        for kind,future in zip(TYPES,futures):
+            try:
+                for record in future.result():
+                    if eligible(record):
+                        groups.setdefault(record["img_chunk"],[]).append(record)
+            except Exception as error:
+                errors.append({"type":kind,"error":str(error)})
+        # Fetch in bounded groups: avoid keeping the entire source image corpus in RAM.
+        chunks=list(groups)
+        for start in range(0,len(chunks),4):
+            if total>=BUDGET:break
+            batch=chunks[start:start+4]
+            jobs=[executor.submit(chunk_data,chunk) for chunk in batch]
+            for chunk,job in zip(batch,jobs):
+                try: images=job.result()
+                except Exception as error:
+                    errors.append({"chunk":chunk,"error":str(error)});continue
+                for record in groups[chunk]:
+                    encoded=images.get(record["id"],"")
+                    prefix="data:image/webp;base64,"
+                    if not isinstance(encoded,str) or not encoded.startswith(prefix):continue
+                    try:
+                        data=base64.b64decode(encoded[len(prefix):],validate=True)
+                        if len(data)>MAX_PHOTO:
+                            data=webp(data)
+                        else:
+                            with Image.open(io.BytesIO(data)) as image:
+                                if image.format!="WEBP" or image.width>1440 or image.height>1440:
+                                    raise ValueError("Unexpected thumbnail format")
+                                image.verify()
+                        add(metadata(record),data)
+                    except (ValueError,OSError) as error:
+                        errors.append({"id":record["id"],"error":str(error)})
+    if len(records)<500:
+        raise RuntimeError(f"Photo library incomplete: only {len(records)} verified-license candidates; refusing to publish generated asset")
+    records.sort(key=lambda e:(e["brand"].casefold(),e["name"].casefold(),e["id"]))
+    (tmp/"index.json").write_text(json.dumps(records,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
+    report={"sourceCommit":PIN,"photos":len(records),"brands":len({e["brand"] for e in records}),
+        "photoBytes":total,"curatedMasks":[e["id"] for e in records if e.get("headlightRegions")],
+        "errors":errors,"note":"Model candidates from source metadata, not individually visually verified; user confirms generation."}
+    (tmp/"coverage.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+    if OUT.exists():shutil.rmtree(OUT)
+    tmp.rename(OUT)
+    print(json.dumps({k:v for k,v in report.items() if k!="errors"},ensure_ascii=False))
+
+if __name__=="__main__":
+    main()

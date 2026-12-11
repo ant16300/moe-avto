@@ -580,8 +580,14 @@ public class MainActivity extends Activity {
 
  void applyCatalogPhoto(JSONObject record,JSONObject entry,String photo) {
   if(car()==null || !record.optString("id").equals(car().optString("id")))return;
-  if(persist(()->{record.put(PhotoSupport.KEY,photo);record.put(VehiclePhotos.CREDIT,entry);record.remove(HeadlightPhoto.KEY);})) {
-   show();editHeadlights(record);
+  JSONArray regions=HeadlightPhoto.encode(HeadlightPhoto.read(entry));
+  if(persist(()->{
+   record.put(PhotoSupport.KEY,photo);record.put(VehiclePhotos.CREDIT,entry);
+   if(regions.length()>0)record.put(HeadlightPhoto.KEY,regions);
+   else record.remove(HeadlightPhoto.KEY);
+  })) {
+   greetGarage=regions.length()>0;
+   show();if(regions.length()==0)editHeadlights(record);
   }
  }
 
