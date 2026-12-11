@@ -20,7 +20,7 @@ adb shell am instrument -w -e class "$package.ScreenTest" \
 grep -Fq 'OK (1 test)' /tmp/moe-avto-screen-tests.log
 
 mkdir -p screenshots
-for png in 01-garage-dark 02-journal-dark 03-settings-dark 04-garage-light 05-journal-light 06-garage-reviewed-photo; do
+for png in 01-garage-dark 02-journal-dark 03-settings-dark 04-garage-light 05-journal-light 06-garage-reviewed-photo 07-silhouette-families; do
   adb exec-out run-as "$package" cat "files/screenshots/$png.png" > "screenshots/$png.png"
   test -s "screenshots/$png.png"
 done
