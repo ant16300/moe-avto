@@ -53,7 +53,7 @@ final class VehiclePhotos {
     }
 
     static String normalize(String s){
-        String n=Normalizer.normalize(s.toLowerCase(Locale.ROOT),Normalizer.Form.NFKD).replaceAll("\\p{M}+","");
+        String n=Normalizer.normalize(s.toLowerCase(Locale.ROOT),Normalizer.Form.NFKC);
         n=n.replace("лада","lada").replace("ваз","lada")
             .replace("калина","kalina").replace("веста","vesta").replace("гранта","granta")
             .replace("джили","geely").replace("монджаро","monjaro").replace("монжаро","monjaro")

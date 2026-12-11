@@ -8,13 +8,32 @@ public final class VehiclePhotosTest {
  @Test public void bundledPhotosHaveModelAndCredit(){
   Context c=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
   List<JSONObject> photos=VehiclePhotos.load(c);
-  assertTrue(photos.size()>=5);
+  assertTrue("Seed entries: "+photos.size(),photos.size()>=5);
   List<JSONObject> result=VehiclePhotos.matching(photos,"Toyota Camry XV70");
-  assertFalse(result.isEmpty());
+  assertFalse("Camry XV70 lookup",result.isEmpty());
   assertTrue(result.get(0).optString("name").contains("XV70"));
   assertFalse(result.get(0).optString("author").isEmpty());
   assertTrue(VehiclePhotos.matching(photos,"Toyota Camry nonexistent-generation").isEmpty());
-  assertFalse(VehiclePhotos.matching(photos,"Тойота Камри XV70").isEmpty());
+  assertFalse("Cyrillic Camry lookup",VehiclePhotos.matching(photos,"Тойота Камри XV70").isEmpty());
+ }
+ @Test public void expandedLibraryMatchesManifestAndDecodes() throws Exception {
+  Context c=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+  String[] files=c.getAssets().list("vehicle-photo-library");
+  if(files==null || files.length==0)return; // offline source-only build has just the seed
+  java.io.InputStream input=c.getAssets().open("vehicle-photo-library/coverage.json");
+  java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
+  try(java.io.InputStream in=input){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)data.write(b,0,n);}
+  JSONObject coverage=new JSONObject(new String(data.toByteArray(),java.nio.charset.StandardCharsets.UTF_8));
+  assertTrue(coverage.getInt("photos")>=500);
+  List<JSONObject> photos=VehiclePhotos.load(c);
+  assertTrue(photos.size()>=coverage.getInt("photos"));
+  for(String name:Arrays.asList("Toyota Camry XV70","BMW 3 Series G20","Volkswagen Golf Mk7")){
+   JSONObject entry=VehiclePhotos.matching(photos,name).get(0);
+   try(java.io.InputStream in=c.getAssets().open(entry.optString("root")+"/"+entry.optString("file"))){
+    android.graphics.Bitmap image=android.graphics.BitmapFactory.decodeStream(in);
+    assertNotNull(name,image);assertTrue(image.getWidth()<=1440);image.recycle();
+   }
+  }
  }
  @Test public void modelNumbersAreNotSubstringMatches() throws Exception {
   List<JSONObject> p=Arrays.asList(new JSONObject().put("name","Lada 2107").put("brand","Lada"),
