@@ -50,7 +50,11 @@ CURATED = [
          title="2012 VAZ 210740 silver front.jpg",author="Throwawayacc222",
          license="CC0 1.0",licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/",
          sha1="216dc6cdf7922aa104071d6556e585bcac5e2375",
-         headlightRegions=[[.032,.462,.087,.575],[.268,.566,.354,.679]])
+         headlightRegions=[[.032,.462,.087,.575],[.268,.566,.354,.679]]),
+    dict(id="lada-vesta-ng-2023", name="Lada Vesta NG (2023, sedan)", brand="Lada", year="2023", aliases="Лада Веста НГ седан", title="2023 Lada Vesta white front.jpg", author="Throwawayacc222", license="CC0 1.0", licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/", sha1="8af0270b391a3497b178d6367bda998ce81f464f", headlightRegions=[[0.353,0.465,0.563,0.634]]),
+    dict(id="lada-granta-fl-liftback-2020", name="Lada Granta FL (2020, liftback)", brand="Lada", year="2020", aliases="Лада Гранта лифтбек рестайлинг", title="2020 Lada Granta liftback white front.jpg", author="Throwawayacc222", license="CC0 1.0", licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/", sha1="f9c96115253b5883a47555666fcc193994f589e8", headlightRegions=[[0.529,0.505,0.742,0.663],[0.94,0.452,0.963,0.582]]),
+    dict(id="lada-granta-fl-classic-sedan", name="Lada Granta FL Classic (sedan)", brand="Lada", year="", aliases="Лада Гранта Классик седан рестайлинг", title="Lada Granta Classic sedan white front.jpg", author="Throwawayacc222", license="CC0 1.0", licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/", sha1="4627e65b478830d26101caf44e335ea4f43c1ceb", headlightRegions=[[0.541,0.482,0.765,0.635]]),
+    dict(id="haval-jolion-2020", name="Haval Jolion I (2020)", brand="Haval", year="2020", aliases="Хавал Джолион Джолион Хавейл", title="2020 Great Wall Haval Jolion (front).jpg", author="User 3204", license="CC BY-SA 4.0", licenseUrl="https://creativecommons.org/licenses/by-sa/4.0/", sha1="e8e2ae50985f81bb846821b89af367530fe3378c", headlightRegions=[[0.51,0.413,0.721,0.528]])
 ]
 
 def fetch(url, limit=8*1024*1024):
@@ -131,7 +135,7 @@ def main():
         records.append(entry);used.add(entry["id"]);used_sources.add(entry["source"]);total+=len(content)
         return True
 
-    # These three photos have visually checked lamp coordinates, bound to verified originals.
+    # Direct photos have visually checked lamp coordinates, bound to verified originals.
     for entry in CURATED:
         try:
             item,photo=direct_photo(entry);add(item,photo)
@@ -143,6 +147,8 @@ def main():
     if missing_curated:
         raise RuntimeError("Required reviewed vehicle photos unavailable: " + ", ".join(missing_curated))
 
+    reviewed=json.loads((ROOT / 'scripts/reviewed-headlights.json').read_text(encoding='utf-8'))
+    matched_reviewed=set()
     groups=collections.OrderedDict()
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
         futures=[executor.submit(get_json,"data/p/"+kind+".json") for kind in TYPES]
@@ -176,9 +182,18 @@ def main():
                                 if image.format!="WEBP" or image.width>1440 or image.height>1440:
                                     raise ValueError("Unexpected thumbnail format")
                                 image.verify()
-                        add(metadata(record),data)
+                        item=metadata(record)
+                        review=reviewed.get(item["id"])
+                        if review and hashlib.sha256(data).hexdigest()==review["sha256"]:
+                            item.update(name=review["name"],year=review["year"],
+                                        headlightRegions=review["headlightRegions"])
+                        if add(item,data) and review and item.get("headlightRegions"):
+                            matched_reviewed.add(item["id"])
                     except (ValueError,OSError) as error:
                         errors.append({"id":record["id"],"error":str(error)})
+    missing_reviewed=sorted(set(reviewed)-matched_reviewed)
+    if missing_reviewed:
+        raise RuntimeError('Reviewed photo bytes unavailable or changed: '+', '.join(missing_reviewed))
     if len(records)<500:
         raise RuntimeError(f"Photo library incomplete: only {len(records)} verified-license candidates; refusing to publish generated asset")
     records.sort(key=lambda e:(e["brand"].casefold(),e["name"].casefold(),e["id"]))
