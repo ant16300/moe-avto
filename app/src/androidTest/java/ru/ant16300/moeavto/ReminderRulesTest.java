@@ -44,6 +44,21 @@ public final class ReminderRulesTest {
         assertNull(ReminderRules.estimate(note,car,null,now,zone));
     }
 
+    @Test public void oilIntervalStartsAtActualEarlyService() throws Exception {
+        JSONObject car=new JSONObject().put("km",14500);
+        JSONObject note=new JSONObject().put("kind","reminder").put("title","Замена масла")
+                .put("km",15000).put("repeatKm",5000);
+        assertEquals(19500,ReminderRules.complete(note,car,1).getLong("km"));
+    }
+
+    @Test public void nearestMileageReminderIsSelectedRegardlessOfInsertionOrder() throws Exception {
+        JSONObject car=new JSONObject().put("id","a").put("km",1000);
+        JSONObject far=new JSONObject().put("car","a").put("kind","reminder").put("km",9000);
+        JSONObject near=new JSONObject().put("car","a").put("kind","reminder").put("km",2000);
+        org.json.JSONArray notes=new org.json.JSONArray().put(far).put(near);
+        assertEquals(2000,ReminderRules.next(notes,car).getLong("km"));
+    }
+
     @Test public void oneTimeReminderIsArchived() throws Exception {
         JSONObject car = new JSONObject().put("hours", 150);
         JSONObject note = new JSONObject().put("kind", "reminder").put("hours", 150);

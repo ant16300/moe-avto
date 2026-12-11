@@ -81,6 +81,16 @@ public final class FuelStatisticsTest {
         assertEquals(Integer.valueOf(20),FuelStatistics.changePercent(FuelStatistics.cycles(e,"a").get("Бензин")));
     }
 
+    @Test public void datedOdometerRollbackDoesNotInventConsumption() throws Exception {
+        JSONArray e=new JSONArray();
+        e.put(fill("a","Бензин",1000,30,1500,true).put("time",1));
+        e.put(fill("a","Бензин",1300,30,1500,true).put("time",2));
+        e.put(fill("a","Бензин",200,40,2000,true).put("time",3));
+        assertTrue(FuelStatistics.recent(e,"a").isEmpty());
+        e.put(fill("a","Бензин",400,18,900,true).put("time",4));
+        assertEquals(new BigDecimal("9.00"),FuelStatistics.recent(e,"a").get("Бензин").quantityPer100Km);
+    }
+
     private JSONObject fill(String car, String fuel, int km, int quantity, int cost, boolean full)
             throws Exception {
         return new JSONObject().put("car", car).put("type", "Заправка").put("fuel", fuel)

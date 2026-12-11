@@ -33,17 +33,25 @@ final class ReminderRules {
     }
 
     static JSONObject next(JSONArray notes, JSONObject car) {
+        return next(notes,car,null,System.currentTimeMillis(),ZoneId.systemDefault());
+    }
+
+    static JSONObject next(JSONArray notes,JSONObject car,Double daily,long now,ZoneId zone) {
         JSONObject next = null;
-        long bestDate = Long.MAX_VALUE;
-        long now = System.currentTimeMillis();
+        long bestDate = Long.MAX_VALUE,bestKm=Long.MAX_VALUE,bestHours=Long.MAX_VALUE;
         for (int i = 0; i < notes.length(); i++) {
             JSONObject note = notes.optJSONObject(i);
             if (!active(note) || !car.optString("id").equals(note.optString("car"))) continue;
             if (isDue(note, car, now)) return note;
             long date = note.optLong("date", Long.MAX_VALUE);
-            if (next == null || date < bestDate) {
+            java.time.LocalDate forecast=estimate(note,car,daily,now,zone);
+            if(forecast!=null)date=Math.min(date,forecast.atStartOfDay(zone).toInstant().toEpochMilli());
+            long km=note.optLong("km",Long.MAX_VALUE);
+            long hours=note.optLong("hours",Long.MAX_VALUE);
+            if (next == null || date < bestDate || (date==bestDate && (km<bestKm || (km==bestKm&&hours<bestHours)))) {
                 next = note;
                 bestDate = date;
+                bestKm=km;bestHours=hours;
             }
         }
         return next;
@@ -131,7 +139,10 @@ final class ReminderRules {
             updated.put("date", base.plusDays(days).toInstant().toEpochMilli());
         }
         if (km >= 0 && kmInterval > 0) {
-            updated.put("km", Math.addExact(Math.max(km, car.optLong("km", 0)), kmInterval));
+            // Oil intervals begin at the actual service odometer, even when changed early.
+            long current=car.optLong("km",0);
+            long baseKm="Замена масла".equalsIgnoreCase(note.optString("title").trim()) ? current : Math.max(km,current);
+            updated.put("km", Math.addExact(baseKm, kmInterval));
         }
         if (hours >= 0 && hourInterval > 0) {
             updated.put("hours", Math.addExact(Math.max(hours, car.optLong("hours", 0)), hourInterval));

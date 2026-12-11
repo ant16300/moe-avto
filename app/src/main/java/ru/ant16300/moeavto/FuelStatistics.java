@@ -31,16 +31,27 @@ final class FuelStatistics {
             if (record != null && carId.equals(record.optString("car"))
                     && "Заправка".equals(record.optString("type"))) fills.add(record);
         }
-        // Journal supports historical entries and edits. Sort by odometer; timestamp breaks ties.
-        fills.sort(Comparator.comparingLong((JSONObject record) -> record.optLong("km",-1))
-                .thenComparingLong(record -> record.optLong("time")));
+        // Dates are recorded at midnight; mileage orders entries on the same day.
+        // Old imported records without dates cannot establish chronology: fall back to mileage.
+        boolean dated = fills.stream().allMatch(record -> record.optLong("time",-1)>=0);
+        Comparator<JSONObject> mileageOrder=Comparator.comparingLong(record -> record.optLong("km",-1));
+        fills.sort(dated ? Comparator.comparingLong((JSONObject record)->record.optLong("time"))
+                .thenComparing(mileageOrder) : mileageOrder.thenComparingLong(record->record.optLong("time")));
         Map<String, Meter> meters = new LinkedHashMap<>();
         Map<String, List<Cycle>> result = new LinkedHashMap<>();
         for (String fuel : FUELS) {
             meters.put(fuel, new Meter());
             result.put(fuel, new ArrayList<>());
         }
+        long previousKm=-1;
         for (JSONObject record : fills) {
+            long reading=record.optLong("km",-1);
+            if(dated && reading>=0 && previousKm>reading) {
+                // Odometer correction/replacement or inconsistent input: do not bridge the break.
+                for(Meter affected:meters.values())affected.reset();
+                for(List<Cycle> list:result.values())list.clear();
+            }
+            if(reading>=0)previousKm=reading;
             Meter meter = meters.get(record.optString("fuel"));
             BigDecimal quantity = decimal(record, "quantity");
             BigDecimal cost = decimal(record, "cost");

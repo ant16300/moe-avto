@@ -431,11 +431,14 @@ public class MainActivity extends Activity {
  }
 
  private void showDashboardReminder(JSONObject vehicle) {
-  JSONObject reminder = ReminderRules.next(notebook, vehicle);
+  long now=System.currentTimeMillis();
+  java.time.ZoneId zone=java.time.ZoneId.systemDefault();
+  Double daily=ReminderRules.dailyDistance(events,vehicle,now,zone);
+  JSONObject reminder = ReminderRules.next(notebook, vehicle,daily,now,zone);
   LinearLayout panel = card();
   panel.setBackground(surface(dark ? 0xff382c20 : 0xffffefdc, 20, false));
   text(panel, "БЛИЖАЙШЕЕ НАПОМИНАНИЕ", 11, dark ? 0xffffce91 : 0xff8c4f13, true);
-  int[] status=ReminderRules.status(notebook,vehicle,System.currentTimeMillis());
+  int[] status=ReminderRules.status(notebook,vehicle,now);
   if(status[0]>0)text(panel,"Активных: "+status[0]+" · Пора выполнить: "+status[1],13,secondary,false);
   if (reminder == null) {
    text(panel, "Напоминаний пока нет", 17, foreground, true);
@@ -443,14 +446,12 @@ public class MainActivity extends Activity {
    return;
   }
   text(panel, reminder.optString("title"), 19, foreground, true);
-  long now = System.currentTimeMillis();
   String detail = ReminderRules.isDue(reminder, vehicle, now) ? "Пора выполнить"
     : reminder.has("km") ? "Осталось " + number(reminder.optLong("km") - vehicle.optLong("km")) + " км"
     : ReminderRules.summary(reminder);
   text(panel, detail, 15, secondary, false);
   text(panel, ReminderRules.summary(reminder), 13, secondary, false);
-  java.time.ZoneId zone=java.time.ZoneId.systemDefault();
-  java.time.LocalDate forecast=ReminderRules.estimate(reminder,vehicle,ReminderRules.dailyDistance(events,vehicle,now,zone),now,zone);
+  java.time.LocalDate forecast=ReminderRules.estimate(reminder,vehicle,daily,now,zone);
   if(forecast!=null)text(panel,"По среднему пробегу — примерно "+forecast.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu")),13,secondary,false);
   panel.setOnClickListener(v -> reminders());
   Button done = actionButton("Записать выполнение", () -> event(-1, null, null, reminder), false);
@@ -1090,7 +1091,11 @@ public class MainActivity extends Activity {
         }
        }
        if (noteIndex < 0) throw new IllegalStateException("Reminder no longer active");
-       notebook.put(noteIndex, ReminderRules.complete(reminder, car(), System.currentTimeMillis()));
+       JSONObject serviceCar=car();
+       if("Замена масла".equalsIgnoreCase(reminder.optString("title").trim())){
+        serviceCar=new JSONObject(car().toString()).put("km",mileage);
+       }
+       notebook.put(noteIndex, ReminderRules.complete(reminder, serviceCar, System.currentTimeMillis()));
       }
      })) {
       dialog.dismiss();
