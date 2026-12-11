@@ -15,6 +15,19 @@ final class GarageArtwork extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int profile;
     private final boolean dark;
+    private float glow;
+    private android.animation.ValueAnimator animator;
+    boolean hasLamps() { return profile != 8; }
+    void flash() {
+        if(!hasLamps() || !android.animation.ValueAnimator.areAnimatorsEnabled()) return;
+        if(animator != null) animator.cancel();
+        animator=android.animation.ValueAnimator.ofFloat(0f,1f);
+        animator.setDuration(1100);
+        animator.setInterpolator(new android.view.animation.LinearInterpolator());
+        animator.addUpdateListener(a->{glow=HeadlightPhoto.intensity((Float)a.getAnimatedValue());invalidate();});
+        animator.start();
+    }
+    @Override protected void onDetachedFromWindow(){if(animator!=null){animator.cancel();animator=null;}glow=0;super.onDetachedFromWindow();}
 
     GarageArtwork(Context context, String name, int year, String type, boolean dark) {
         super(context);
@@ -98,6 +111,20 @@ final class GarageArtwork extends View {
                 c.drawRoundRect(250, 56, 270, 61, 2, 2, paint);
             }
             wheel(c, 60, 79); wheel(c, 223, 79);
+        }
+        // Illustrative lights on the drawing, not claimed as the real model geometry.
+        if (hasLamps()) {
+            float x=profile==7?202:profile==6?23:29;
+            float y=profile==7?36:profile==6?56:56;
+            if(profile==6||profile==7){paint.setColor(0xffdce7e9);c.drawRoundRect(x-5,y-3,x+5,y+3,2,2,paint);}
+            if(glow>0){
+                float radius=28;
+                paint.setColor(0xffffffff);
+                paint.setShader(new android.graphics.RadialGradient(x,y,radius,new int[]{0xfffff9e9,0x55e6f4ff,0x00e6f4ff},new float[]{0f,.35f,1f},Shader.TileMode.CLAMP));
+                paint.setAlpha(Math.round(glow*220));c.drawCircle(x,y,radius,paint);
+                paint.setShader(null);paint.setColor(0xfffff9e9);paint.setAlpha(Math.round(glow*225));
+                c.drawRoundRect(x-8,y-3,x+8,y+3,2,2,paint);paint.setAlpha(255);
+            }
         }
         c.restore();
     }

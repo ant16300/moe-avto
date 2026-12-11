@@ -84,12 +84,15 @@ final class HeadlightPhoto extends View {
     }
     static void greet(View v) {
         if(!ValueAnimator.areAnimatorsEnabled()) return;
-        if(v instanceof HeadlightPhoto && !((HeadlightPhoto)v).regions.isEmpty()) {
+        if(v instanceof GarageArtwork && ((GarageArtwork)v).hasLamps()) {
+            ((GarageArtwork)v).flash();
+        } else if(v instanceof HeadlightPhoto && !((HeadlightPhoto)v).regions.isEmpty()) {
             ((HeadlightPhoto)v).flash();
         } else {
             // No reliable headlight geometry: acknowledge selection without inventing lights.
-            v.setAlpha(.90f);
-            v.animate().alpha(1f).setDuration(450).start();
+            ValueAnimator neutral=ValueAnimator.ofFloat(0f,1f);
+            neutral.setDuration(1100);neutral.addUpdateListener(a->v.setAlpha(1f-.10f*intensity((Float)a.getAnimatedValue())));
+            neutral.start();
         }
     }
     private void flash() {
@@ -109,7 +112,7 @@ final class HeadlightPhoto extends View {
         paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);
         c.drawBitmap(bitmap,null,image,paint);
         c.save();c.clipRect(image);
-        if(editing) {
+        if(editing && glow<=0) {
             for(RectF r:regions) outline(c,r);
             if(pending!=null) outline(c,pending);
         } else if(glow>0) {
@@ -158,7 +161,8 @@ final class HeadlightPhoto extends View {
         }
     }
     @Override public boolean performClick(){super.performClick();return true;}
-    void clearRegions(){regions.clear();pending=null;invalidate();}
+    void preview(){if(!regions.isEmpty()&&ValueAnimator.areAnimatorsEnabled())flash();}
+    void clearRegions(){if(animator!=null)animator.cancel();glow=0;regions.clear();pending=null;invalidate();}
     @Override protected void onDetachedFromWindow(){
         if(animator!=null){animator.cancel();animator=null;}
         glow=0;animate().cancel();super.onDetachedFromWindow();

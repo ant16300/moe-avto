@@ -33,6 +33,15 @@ public final class HeadlightPhotoTest {
   }
   assertEquals(2,peaks);assertEquals(0f,HeadlightPhoto.intensity(0),0f);assertEquals(0f,HeadlightPhoto.intensity(1),0f);
  }
+ @Test public void actualOfflineCatalogLoads(){
+  android.content.Context context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+  java.util.SortedMap<String,java.util.List<String>> catalog=VehicleCatalog.load(context);
+  assertTrue(catalog.size()>950);
+  assertTrue(VehicleCatalog.entries(context).length>16000);
+  assertTrue(catalog.get("Lada").contains("Kalina 2"));
+  assertTrue(catalog.get("Geely").contains("Monjaro"));
+  assertTrue(catalog.get("Toyota").contains("Camry"));
+ }
  @Test public void catalogContainsInternationalAndLocalMakes(){
   java.util.List<String> brands=Arrays.asList(VehicleCatalog.brands());
   assertTrue(brands.size()>150);

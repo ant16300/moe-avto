@@ -363,7 +363,12 @@ public class MainActivity extends Activity {
    picture = new GarageArtwork(this, vehicle.optString("name"), vehicle.optInt("year"), vehicle.optString("type"), dark);
   }
   summary.addView(picture, new LinearLayout.LayoutParams(-1, dp(image == null ? 115 : 180)));
-  if (image == null) text(summary, "Условная иллюстрация · можно добавить своё фото", 12, secondary, false);
+  if (image == null) {
+   text(summary, "Условная иллюстрация · не точное изображение модели", 12, secondary, false);
+   text(summary, "Добавить настоящее фото", 14, accent, true).setOnClickListener(v -> photoActions(vehicle, "car", this::show));
+  } else if (HeadlightPhoto.read(vehicle).isEmpty()) {
+   text(summary, "Настроить мигание фар на фото", 14, accent, true).setOnClickListener(v -> editHeadlights(vehicle));
+  }
   if (greeting) HeadlightPhoto.greet(picture);
   text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
 
@@ -503,7 +508,8 @@ public class MainActivity extends Activity {
       + " Резервные копии шифруются паролем. OCR выполняется на устройстве."
       + " Отчёт передаётся только после выбора приложения в меню отправки."
       + "\n\nДобровольная поддержка автора\nКошелёк ЮMoney — 4100119455641770."
-      + "\nПеревод по вашему желанию. Все функции доступны бесплатно.")
+      + "\nПеревод по вашему желанию. Все функции доступны бесплатно."
+      + "\n\nКаталог: VehiclesDB (https://vehiclesdb.com), CC BY 4.0. Источники — в каталоге марок.")
     .setNeutralButton("Конфиденциальность", (window, which) -> openWebsite(
       "https://github.com/ant16300/moe-avto/blob/main/docs/privacy.md"))
     .setNegativeButton("Связаться", (window, which) -> openWebsite(
@@ -570,9 +576,11 @@ public class MainActivity extends Activity {
   fields.addView(editor, new LinearLayout.LayoutParams(-1, dp(220)));
   Button reset = new Button(this); reset.setText("Очистить разметку");
   reset.setOnClickListener(v -> editor.clearRegions()); fields.addView(reset);
+  Button preview = new Button(this); preview.setText("Проверить мигание");
+  preview.setOnClickListener(v -> editor.preview()); fields.addView(preview);
   new AlertDialog.Builder(this).setTitle("Расположение фар").setView(fields)
     .setNegativeButton("Отмена", null).setPositiveButton("Сохранить", (dialog, which) -> {
-     if (persist(() -> { JSONArray regions = editor.encode(); if (regions.length() == 0) record.remove(HeadlightPhoto.KEY); else record.put(HeadlightPhoto.KEY, regions); })) show();
+     if (persist(() -> { JSONArray regions = editor.encode(); if (regions.length() == 0) record.remove(HeadlightPhoto.KEY); else record.put(HeadlightPhoto.KEY, regions); })) { greetGarage = true; show(); }
     }).show();
  }
 
@@ -655,7 +663,7 @@ public class MainActivity extends Activity {
   LinearLayout fields = fields();
   AutoCompleteTextView name = new AutoCompleteTextView(this);
   name.setHint("Марка и модель"); name.setSingleLine(true); name.setThreshold(1);
-  name.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, VehicleCatalog.entries()));
+  name.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, VehicleCatalog.entries(this)));
   fields.addView(name);
   Button brands = new Button(this); brands.setText("Каталог марок");
   brands.setOnClickListener(v -> VehicleCatalog.choose(this, name)); fields.addView(brands);
