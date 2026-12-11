@@ -7,6 +7,7 @@
 | Tesseract4Android 4.9.0 | Нативная оболочка OCR с Tesseract 5.5.1 | [Apache 2.0 и исходники](https://github.com/adaptech-cz/Tesseract4Android/tree/4.9.0) |
 | Tesseract и tessdata_fast | OCR и русская/английская модели, ревизия `87416418657359cb625c412a48b6e1d6d41c29bd` | [Apache 2.0](licenses/tessdata-fast.txt) |
 | Leptonica, libjpeg и libpng | Нативные зависимости Tesseract4Android для обработки изображений | [Leptonica](https://github.com/DanBloomberg/leptonica/blob/master/leptonica-license.txt) · [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/LICENSE.md) · [libpng](https://github.com/pnggroup/libpng/blob/libpng16/LICENSE) |
+| VehiclesDB 2026.12.2 | Офлайн-каталог названий марок и моделей; локальные дополнения | [CC BY 4.0](https://github.com/vehiclesdb/vehiclesdb/tree/v2026.12.2), уведомления источников включены в `app/src/main/assets/vehicle-catalog-attribution.txt` |
 | AndroidX Test | Только APK инструментальных тестов | [Apache 2.0](https://developer.android.com/jetpack/androidx/releases/test) |
 
 Модели вшиты в APK. Контрольные суммы SHA-256:

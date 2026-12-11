@@ -90,7 +90,7 @@ final class ReminderRules {
 
     static java.time.LocalDate estimate(JSONObject note,JSONObject car,Double daily,long now,ZoneId zone){
         long target=note.optLong("km",-1),current=car.optLong("km",-1);
-        if(daily==null||!Double.isFinite(daily)||daily<=0||current<0||target<=current||isDue(note,car,now))return null;
+        if(!active(note)||daily==null||!Double.isFinite(daily)||daily<=0||current<0||target<=current||isDue(note,car,now))return null;
         double days=Math.ceil((target-current)/daily);
         if(days>3650)return null;
         java.time.LocalDate result=Instant.ofEpochMilli(now).atZone(zone).toLocalDate().plusDays((long)days);
