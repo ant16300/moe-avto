@@ -14,6 +14,7 @@ public class MainActivity extends Activity {
  int selected;
  String theme = "system";
  private int screen;
+ private boolean greetGarage;
  private static final int PICK_PHOTO = 305;
  private static final int RECOGNIZE_PHOTO = 306;
  private int recognitionType;
@@ -168,9 +169,10 @@ public class MainActivity extends Activity {
      JSONObject target = findPhotoTarget(kind, id);
      if (target == null) {
       Toast.makeText(this, "Запись уже удалена", Toast.LENGTH_LONG).show();
-     } else if (persist(() -> target.put(PhotoSupport.KEY, image))) {
+     } else if (persist(() -> { target.put(PhotoSupport.KEY, image); if ("car".equals(kind)) target.remove(HeadlightPhoto.KEY); })) {
       if (notebookSection != null) notebook(notebookSection);
       else openScreen(screen);
+      if ("car".equals(kind) && screen == 0 && car() != null && id.equals(car().optString("id"))) editHeadlights(target);
      }
     });
    } catch (java.io.IOException | RuntimeException error) {
@@ -329,6 +331,8 @@ public class MainActivity extends Activity {
  }
 
  void show() {
+  boolean greeting = greetGarage;
+  greetGarage = false;
   screen = 0;
   base(true);
   text(root, "МОЁ АВТО", 12, accent, true);
@@ -351,16 +355,16 @@ public class MainActivity extends Activity {
   android.graphics.Bitmap image = PhotoSupport.bitmap(vehicle);
   View picture;
   if (image != null) {
-   ImageView photo = new ImageView(this);
-   photo.setImageBitmap(image);
-   photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+   HeadlightPhoto photo = new HeadlightPhoto(this, image, HeadlightPhoto.read(vehicle), false);
    photo.setContentDescription("Фото автомобиля");
    photo.setOnClickListener(v -> PhotoSupport.preview(this, vehicle));
    picture = photo;
   } else {
    picture = new GarageArtwork(this, vehicle.optString("name"), vehicle.optInt("year"), vehicle.optString("type"), dark);
   }
-  summary.addView(picture, new LinearLayout.LayoutParams(-1, dp(115)));
+  summary.addView(picture, new LinearLayout.LayoutParams(-1, dp(image == null ? 115 : 180)));
+  if (image == null) text(summary, "Условная иллюстрация · можно добавить своё фото", 12, secondary, false);
+  if (greeting) HeadlightPhoto.greet(picture);
   text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
 
   LinearLayout shortcuts = new LinearLayout(this);
@@ -556,16 +560,33 @@ public class MainActivity extends Activity {
   if (car() != null) new NotebookEditor(this, section).render();
  }
 
+ private void editHeadlights(JSONObject record) {
+  android.graphics.Bitmap image = PhotoSupport.bitmap(record);
+  if (image == null) return;
+  LinearLayout fields = fields();
+  text(fields, "Выделите видимые фары на фото пальцем, от одного угла до другого. Можно отметить несколько фар.", 15, secondary, false);
+  HeadlightPhoto editor = new HeadlightPhoto(this, image, HeadlightPhoto.read(record), true);
+  editor.setContentDescription("Разметка фар на фото");
+  fields.addView(editor, new LinearLayout.LayoutParams(-1, dp(220)));
+  Button reset = new Button(this); reset.setText("Очистить разметку");
+  reset.setOnClickListener(v -> editor.clearRegions()); fields.addView(reset);
+  new AlertDialog.Builder(this).setTitle("Расположение фар").setView(fields)
+    .setNegativeButton("Отмена", null).setPositiveButton("Сохранить", (dialog, which) -> {
+     if (persist(() -> { JSONArray regions = editor.encode(); if (regions.length() == 0) record.remove(HeadlightPhoto.KEY); else record.put(HeadlightPhoto.KEY, regions); })) show();
+    }).show();
+ }
+
  private void photoActions(JSONObject record, String kind, Runnable refresh) {
   if (!record.has(PhotoSupport.KEY)) {
    pickPhoto(kind, record.optString("id"));
    return;
   }
   new AlertDialog.Builder(this).setTitle("Фото")
-    .setItems(new String[]{"Посмотреть", "Заменить", "Удалить"}, (dialog, option) -> {
+    .setItems("car".equals(kind) ? new String[]{"Посмотреть", "Заменить", "Удалить", "Настроить фары"} : new String[]{"Посмотреть", "Заменить", "Удалить"}, (dialog, option) -> {
      if (option == 0) PhotoSupport.preview(this, record);
      else if (option == 1) pickPhoto(kind, record.optString("id"));
-     else if (persist(() -> record.remove(PhotoSupport.KEY))) refresh.run();
+     else if (option == 3 && "car".equals(kind)) editHeadlights(record);
+     else if (persist(() -> { record.remove(PhotoSupport.KEY); if ("car".equals(kind)) record.remove(HeadlightPhoto.KEY); })) refresh.run();
     }).show();
  }
 
@@ -632,7 +653,12 @@ public class MainActivity extends Activity {
  private void editCar(int index, String recognizedMileage) {
   JSONObject existing = cars.optJSONObject(index);
   LinearLayout fields = fields();
-  EditText name = field(fields, "Марка и модель", false);
+  AutoCompleteTextView name = new AutoCompleteTextView(this);
+  name.setHint("Марка и модель"); name.setSingleLine(true); name.setThreshold(1);
+  name.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, VehicleCatalog.entries()));
+  fields.addView(name);
+  Button brands = new Button(this); brands.setText("Каталог марок");
+  brands.setOnClickListener(v -> VehicleCatalog.choose(this, name)); fields.addView(brands);
   EditText km = field(fields, "Пробег, км", true);
   km.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
   Spinner type = new Spinner(this);
@@ -719,10 +745,11 @@ public class MainActivity extends Activity {
       }
      })) {
       dialog.dismiss();
-      show();
-     }
-    }));
-  dialog.show();
+       greetGarage = existing == null;
+       show();
+      }
+     }));
+   dialog.show();
  }
 
  void choose() {
@@ -733,6 +760,7 @@ public class MainActivity extends Activity {
   new AlertDialog.Builder(this).setTitle("Гараж").setSingleChoiceItems(names, selected, (dialog, index) -> {
    if (persist(() -> selected = index)) {
     dialog.dismiss();
+    greetGarage = true;
     show();
    }
   }).setNegativeButton("Отмена", null).show();
