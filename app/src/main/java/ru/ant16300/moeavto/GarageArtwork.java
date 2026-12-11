@@ -8,7 +8,6 @@ import android.graphics.Path;
 import android.graphics.Shader;
 import android.view.View;
 
-import java.util.Locale;
 
 /** Original, bundled silhouettes. No pictures, names, or lookups leave the device. */
 final class GarageArtwork extends View {
@@ -29,11 +28,52 @@ final class GarageArtwork extends View {
     }
     @Override protected void onDetachedFromWindow(){if(animator!=null){animator.cancel();animator=null;}glow=0;super.onDetachedFromWindow();}
 
+    static final String BODY_KEY="artworkBody";
+    static final String[] BODY_NAMES={"Автоматически","Седан","Хэтчбек","Универсал","Лифтбек","Кроссовер","Внедорожник","Пикап","Минивэн","Купе","Фургон"};
+    private static final String[] BODY_IDS={"","sedan","hatch","estate","fastback","crossover","suv","pickup","minivan","coupe","van"};
+    private static final int[] BODY_PROFILES={-1,0,9,4,17,10,11,12,13,14,18};
+    static String bodyId(int position){return position>=0&&position<BODY_IDS.length?BODY_IDS[position]:"";}
+    static int bodyPosition(String id){for(int i=1;i<BODY_IDS.length;i++)if(BODY_IDS[i].equals(id))return i;return 0;}
+    static int resolvedProfile(String name,int year,String type,String bodyId){
+        int automatic=profile(name,year,type);
+        if(automatic==6||automatic==7||automatic==8)return automatic;
+        int choice=bodyPosition(bodyId);
+        return choice==0?automatic:BODY_PROFILES[choice];
+    }
+
+    private final int fascia;
     GarageArtwork(Context context, String name, int year, String type, boolean dark) {
+        this(context,name,year,type,dark,"");
+    }
+    GarageArtwork(Context context,String name,int year,String type,boolean dark,String bodyId) {
         super(context);
-        this.dark = dark;
-        this.profile = profile(name, year, type);
+        this.dark=dark;
+        this.profile=resolvedProfile(name,year,type,bodyId);
+        this.fascia=frontStyle(name,year);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+    }
+    // A compact set of original visual motifs, not manufacturer drawings.
+    static int frontStyle(String name,int year){
+        String n=" "+VehiclePhotos.normalize(name==null?"":name)+" ";
+        if(words(n,"lada kalina 2","lada kalina 2192","lada kalina 2194")||words(n,"lada kalina")&&year>=2013)return 1;
+        if(words(n,"lada vesta")&&(year>=2023||words(n,"ng","нг")))return 2;
+        if(words(n,"geely monjaro"))return 3;
+        if(words(n,"toyota camry")){
+            if(words(n,"xv80")||year>=2024&&!words(n,"xv40","xv50","xv70"))return 4;
+            if(words(n,"xv70")||year>=2017&&!words(n,"xv40","xv50"))return 5;
+            return 6;
+        }
+        if(words(n,"bmw"))return 7;
+        if(words(n,"audi"))return 8;
+        if(words(n,"mercedes","mercedes benz"))return 9;
+        if(words(n,"volkswagen"))return 10;
+        if(words(n,"kia"))return 11;
+        if(words(n,"hyundai"))return 12;
+        if(words(n,"haval","chery","geely"))return 13;
+        if(words(n,"lada 2105","lada 2107","lada 2104","lada niva","lada 2121"))return 14;
+        if(words(n,"lada 2101","lada 2102","lada 2103","lada 2106"))return 15;
+        if(words(n,"tesla","byd seal","byd dolphin"))return 16;
+        return 0;
     }
 
     // Profiles preserve existing numbers; new shapes are shared by related model families.
@@ -57,6 +97,10 @@ final class GarageArtwork extends View {
         if(lada && words(n,"niva","нива","4x4","2121","2131"))return words(n,"travel","тревел")?10:3;
         if(words(n,"chevrolet niva","chevrolet нива","шевроле нива"))return 3;
         if(words(n,"geely monjaro"))return 16;
+        if(words(n,"lada 2102","lada 2104","lada largus"))return 4;
+        if(words(n,"lada 2101","lada 2103","lada 2105","lada 2106","lada 2107","lada 21099","lada 2110","lada 2115","lada priora","лада приора"))return 2;
+        if(words(n,"lada 2111"))return 4;
+        if(words(n,"lada 2112"))return 9;
         if(words(n,"pickup","пикап","hilux","amarok","navara","l200","ranger","tundra","f 150","ram 1500","d max","poer","tacoma"))return 12;
         if(words(n,"minivan","минивэн","alphard","sienna","odyssey","carnival","sharan","touran","zafira","serena","v class","stepwgn"))return 13;
         if(words(n,"фургон","van","sprinter","transit","ducato","crafter","gazelle","газель","соболь","boxer","jumper","hiace","kangoo"))return 18;
@@ -128,8 +172,26 @@ final class GarageArtwork extends View {
             if (profile != 6) {
                 paint.setColor(0xffb8ccd4); paint.setStrokeWidth(3);
                 c.drawLine(139, profile == 11 || profile == 18 ? 13 : profile == 13 ? 17 : profile == 10 || profile == 16 ? 21 : profile == 3 ? 24 : 34, 136, 45, paint);
+                // Body crease, handles and rocker give the outline a more car-like appearance.
+                paint.setColor(0xff637b89);paint.setStrokeWidth(1.3f);
+                c.drawLine(48,65,247,65,paint);
+                c.drawLine(139,46,139,73,paint);
+                if(profile!=14&&profile!=12)c.drawLine(194,46,194,73,paint);
+                paint.setColor(0xffc7d7e0);paint.setStrokeWidth(2.2f);
+                c.drawLine(126,54,137,54,paint);
+                if(profile!=14)c.drawLine(181,54,192,54,paint);
+                paint.setColor(0xff293c47);
+                c.drawRoundRect(15,lampY()+5,36,lampY()+13,3,3,paint);
+                if(fascia==3||fascia==7||fascia==13){
+                    paint.setColor(0xff9caeb7);paint.setStrokeWidth(1);
+                    for(int i=0;i<4;i++)c.drawLine(18+i*5,lampY()+6,18+i*5,lampY()+12,paint);
+                }else if(fascia!=16){
+                    paint.setColor(0xff9caeb7);paint.setStrokeWidth(1);
+                    c.drawLine(17,lampY()+8,34,lampY()+8,paint);
+                    c.drawLine(17,lampY()+11,34,lampY()+11,paint);
+                }
                 paint.setColor(0xfff0f9fc);
-                c.drawRoundRect(18, lampY()-2, 18+lampWidth(), lampY()+2, 2, 2, paint);
+                c.drawPath(lampPath(),paint);
                 paint.setColor(0xffb33e3d);
                 c.drawRoundRect(250, 56, 270, 61, 2, 2, paint);
             }
@@ -147,14 +209,36 @@ final class GarageArtwork extends View {
                 paint.setAlpha(Math.round(glow*220));c.drawCircle(x,y,radius,paint);
                 paint.setShader(null);paint.setColor(0xfffff9e9);paint.setAlpha(Math.round(glow*225));
                 float half=profile==6||profile==7?5:lampWidth()/2;
-                c.drawRoundRect(x-half,y-2,x+half,y+2,2,2,paint);paint.setAlpha(255);
+                if(profile==6||profile==7)c.drawRoundRect(x-half,y-2,x+half,y+2,2,2,paint);
+                else c.drawPath(lampPath(),paint);
+                paint.setAlpha(255);
             }
         }
         c.restore();
     }
 
     private float lampY(){return profile==5||profile==16||profile==11||profile==12?49:profile==10?51:56;}
-    private float lampWidth(){return profile==3||profile==11?11:profile==5||profile==16?30:profile==15?18:23;}
+    private float lampWidth(){
+        if(fascia==14||fascia==15)return 13;
+        if(fascia==2||fascia==3||fascia==4||fascia==12||fascia==16)return 30;
+        return profile==3||profile==11?11:profile==5||profile==16?30:profile==15?18:23;
+    }
+    private Path lampPath(){
+        float x=18,y=lampY(),w=lampWidth();
+        Path p=new Path();
+        if(fascia==15||profile==3){
+            p.addOval(x,y-4,x+w,y+4,Path.Direction.CW);
+        }else if(fascia==14){
+            p.addRect(x,y-3,x+w,y+3,Path.Direction.CW);
+        }else if(fascia==2||fascia==4||fascia==8||fascia==12||fascia==16){
+            p.moveTo(x,y+2);p.lineTo(x+2,y-2);p.lineTo(x+w,y-4);p.lineTo(x+w-4,y);p.close();
+        }else if(fascia==3||fascia==7||fascia==10||fascia==11||fascia==13){
+            p.moveTo(x,y-3);p.lineTo(x+w,y-2);p.lineTo(x+w-4,y+2);p.lineTo(x+3,y+3);p.close();
+        }else{
+            p.moveTo(x,y+2);p.quadTo(x,y-3,x+5,y-3);p.lineTo(x+w,y-4);p.quadTo(x+w-2,y+2,x+2,y+3);p.close();
+        }
+        return p;
+    }
 
     private void wheel(Canvas canvas, float x, float y) {
         paint.setColor(0xff152027);
