@@ -40,4 +40,14 @@ public final class VehiclePhotosTest {
    new JSONObject().put("name","Lada 21074").put("brand","Lada"));
   assertEquals(1,VehiclePhotos.matching(p,"ВАЗ-2107").size());
  }
+ @Test public void russianAndLatinGenerationNamesMatch() throws Exception {
+  List<JSONObject> p=Arrays.asList(
+   new JSONObject().put("name","Lada Kalina 2 (VAZ-2192)").put("brand","Lada"),
+   new JSONObject().put("name","Lada Kalina (VAZ-1119)").put("brand","Lada"),
+   new JSONObject().put("name","Geely Monjaro").put("brand","Geely"));
+  assertEquals(1,VehiclePhotos.matching(p,"Лада Калина II").size());
+  assertEquals(1,VehiclePhotos.matching(p,"VAZ-2192").size());
+  assertEquals(1,VehiclePhotos.matching(p,"Джили Монджаро").size());
+  assertTrue(VehiclePhotos.matching(p,"Лада Калина 3").isEmpty());
+ }
 }
