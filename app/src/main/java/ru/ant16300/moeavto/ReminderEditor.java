@@ -25,8 +25,12 @@ final class ReminderEditor {
 
     void render() {
         activity.button("Добавить напоминание", () -> edit(-1));
+        activity.button("Настроить замену масла", () -> oil());
         String carId = activity.car().optString("id");
         boolean found = false;
+        long now=System.currentTimeMillis();
+        ZoneId zone=ZoneId.systemDefault();
+        Double daily=ReminderRules.dailyDistance(activity.events,activity.car(),now,zone);
         for (int i = 0; i < activity.notebook.length(); i++) {
             JSONObject note = activity.notebook.optJSONObject(i);
             if (!"reminder".equals(note.optString("kind")) || !carId.equals(note.optString("car"))) continue;
@@ -36,9 +40,45 @@ final class ReminderEditor {
             if (ReminderRules.active(note) && ReminderRules.isDue(note, activity.car(), System.currentTimeMillis())) {
                 detail = "Пора выполнить · " + detail;
             }
+            java.time.LocalDate forecast=ReminderRules.estimate(note,activity.car(),daily,now,zone);
+            if(forecast!=null)detail+=" · примерно "+forecast.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu"));
             activity.button(note.optString("title") + "\n" + detail, () -> actions(index));
         }
         if (!found) activity.label("Запланируйте ТО, страховку или сезонную замену шин.", 16);
+    }
+
+    private void oil(){
+        JSONObject car=activity.car();
+        for(int i=0;i<activity.notebook.length();i++){
+            JSONObject note=activity.notebook.optJSONObject(i);
+            if(ReminderRules.active(note)&&car.optString("id").equals(note.optString("car"))
+                    &&"Замена масла".equalsIgnoreCase(note.optString("title").trim())){
+                edit(i);return;
+            }
+        }
+        LinearLayout form=activity.fields();
+        EditText last=integer(form,"Пробег последней замены, км");
+        last.setText(Long.toString(car.optLong("km")));
+        EditText interval=integer(form,"Интервал замены, км");
+        AlertDialog dialog=activity.editor("Замена масла",form);
+        dialog.setOnShowListener(ignored->dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{
+            long at,step;
+            try{
+                at=Long.parseLong(last.getText().toString().trim());
+                if(at<0||at>car.optLong("km"))throw new NumberFormatException();
+            }catch(NumberFormatException e){last.setError("Проверьте пробег последней замены");return;}
+            try{
+                step=Long.parseLong(interval.getText().toString().trim());
+                if(step<=0||step>1_000_000_000L||at>Long.MAX_VALUE-step)throw new NumberFormatException();
+            }catch(NumberFormatException e){interval.setError("Укажите положительный интервал");return;}
+            if(activity.persist(()->activity.notebook.put(new JSONObject().put("kind","reminder")
+                    .put("id",UUID.randomUUID().toString()).put("car",car.optString("id"))
+                    .put("title","Замена масла").put("km",at+step).put("repeatKm",step)))){
+                dialog.dismiss();activity.reminders();
+                if(Build.VERSION.SDK_INT>=33&&activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+                    activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},23);
+            }
+        }));dialog.show();
     }
 
     private void actions(int index) {

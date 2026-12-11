@@ -435,6 +435,8 @@ public class MainActivity extends Activity {
   LinearLayout panel = card();
   panel.setBackground(surface(dark ? 0xff382c20 : 0xffffefdc, 20, false));
   text(panel, "БЛИЖАЙШЕЕ НАПОМИНАНИЕ", 11, dark ? 0xffffce91 : 0xff8c4f13, true);
+  int[] status=ReminderRules.status(notebook,vehicle,System.currentTimeMillis());
+  if(status[0]>0)text(panel,"Активных: "+status[0]+" · Пора выполнить: "+status[1],13,secondary,false);
   if (reminder == null) {
    text(panel, "Напоминаний пока нет", 17, foreground, true);
    panel.setOnClickListener(v -> reminders());
@@ -447,6 +449,9 @@ public class MainActivity extends Activity {
     : ReminderRules.summary(reminder);
   text(panel, detail, 15, secondary, false);
   text(panel, ReminderRules.summary(reminder), 13, secondary, false);
+  java.time.ZoneId zone=java.time.ZoneId.systemDefault();
+  java.time.LocalDate forecast=ReminderRules.estimate(reminder,vehicle,ReminderRules.dailyDistance(events,vehicle,now,zone),now,zone);
+  if(forecast!=null)text(panel,"По среднему пробегу — примерно "+forecast.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu")),13,secondary,false);
   panel.setOnClickListener(v -> reminders());
   Button done = actionButton("Записать выполнение", () -> event(-1, null, null, reminder), false);
   panel.addView(done);
