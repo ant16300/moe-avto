@@ -28,7 +28,7 @@ public final class VehiclePhotosTest {
   List<JSONObject> photos=VehiclePhotos.load(c);
   assertTrue(photos.size()>=coverage.getInt("photos"));
   org.json.JSONArray reviewed=coverage.getJSONArray("curatedMasks");
-  assertTrue("Expected at least 30 reviewed library photos",reviewed.length()>=30);
+  assertTrue("Expected at least 34 reviewed library photos",reviewed.length()>=34);
   Map<String,JSONObject> byId=new HashMap<>();
   for(JSONObject entry:photos)byId.put(entry.optString("id"),entry);
   for(int i=0;i<reviewed.length();i++){
@@ -41,7 +41,7 @@ public final class VehiclePhotosTest {
     assertNotNull(id,image);image.recycle();
    }
   }
-  for(String name:Arrays.asList("Лада Веста NG","Лада Гранта лифтбек","Хавал Джолион","Volkswagen Tiguan II","Volkswagen Tiguan III")){
+  for(String name:Arrays.asList("Лада Веста NG","Лада Гранта лифтбек","Хавал Джолион","Рено Дастер","Шкода Октавия","Чери Тигго 7","Лада Нива Тревел","Volkswagen Tiguan II","Volkswagen Tiguan III")){
    assertFalse(name,VehiclePhotos.matching(photos,name).isEmpty());
   }
   for(String name:Arrays.asList("Toyota Camry XV70","BMW 3 Series G20","Volkswagen Golf Mk7")){
