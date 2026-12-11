@@ -50,4 +50,15 @@ public final class VehiclePhotosTest {
   assertEquals(1,VehiclePhotos.matching(p,"Джили Монджаро").size());
   assertTrue(VehiclePhotos.matching(p,"Лада Калина 3").isEmpty());
  }
+ @Test public void yearRanksCandidatesButNeverProvesGeneration() throws Exception {
+  List<JSONObject> p=Arrays.asList(
+   new JSONObject().put("name","Volkswagen Golf Mk8").put("year","2019"),
+   new JSONObject().put("name","Volkswagen Golf Mk7").put("year","2012"),
+   new JSONObject().put("name","Volkswagen Golf Mk6").put("year","2008"));
+  List<JSONObject> found=VehiclePhotos.matching(p,"Volkswagen Golf","2017");
+  assertEquals(3,found.size());
+  assertTrue(found.get(0).optString("name").contains("Mk7"));
+  assertEquals(3,VehiclePhotos.matching(p,"Volkswagen Golf","").size());
+  assertEquals(1,VehiclePhotos.matching(p,"Volkswagen Golf Mk8","2017").size());
+ }
 }
