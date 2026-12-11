@@ -63,4 +63,20 @@ public final class HeadlightPhotoTest {
   assertEquals(7,GarageArtwork.profile("Unknown custom model",0,"Мотоцикл"));
   assertEquals(8,GarageArtwork.profile("Unknown custom model",0,"Прицеп"));
  }
+ @Test public void manualBodyIsOptionalAndStable(){
+  assertEquals(12,GarageArtwork.resolvedProfile("Unknown custom model",0,"Легковой","pickup"));
+  assertEquals(15,GarageArtwork.resolvedProfile("Лада Калина 2",2014,"Легковой",""));
+  assertEquals(16,GarageArtwork.resolvedProfile("Geely Monjaro",2023,"Легковой","invalid"));
+  assertEquals(6,GarageArtwork.resolvedProfile("Truck",2020,"Грузовой","sedan"));
+  assertEquals(8,GarageArtwork.resolvedProfile("Trailer",2020,"Прицеп","suv"));
+  for(int j=0;j<GarageArtwork.BODY_NAMES.length;j++)
+    assertEquals(j,GarageArtwork.bodyPosition(GarageArtwork.bodyId(j)));
+ }
+ @Test public void frontMotifsDistinguishGenerationsAndFamilies(){
+  assertNotEquals(GarageArtwork.frontStyle("Toyota Camry XV50",2015),GarageArtwork.frontStyle("Toyota Camry XV70",2019));
+  assertNotEquals(GarageArtwork.frontStyle("Toyota Camry XV70",2019),GarageArtwork.frontStyle("Toyota Camry XV80",2024));
+  assertNotEquals(GarageArtwork.frontStyle("Lada Vesta",2018),GarageArtwork.frontStyle("Lada Vesta NG",2023));
+  assertNotEquals(GarageArtwork.frontStyle("BMW 3 Series",2020),GarageArtwork.frontStyle("Audi A4",2020));
+  assertNotEquals(GarageArtwork.frontStyle("ВАЗ 2106",1999),GarageArtwork.frontStyle("ВАЗ 2107",2010));
+ }
 }
