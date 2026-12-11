@@ -364,9 +364,8 @@ public class MainActivity extends Activity {
   }
   summary.addView(picture, new LinearLayout.LayoutParams(-1, dp(image == null ? 115 : 180)));
   if (image == null) {
-   text(summary, "Условная иллюстрация · не точное изображение модели", 12, secondary, false);
-   text(summary, "Выбрать фото из каталога", 14, accent, true).setOnClickListener(v -> VehiclePhotos.choose(this, vehicle));
-   text(summary, "Добавить своё фото", 14, accent, true).setOnClickListener(v -> pickPhoto("car",vehicle.optString("id")));
+   text(summary, "Стилизованный силуэт · приблизительное сходство", 12, secondary, false);
+   text(summary, "Добавить своё фото (необязательно)", 14, accent, true).setOnClickListener(v -> pickPhoto("car",vehicle.optString("id")));
   } else if (HeadlightPhoto.read(vehicle).isEmpty()) {
    text(summary, "Настроить мигание фар на фото", 14, accent, true).setOnClickListener(v -> editHeadlights(vehicle));
   }
