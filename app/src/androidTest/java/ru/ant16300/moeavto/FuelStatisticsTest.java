@@ -49,6 +49,38 @@ public final class FuelStatisticsTest {
         assertEquals(new BigDecimal("4.00"), result.costPerKm);
     }
 
+    @Test public void recentThreeCyclesAreDistanceWeightedAndExcludeOpenTank() throws Exception {
+        JSONArray e=new JSONArray();
+        e.put(fill("a","Бензин",0,30,1500,true));
+        e.put(fill("a","Бензин",100,40,2000,true));
+        e.put(fill("a","Бензин",200,10,500,true));
+        e.put(fill("a","Бензин",250,5,250,false));
+        e.put(fill("a","Бензин",400,15,750,true));
+        e.put(fill("a","Бензин",700,15,750,true));
+        e.put(fill("a","Бензин",750,99,4950,false));
+        FuelStatistics.Result r=FuelStatistics.recent(e,"a").get("Бензин");
+        assertEquals(3,r.count);
+        assertEquals(new BigDecimal("7.50"),r.quantityPer100Km);
+        assertEquals(new BigDecimal("3.75"),r.costPerKm);
+        assertEquals(4,FuelStatistics.calculate(e,"a").get("Бензин").count);
+    }
+
+    @Test public void oneCycleIsLabelledAndNoDataDoesNotInventValues() throws Exception {
+        JSONArray e=new JSONArray();
+        e.put(fill("a","Бензин",100,20,1000,true));
+        assertTrue(FuelStatistics.recent(e,"a").isEmpty());
+        e.put(fill("a","Бензин",200,8,400,true));
+        assertEquals(1,FuelStatistics.recent(e,"a").get("Бензин").count);
+        assertNull(FuelStatistics.changePercent(FuelStatistics.cycles(e,"a").get("Бензин")));
+    }
+
+    @Test public void increaseUsesTwoSeparateGroups() throws Exception {
+        JSONArray e=new JSONArray();
+        e.put(fill("a","Бензин",0,30,1500,true));
+        for(int i=1;i<=6;i++)e.put(fill("a","Бензин",i*100,i<=3?10:12,500,true));
+        assertEquals(Integer.valueOf(20),FuelStatistics.changePercent(FuelStatistics.cycles(e,"a").get("Бензин")));
+    }
+
     private JSONObject fill(String car, String fuel, int km, int quantity, int cost, boolean full)
             throws Exception {
         return new JSONObject().put("car", car).put("type", "Заправка").put("fuel", fuel)

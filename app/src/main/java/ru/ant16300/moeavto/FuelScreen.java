@@ -33,15 +33,36 @@ final class FuelScreen {
         String unit = electric ? "кВт·ч" : "л";
         JSONObject vehicle = activity.car();
         String id = vehicle.optString("id");
-        FuelStatistics.Result result = FuelStatistics.calculate(activity.events, id).get(fuel);
+        FuelStatistics.Result result = FuelStatistics.recent(activity.events, id).get(fuel);
         if (result != null) {
             LinearLayout metrics = activity.card();
             activity.text(metrics, activity.number(result.quantityPer100Km) + " " + unit + "/100 км",
                     23, activity.foregroundColor(), true);
-            activity.text(metrics, activity.number(result.costPerKm) + " ₽/км по полным интервалам",
+            activity.text(metrics, activity.number(result.costPerKm) + " ₽/км · циклов: " + result.count + " из 3",
                     16, activity.secondaryColor(), false);
         } else {
             activity.label("Для среднего расхода нужны две полные заправки или зарядки одного вида.", 16);
+        }
+
+        List<FuelStatistics.Cycle> cycles=FuelStatistics.cycles(activity.events,id).get(fuel);
+        if(cycles!=null && !cycles.isEmpty()){
+            LinearLayout trend=activity.card();
+            activity.text(trend,"Динамика расхода, "+unit+"/100 км",20,activity.foregroundColor(),true);
+            int first=Math.max(0,cycles.size()-8);
+            BigDecimal max=BigDecimal.ZERO;
+            for(int i=first;i<cycles.size();i++)max=max.max(cycles.get(i).rate());
+            for(int i=first;i<cycles.size();i++){
+                FuelStatistics.Cycle cycle=cycles.get(i);
+                activity.text(trend,activity.number(cycle.endKm)+" км · "+activity.number(cycle.rate()),15,activity.foregroundColor(),false);
+                ProgressBar bar=new ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal);
+                bar.setMax(100);
+                if(max.signum()>0)bar.setProgress(cycle.rate().scaleByPowerOfTen(2).divide(max,0,RoundingMode.HALF_UP).intValue());
+                bar.setProgressTintList(android.content.res.ColorStateList.valueOf(activity.accentColor()));
+                bar.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                trend.addView(bar);
+            }
+            Integer change=FuelStatistics.changePercent(cycles);
+            if(change!=null && change>=15)activity.text(trend,"Расход вырос на "+change+"%: сравнение последних трёх циклов с предыдущими тремя. Условия поездок могут различаться.",14,activity.secondaryColor(),false);
         }
 
         List<Fill> fills = new ArrayList<>();

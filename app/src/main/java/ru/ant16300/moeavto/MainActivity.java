@@ -379,6 +379,7 @@ public class MainActivity extends Activity {
        () -> event(-1, null, fuelType), true);
   dashboardShortcut(shortcuts, "Расход", () -> fuel(fuelType), false);
   dashboardShortcut(shortcuts, "ТО", this::reminders, false);
+  showFuel(vehicle);
   showDashboardReminder(vehicle);
 
   java.time.ZoneId zone = java.time.ZoneId.systemDefault();
@@ -775,18 +776,27 @@ public class MainActivity extends Activity {
  }
 
  private void showFuel(JSONObject vehicle) {
-  java.util.Map<String, FuelStatistics.Result> summaries =
-    FuelStatistics.calculate(events, vehicle.optString("id"));
-  if (summaries.isEmpty()) return;
-  LinearLayout consumption = card();
-  text(consumption, "Расход топлива и энергии", 17, secondary, false);
-  for (java.util.Map.Entry<String, FuelStatistics.Result> entry : summaries.entrySet()) {
-   boolean electric = "Электричество".equals(entry.getKey());
-   FuelStatistics.Result result = entry.getValue();
-   text(consumption, entry.getKey() + " · " + number(result.quantityPer100Km)
-     + (electric ? " кВт·ч/100 км" : " л/100 км") + " · "
-     + number(result.costPerKm) + " ₽/км", 16, foreground, true);
+  String id=vehicle.optString("id");
+  java.util.Map<String, FuelStatistics.Result> summaries=FuelStatistics.recent(events,id);
+  LinearLayout consumption=card();
+  text(consumption,"Средний расход",17,secondary,false);
+  if(summaries.isEmpty()){
+   text(consumption,"Пока недостаточно данных",18,foreground,true);
+   text(consumption,"Нужны две полные заправки с разным пробегом.",13,secondary,false);
+   consumption.setOnClickListener(v->fuel(defaultFuel()));
+   return;
   }
+  java.util.Map<String,java.util.List<FuelStatistics.Cycle>> cycles=FuelStatistics.cycles(events,id);
+  for(java.util.Map.Entry<String,FuelStatistics.Result> entry:summaries.entrySet()){
+   String kind=entry.getKey();
+   FuelStatistics.Result result=entry.getValue();
+   boolean electric="Электричество".equals(kind);
+   text(consumption,kind+" · "+number(result.quantityPer100Km)+(electric?" кВт·ч/100 км":" л/100 км"),20,foreground,true);
+   text(consumption,"Завершённых циклов: "+result.count+" из 3 · "+number(result.costPerKm)+" ₽/км",13,secondary,false);
+   Integer change=FuelStatistics.changePercent(cycles.get(kind));
+   if(change!=null && change>=15)text(consumption,"Расход вырос на "+change+"% относительно предыдущих 3 циклов",13,secondary,false);
+  }
+  consumption.setOnClickListener(v->fuel(defaultFuel()));
  }
 
  private static final String[] TYPES = {"ТО", "Ремонт", "Заправка", "Запчасти",
