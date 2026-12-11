@@ -47,4 +47,20 @@ public final class HeadlightPhotoTest {
   assertTrue(brands.size()>150);
   for(String brand:Arrays.asList("Lada","ВАЗ","Geely","Toyota","BMW","Haval","УАЗ"))assertTrue(brands.contains(brand));
  }
+ @Test public void silhouetteFamiliesAndFallbacks(){
+  assertEquals(15,GarageArtwork.profile("Лада Калина 2",2014,"Легковой"));
+  assertEquals(16,GarageArtwork.profile("Geely Monjaro",2023,"Легковой"));
+  assertEquals(9,GarageArtwork.profile("Фольксваген Гольф",2017,"Легковой"));
+  assertEquals(10,GarageArtwork.profile("Toyota RAV4",2020,"Легковой"));
+  assertEquals(11,GarageArtwork.profile("Toyota Land Cruiser",2021,"Легковой"));
+  assertEquals(12,GarageArtwork.profile("Toyota Hilux",2021,"Легковой"));
+  assertEquals(13,GarageArtwork.profile("Toyota Alphard",2020,"Легковой"));
+  assertEquals(14,GarageArtwork.profile("Ford Mustang",2020,"Легковой"));
+  assertEquals(17,GarageArtwork.profile("Skoda Octavia",2021,"Легковой"));
+  assertEquals(18,GarageArtwork.profile("Ford Transit",2020,"Легковой"));
+  assertEquals(0,GarageArtwork.profile("Unknown custom model",0,"Легковой"));
+  assertEquals(6,GarageArtwork.profile("Unknown custom model",0,"Грузовой"));
+  assertEquals(7,GarageArtwork.profile("Unknown custom model",0,"Мотоцикл"));
+  assertEquals(8,GarageArtwork.profile("Unknown custom model",0,"Прицеп"));
+ }
 }
