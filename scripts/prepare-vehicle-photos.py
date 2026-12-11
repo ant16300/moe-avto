@@ -139,6 +139,10 @@ def main():
             errors.append({"id":entry["id"],"error":str(error)})
             print("Curated photo unavailable:",entry["id"],error, file=sys.stderr)
 
+    missing_curated = sorted({entry["id"] for entry in CURATED} - used)
+    if missing_curated:
+        raise RuntimeError("Required reviewed vehicle photos unavailable: " + ", ".join(missing_curated))
+
     groups=collections.OrderedDict()
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
         futures=[executor.submit(get_json,"data/p/"+kind+".json") for kind in TYPES]
