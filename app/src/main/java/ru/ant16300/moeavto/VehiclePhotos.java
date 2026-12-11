@@ -78,6 +78,21 @@ final class VehiclePhotos {
         return result;
     }
 
+    // The source year is a hint, not a verified production range.
+    static List<JSONObject> matching(List<JSONObject> entries,String query,String year){
+        List<JSONObject> result=matching(entries,query);
+        if(year==null||!year.matches("[0-9]{4}"))return result;
+        int target=Integer.parseInt(year);
+        result.sort(Comparator.comparingInt((JSONObject e)->normalize(e.optString("name")).equals(normalize(query))?0:1)
+            .thenComparingInt(e->{
+                String y=e.optString("year");
+                if(!y.matches("[0-9]{4}"))return 10000;
+                int delta=target-Integer.parseInt(y);
+                return delta>=0?delta:5000-delta;
+            }));
+        return result;
+    }
+
     static void choose(MainActivity activity,JSONObject car){
         List<JSONObject> all=load(activity);
         LinearLayout form=activity.fields();
@@ -92,9 +107,12 @@ final class VehiclePhotos {
         TextView status=activity.text(form,"",13,activity.secondaryColor(),false);
         List<JSONObject> visible=new ArrayList<>();
         Runnable filter=()->{
-            visible.clear();visible.addAll(matching(all,search.getText().toString()));
+            visible.clear();visible.addAll(matching(all,search.getText().toString(),car.optString("year")));
             adapter.clear();
-            for(JSONObject e:visible)adapter.add(e.optString("name"));
+            for(JSONObject e:visible){
+                String year=e.optString("year");
+                adapter.add(e.optString("name")+(year.matches("[0-9]{4}")?" · "+year:""));
+            }
             status.setText(visible.isEmpty()?"Совпадений нет. Уточните запрос или добавьте своё фото.":"Найдено: "+visible.size()+" · подтвердите соответствие автомобиля.");
         };
         search.addTextChangedListener(new TextWatcher(){
