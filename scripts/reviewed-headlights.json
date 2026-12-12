@@ -411,5 +411,335 @@
         0.5029
       ]
     ]
+  },
+  "Q90919712": {
+    "sha256": "c572327e53b919ec36498dc78be7abecbc096c2482637365a816061c1487bd19",
+    "name": "Ford Focus RS Mk I",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.3,
+        0.533,
+        0.5,
+        0.707
+      ]
+    ]
+  },
+  "Q1268524": {
+    "sha256": "7a519c7a96b4e078a48f23cbf873d72e72de6b6bfa1951180f90598246c81969",
+    "name": "Honda Civic (fourth generation)",
+    "year": "1987",
+    "headlightRegions": [
+      [
+        0.372,
+        0.57,
+        0.591,
+        0.679
+      ],
+      [
+        0.074,
+        0.495,
+        0.152,
+        0.592
+      ]
+    ]
+  },
+  "Q1626573": {
+    "sha256": "854fe5ae74bb5388d2699a3ceec707ee0b45f014c54a266c8ad8725c51623a9c",
+    "name": "Honda Civic (ninth generation)",
+    "year": "2011",
+    "headlightRegions": [
+      [
+        0.22,
+        0.469,
+        0.388,
+        0.623
+      ]
+    ]
+  },
+  "Q1626569": {
+    "sha256": "2c250d860c8cb6d7ff43f76be952c9d45c38911485b15dcd0c25235b13705b85",
+    "name": "Honda Civic (sixth generation)",
+    "year": "1995",
+    "headlightRegions": [
+      [
+        0.291,
+        0.568,
+        0.53,
+        0.711
+      ],
+      [
+        0.037,
+        0.51,
+        0.108,
+        0.616
+      ]
+    ]
+  },
+  "Q27061986": {
+    "sha256": "e97d8f401370bee89e2d354e259f5459f3ba39f46c10440345588f1d24ae82c8",
+    "name": "Honda Civic 10th generation",
+    "year": "2015",
+    "headlightRegions": [
+      [
+        0.236,
+        0.492,
+        0.399,
+        0.621
+      ],
+      [
+        0.057,
+        0.51,
+        0.118,
+        0.583
+      ]
+    ]
+  },
+  "Q1519939": {
+    "sha256": "ed30c7cc7767b3b7f23f93fcc81ee7b8e1ecd92e35be2c06ff49acaba3a525bc",
+    "name": "Honda Civic 7th generation",
+    "year": "2000",
+    "headlightRegions": [
+      [
+        0.554,
+        0.507,
+        0.723,
+        0.655
+      ],
+      [
+        0.892,
+        0.52,
+        0.932,
+        0.601
+      ]
+    ]
+  },
+  "Q136384976": {
+    "sha256": "c702ea0ec0b25911a9e08102d2d8ca3ce72f8fb0ba7ab3d8726d6142562a1a29",
+    "name": "Toyota Camry (XV80, China)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.53,
+        0.473,
+        0.662,
+        0.593
+      ],
+      [
+        0.919,
+        0.427,
+        0.973,
+        0.513
+      ]
+    ]
+  },
+  "Q136384018": {
+    "sha256": "c39d700538d7c3aad3762adc305c60c64875dfe60e21d3240d59da6c91c5301f",
+    "name": "Toyota Camry Classical",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.456,
+        0.425,
+        0.605,
+        0.595
+      ],
+      [
+        0.845,
+        0.425,
+        0.909,
+        0.556
+      ]
+    ]
+  },
+  "Q20826097": {
+    "sha256": "2c2e6a57773fe9ba3a5e4094bb24132a5182ceafb259797bc3a9e4bfb6d20eed",
+    "name": "Toyota Corolla Altis",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.537,
+        0.482,
+        0.723,
+        0.647
+      ],
+      [
+        0.949,
+        0.475,
+        0.993,
+        0.583
+      ]
+    ]
+  },
+  "Q2447082": {
+    "sha256": "770bdc7754c5b1e2e8d6dad6fa6810f330a5b0a7fb6f59b6b037f3ba82cd410a",
+    "name": "Toyota Corolla Axio",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.22,
+        0.465,
+        0.426,
+        0.641
+      ],
+      [
+        0.037,
+        0.453,
+        0.091,
+        0.553
+      ]
+    ]
+  },
+  "Q97094785": {
+    "sha256": "a0bd046921a35290eaaf2f6d41acac6890b019ca4ec0c8b88a876ed488b95f7b",
+    "name": "Toyota Corolla Cross",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.193,
+        0.425,
+        0.416,
+        0.569
+      ],
+      [
+        0.068,
+        0.443,
+        0.169,
+        0.521
+      ]
+    ]
+  },
+  "Q921838": {
+    "sha256": "d3c0a8f92f770b6e85f92cfc109a7a483879f4ff498cf7cc7b77b0f0dde7207f",
+    "name": "Toyota Corolla E110",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.534,
+        0.496,
+        0.699,
+        0.62
+      ],
+      [
+        0.885,
+        0.467,
+        0.949,
+        0.562
+      ]
+    ]
+  },
+  "Q1483444": {
+    "sha256": "2aa23215e14353eef64ed51086bba53d9cf2f21adbea18ac55e9e228cc8e9756",
+    "name": "Toyota Corolla Verso",
+    "year": "1997",
+    "headlightRegions": [
+      [
+        0.601,
+        0.473,
+        0.74,
+        0.649
+      ],
+      [
+        0.892,
+        0.507,
+        0.943,
+        0.601
+      ]
+    ]
+  },
+  "Q2655621": {
+    "sha256": "f11a73f9f07466ce91d164eae1f351fb1dfbb50522b3eb86e02c9ddaa2c4f191",
+    "name": "Toyota RAV4 EV",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.591,
+        0.477,
+        0.753,
+        0.61
+      ],
+      [
+        0.9,
+        0.44,
+        0.945,
+        0.523
+      ]
+    ]
+  },
+  "Q2712614": {
+    "sha256": "7d6e5b508e5cf2469f7f108a3ddf80ca9107c85768c07b1380c9f46c35f48d2a",
+    "name": "Volkswagen Polo Mk1",
+    "year": "1975",
+    "headlightRegions": [
+      [
+        0.478,
+        0.505,
+        0.585,
+        0.638
+      ],
+      [
+        0.033,
+        0.388,
+        0.089,
+        0.51
+      ]
+    ]
+  },
+  "Q500900": {
+    "sha256": "fd2eb3018f88aaddef9ab71b1ceb06131956cb3fa899a7b38260bcd4199d3bdf",
+    "name": "Volkswagen Polo Mk3",
+    "year": "1994",
+    "headlightRegions": [
+      [
+        0.641,
+        0.626,
+        0.752,
+        0.733
+      ],
+      [
+        0.915,
+        0.554,
+        0.948,
+        0.605
+      ]
+    ]
+  },
+  "Q1468621": {
+    "sha256": "b7249b58122626febf22a9e6db25af39be21fd05fea3e668851df3b7cc327e81",
+    "name": "Volkswagen Polo Mk4",
+    "year": "2001",
+    "headlightRegions": [
+      [
+        0.686,
+        0.569,
+        0.774,
+        0.708
+      ],
+      [
+        0.774,
+        0.615,
+        0.828,
+        0.708
+      ]
+    ]
+  },
+  "Q97773470": {
+    "sha256": "1afdb76cb4c09b2813c0210723c747c48eca8d1bf562edd77bbfccfcb2e84301",
+    "name": "Volkswagen Polo Sedan",
+    "year": "2020",
+    "headlightRegions": [
+      [
+        0.448,
+        0.477,
+        0.635,
+        0.6
+      ],
+      [
+        0.05,
+        0.467,
+        0.105,
+        0.528
+      ]
+    ]
   }
 }
