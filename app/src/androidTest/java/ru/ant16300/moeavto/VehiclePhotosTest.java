@@ -69,14 +69,16 @@ public final class VehiclePhotosTest {
   java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
   try(java.io.InputStream in=input){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)data.write(b,0,n);}
   JSONObject coverage=new JSONObject(new String(data.toByteArray(),java.nio.charset.StandardCharsets.UTF_8));
-  assertTrue("Photo coverage regressed",coverage.getInt("photos")>=2187);
+  // One upstream entry was a close-up of a Mercedes emblem, not a vehicle.
+  assertTrue("Photo coverage regressed",coverage.getInt("photos")>=2186);
   assertTrue("Make coverage regressed",coverage.getInt("brands")>=70);
   List<JSONObject> photos=VehiclePhotos.load(c);
   assertTrue(photos.size()>=coverage.getInt("photos"));
   org.json.JSONArray reviewed=coverage.getJSONArray("curatedMasks");
-  assertTrue("Expected at least 105 reviewed library photos",reviewed.length()>=105);
+  assertTrue("Expected at least 128 reviewed library photos",reviewed.length()>=128);
   Map<String,JSONObject> byId=new HashMap<>();
   for(JSONObject entry:photos)byId.put(entry.optString("id"),entry);
+  assertFalse("Non-vehicle Mercedes emblem must not be offered",byId.containsKey("Q461469"));
   for(int i=0;i<reviewed.length();i++){
    String id=reviewed.getString(i);
    JSONObject entry=byId.get(id);
