@@ -60,9 +60,44 @@ def find(label, *, partial=False, widget=None):
     raise RuntimeError(f"Expected visible element was not found: {label}")
 
 
+def bounds(node):
+    return tuple(map(int, re.findall(r"\d+", node.get("bounds", ""))))
+
+
+def find_in_scroll(label, *, partial=False, widget=None):
+    # The journal entry may be below the fold on a 320x640 emulator.
+    # Scroll only within an actual visible vertical ScrollView.
+    for attempt in range(7):
+        root = ElementTree.fromstring(screen())
+        for node in root.iter("node"):
+            if widget and node.get("class") != widget:
+                continue
+            values = [node.get("text", "").casefold(), node.get("content-desc", "").casefold()]
+            key = label.casefold()
+            if any(key in value if partial else key == value for value in values):
+                area = bounds(node)
+                if len(area) == 4 and area[2] > area[0] and area[3] > area[1]:
+                    return node
+        if attempt == 6:
+            break
+        scrolls = [node for node in root.iter("node")
+                   if node.get("scrollable") == "true"
+                   and node.get("class") == "android.widget.ScrollView"
+                   and len(bounds(node)) == 4]
+        if not scrolls:
+            break
+        x1, y1, x2, y2 = max(map(bounds, scrolls), key=lambda b: (b[2]-b[0])*(b[3]-b[1]))
+        x = (x1 + x2) // 2
+        height = y2 - y1
+        adb("shell", "input", "swipe", str(x), str(y1 + height * 4 // 5),
+            str(x), str(y1 + height // 5), "400")
+        time.sleep(0.5)
+    raise RuntimeError(f"Expected element was not found after scrolling: {label}")
+
+
 def tap(label, *, widget=None):
     node = find(label, widget=widget)
-    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    x1, y1, x2, y2 = bounds(node)
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
@@ -116,12 +151,15 @@ def test_update(previous, candidate):
     fill("Пробег, км", "12345")
     tap("Сохранить")
     find(VEHICLE)
+    # The journal tab provides the same event editor without depending on
+    # the garage dashboard height or the vehicle artwork.
+    tap("Журнал")
     tap("Добавить событие")
     fill("Описание", NOTE)
     fill("Общая стоимость, ₽", "4350")
     tap("Сохранить")
     tap("Журнал")
-    find(NOTE, partial=True)
+    verify_saved_entry()
 
     install(candidate, update=True)
     launch()
@@ -130,11 +168,15 @@ def test_update(previous, candidate):
     find("Заправка", widget="android.widget.Button")
     find("Расход", widget="android.widget.Button")
     tap("Журнал")
-    entry = find(NOTE, partial=True)
-    price = re.sub(r"\s+", "", entry.get("text", ""))
-    if "4350₽" not in price:
-        raise RuntimeError("The saved amount changed after update")
+    verify_saved_entry()
     print("Signed in-place update preserved the vehicle and its journal entry.", flush=True)
+
+
+def verify_saved_entry():
+    entry = find_in_scroll(NOTE, partial=True, widget="android.widget.Button")
+    value = re.sub(r"\s+", "", entry.get("text", ""))
+    if "4350₽" not in value or "12345км" not in value:
+        raise RuntimeError("The journal entry has an unexpected amount or mileage")
 
 
 if __name__ == "__main__":
