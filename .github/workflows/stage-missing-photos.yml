@@ -1,0 +1,31 @@
+name: Stage missing car photographs for review
+on:
+  push:
+    branches: [fix/release-upgrade-navigation]
+    paths: ['scripts/stage-missing-vehicle-photos.py','.github/workflows/stage-missing-photos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Get licensed metadata from verified discovery run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 49001857046 --name missing-photo-candidates --dir candidates
+      - run: python3 -m pip install Pillow==11.3.0
+      - name: Stage bounded thumbnails and review sheets
+        run: python3 scripts/stage-missing-vehicle-photos.py --candidates candidates/licensed-candidates.json --out staged
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staged-licensed-photo-candidates
+          path: staged/
+          if-no-files-found: warn
