@@ -360,11 +360,11 @@ public class MainActivity extends Activity {
    photo.setOnClickListener(v -> PhotoSupport.preview(this, vehicle));
    picture = photo;
   } else {
-   picture = new GarageArtwork(this, vehicle.optString("name"), vehicle.optInt("year"), vehicle.optString("type"), dark, vehicle.optString(GarageArtwork.BODY_KEY));
+   picture = null;
   }
-  summary.addView(picture, new LinearLayout.LayoutParams(-1, dp(image == null ? 115 : 180)));
+  if (picture != null) summary.addView(picture, new LinearLayout.LayoutParams(-1, dp(180)));
   if (image == null) {
-   text(summary, "Стилизованный силуэт · приблизительное сходство", 12, secondary, false);
+   text(summary, "Фото автомобиля пока не выбрано", 12, secondary, false);
    text(summary, "Выбрать фото из каталога", 14, accent, true).setOnClickListener(v -> VehiclePhotos.choose(this,vehicle));
    text(summary, "Добавить своё фото (необязательно)", 14, accent, true).setOnClickListener(v -> pickPhoto("car",vehicle.optString("id")));
   } else if (HeadlightPhoto.read(vehicle).isEmpty()) {
@@ -375,7 +375,7 @@ public class MainActivity extends Activity {
    text(summary,"Фото из каталога · "+credit.optString("name"),12,secondary,false);
    text(summary,"Автор и лицензия",12,accent,true).setOnClickListener(v->VehiclePhotos.showCredit(this,credit));
   }
-  if (greeting) HeadlightPhoto.greet(picture);
+  if (greeting && picture != null && !HeadlightPhoto.read(vehicle).isEmpty()) HeadlightPhoto.greet(picture);
   text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
 
   LinearLayout shortcuts = new LinearLayout(this);
@@ -587,7 +587,7 @@ public class MainActivity extends Activity {
    else record.remove(HeadlightPhoto.KEY);
   })) {
    greetGarage=regions.length()>0;
-   show();if(regions.length()==0)editHeadlights(record);
+   show();
   }
  }
 
