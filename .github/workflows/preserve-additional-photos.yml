@@ -1,0 +1,37 @@
+name: Preserve reviewed additional photos
+on:
+  push:
+    branches: [fix/release-upgrade-navigation]
+    paths: ['.github/workflows/preserve-additional-photos.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Save pinned staging archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch=photo-library-additions-v1
+          expected=9db834884bde7f5bfa1a7a476ae09b30a4b2ffafc95da57fcdeef0f380bff987
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then
+            git fetch --depth=1 origin "refs/heads/$branch"
+            git show FETCH_HEAD:additions.zip > "$RUNNER_TEMP/additions.zip"
+            echo "$expected  $RUNNER_TEMP/additions.zip" | sha256sum -c
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16628439760/zip" > "$RUNNER_TEMP/additions.zip"
+          echo "$expected  $RUNNER_TEMP/additions.zip" | sha256sum -c
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan "$branch"
+          cp "$RUNNER_TEMP/additions.zip" additions.zip
+          printf '%s\n' '# Licensed vehicle photo candidates' 'Only checksum-bound reviewed entries are imported into the app. Individual photo license and author metadata are included in index.json.' "$expected" > README.md
+          git add additions.zip README.md
+          git commit -m "Preserve additional licensed vehicle photo sources"
+          git push origin "HEAD:refs/heads/$branch"

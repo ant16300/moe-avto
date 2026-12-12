@@ -38,7 +38,12 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16563070526/zip" > "$RUNNER_TEMP/vehicle-photos.zip"
           fi
           python3 scripts/restore-vehicle-photos.py "$RUNNER_TEMP/vehicle-photos.zip"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16628439760/zip" > "$RUNNER_TEMP/additions.zip"
+          if git ls-remote --exit-code origin refs/heads/photo-library-additions-v1 >/dev/null; then
+            git fetch --depth=1 origin refs/heads/photo-library-additions-v1
+            git show FETCH_HEAD:additions.zip > "$RUNNER_TEMP/additions.zip"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16628439760/zip" > "$RUNNER_TEMP/additions.zip"
+          fi
           python3 scripts/import-reviewed-photos.py "$RUNNER_TEMP/additions.zip"
       - uses: actions/upload-artifact@v4
         with:
