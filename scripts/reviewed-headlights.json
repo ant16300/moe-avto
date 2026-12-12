@@ -1020,5 +1020,203 @@
         0.5628
       ]
     ]
+  },
+  "Q90926645": {
+    "sha256": "164a0954b30630f897119c100250548032fa7bb5376a1b00f0e2f9f58f572070",
+    "name": "BMW M3 (E46/2S)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.331,
+        0.5596,
+        0.5138,
+        0.658
+      ]
+    ]
+  },
+  "Q497226": {
+    "sha256": "0fba38f28d343314d89629eb615839c814239e7fee72206457248af5c080ad0e",
+    "name": "Chevrolet Aveo (T300)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.6103,
+        0.5128,
+        0.7759,
+        0.6474
+      ]
+    ]
+  },
+  "Q488154": {
+    "sha256": "94cd8ecbb1fb67e2ca73fc5358f5eece199706b729d23a48758503e73cdc934e",
+    "name": "Chevrolet Aveo T200",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.1828,
+        0.5513,
+        0.3414,
+        0.6474
+      ]
+    ]
+  },
+  "Q482542": {
+    "sha256": "d23533bfd913db6e890a6dd67c1a8ccebc97063a7f44736f2be47caa801a0838",
+    "name": "Chevrolet Captiva (second generation)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.3175,
+        0.5512,
+        0.4051,
+        0.678
+      ]
+    ]
+  },
+  "Q57580232": {
+    "sha256": "1323183bc6cded1e8bed40a9fa551b9b3ba0bcf66408f872bf2682a43fbb970a",
+    "name": "Chevrolet Cruze (second generation)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.2828,
+        0.4734,
+        0.5379,
+        0.6436
+      ],
+      [
+        0.0345,
+        0.4947,
+        0.0759,
+        0.5851
+      ]
+    ]
+  },
+  "Q493989": {
+    "sha256": "d6e6574a5d3e952e0c61ed5d202de3c279cae610b921739301e1db0319b7080c",
+    "name": "Daewoo Lacetti",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.6172,
+        0.533,
+        0.8034,
+        0.6244
+      ],
+      [
+        0.9034,
+        0.5025,
+        0.9483,
+        0.5685
+      ]
+    ]
+  },
+  "P0052": {
+    "sha256": "a27b0fdc76912b165bf21e5a09d8cc634098764f9482995b68a82e589964c370",
+    "name": "Hyundai Elantra (CN7 facelift)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.2379,
+        0.5282,
+        0.4172,
+        0.6197
+      ],
+      [
+        0.0241,
+        0.5282,
+        0.1,
+        0.6056
+      ]
+    ]
+  },
+  "Q489852": {
+    "sha256": "a8d73329cf43eb5f7af1dbafb2896687e24023969a57e782fa7987072fe190d3",
+    "name": "Hyundai Santa Fe (MX5)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.2897,
+        0.4639,
+        0.4448,
+        0.5723
+      ],
+      [
+        0.0345,
+        0.4639,
+        0.1207,
+        0.5602
+      ]
+    ]
+  },
+  "P0071": {
+    "sha256": "3c310ac3d4115a8084115d59e4da214f80574a898efc1f6e678054933b7f5dc9",
+    "name": "Hyundai Tucson (NX4)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.3621,
+        0.5964,
+        0.4655,
+        0.7349
+      ]
+    ]
+  },
+  "P0078": {
+    "sha256": "eac0904c7f34d9e0f0cbbe303199864d0e4715fb53e635b2440bfaaa6af2159f",
+    "name": "Kia Carnival (KA4)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.569,
+        0.4894,
+        0.6379,
+        0.6649
+      ],
+      [
+        0.0586,
+        0.4149,
+        0.1,
+        0.5479
+      ]
+    ]
+  },
+  "Q135728097": {
+    "sha256": "79159b9361cacff56770a3a8964b1cbf8120a1f34e8eb4f735c04480e012c224",
+    "name": "Kia Carnival (KA4)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5345,
+        0.454,
+        0.6,
+        0.6196
+      ],
+      [
+        0.9103,
+        0.4417,
+        0.9621,
+        0.5828
+      ]
+    ]
+  },
+  "Q65145805": {
+    "sha256": "baec340294eadd5e423abc9cea1ce5477d694223d0859c8e8799b8b2524cacad",
+    "name": "Kia XCeed",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5414,
+        0.5,
+        0.731,
+        0.6026
+      ],
+      [
+        0.9,
+        0.4872,
+        0.9483,
+        0.5705
+      ]
+    ]
   }
 }
