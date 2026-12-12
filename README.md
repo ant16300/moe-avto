@@ -7,7 +7,7 @@
 
 ## Скачать приложение
 
-**Текущая опубликованная версия: 1.1.0.** Поддерживается Android 8 (API 26) и новее.
+**Текущая версия — на странице последнего опубликованного релиза.** Поддерживается Android 8 (API 26) и новее.
 
 - [Скачать подписанный APK](https://github.com/ant16300/moe-avto/releases/latest/download/moe-avto.apk)
 - [Все версии и контрольные суммы](https://github.com/ant16300/moe-avto/releases)
@@ -26,7 +26,7 @@
 
 ## Разработка
 
-- [План следующего обновления 1.1.1](https://github.com/ant16300/moe-avto/issues/2) — согласованные задачи, ещё не реализованные.
+- [План следующего обновления 1.1.1](https://github.com/ant16300/moe-avto/issues/2) — требования и ход проверки.
 - [Сообщить об ошибке или предложить улучшение](https://github.com/ant16300/moe-avto/issues/new/choose).
 - [Правила разработки и выпуска](CONTRIBUTING.md).
 - [GitHub Actions](https://github.com/ant16300/moe-avto/actions) — сборки и проверки.

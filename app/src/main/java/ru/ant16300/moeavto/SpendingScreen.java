@@ -52,12 +52,15 @@ final class SpendingScreen {
         Summary recent = new Summary();
         Summary previous = new Summary();
         BigDecimal lifetime = BigDecimal.ZERO;
+        long firstRecordedKm=Long.MAX_VALUE,lastRecordedKm=Long.MIN_VALUE;
         String id = activity.car().optString("id");
         for (int i = 0; i < activity.events.length(); i++) {
             JSONObject record = activity.events.optJSONObject(i);
             if (!id.equals(record.optString("car"))) continue;
             BigDecimal cost = BigDecimal.valueOf(record.optDouble("cost", 0));
             lifetime = lifetime.add(cost);
+            long mileage=record.optLong("km",-1);
+            if(mileage>=0){firstRecordedKm=Math.min(firstRecordedKm,mileage);lastRecordedKm=Math.max(lastRecordedKm,mileage);}
             LocalDate date = Instant.ofEpochMilli(record.optLong("time"))
                     .atZone(ZoneId.systemDefault()).toLocalDate();
             if (!date.isBefore(start) && date.isBefore(end)) recent.add(record, cost);
@@ -80,6 +83,11 @@ final class SpendingScreen {
                     16, activity.secondaryColor(), false);
         }
         activity.text(totals, "За всё время · " + rubles(lifetime), 16, activity.secondaryColor(), false);
+        if(lastRecordedKm>firstRecordedKm){
+            BigDecimal lifetimeRate=lifetime.divide(BigDecimal.valueOf(lastRecordedKm-firstRecordedKm),2,RoundingMode.HALF_UP);
+            activity.text(totals,"По всему пробегу между записями · "+rubles(lifetimeRate)+"/км",16,activity.secondaryColor(),false);
+        }
+        activity.text(totals,"Учитываются только внесённые расходы; стоимость покупки и амортизация автоматически не рассчитываются.",13,activity.secondaryColor(),false);
         if (recent.categories.isEmpty()) {
             activity.label("В этом периоде расходов нет", 17);
         } else {

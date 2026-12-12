@@ -3,7 +3,7 @@ name: Signed Android APK
 on:
   push:
     branches: [main]
-    paths: ['docs/release-1.1.0.md', 'ci/test-signed-upgrade.py']
+    paths: ['docs/release-1.1.1.md']
   workflow_dispatch:
     inputs:
       previous_release_tag:
@@ -99,7 +99,7 @@ jobs:
       - name: Download published APK and verify artifact integrity
         env:
           GH_TOKEN: ${{ github.token }}
-          PREVIOUS_TAG: ${{ github.event_name == 'push' && 'v1.0.1' || inputs.previous_release_tag }}
+          PREVIOUS_TAG: ${{ github.event_name == 'push' && 'v1.1.0' || inputs.previous_release_tag }}
         run: |
           [[ "$PREVIOUS_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           gh release view "$PREVIOUS_TAG" --json isDraft,isPrerelease | jq -e '.isDraft == false and .isPrerelease == false'
@@ -124,8 +124,8 @@ jobs:
           name: MoeAvto-signed-upgrade-diagnostics
           path: signed-upgrade-diagnostics/
           if-no-files-found: ignore
-  publish_110:
-    name: Publish verified 1.1.0 to GitHub Releases
+  publish_111:
+    name: Publish verified 1.1.1 to GitHub Releases
     if: github.event_name == 'push'
     needs: [release, upgrade]
     permissions:
@@ -166,24 +166,29 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p materials/screenshots
-          gh run download "$ANDROID_RUN" --name MoeAvto-API-35-screenshots --dir materials/screenshots
+          gh run download "$ANDROID_RUN" --name MoeAvto-API-35-screenshots --dir captures
+          for name in 01-garage-dark.png 02-journal-dark.png 03-settings-dark.png 04-garage-light.png 05-journal-light.png; do
+            cp "captures/$name" materials/screenshots/
+          done
+          python3 -m pip install Pillow
           test "$(find materials/screenshots -type f -name '*.png' | wc -l)" -ge 3
-          cp docs/rustore-icon.png docs/privacy.md docs/release-1.1.0.md docs/rustore-upload-1.1.0.txt materials/
+          cp docs/rustore-icon.png docs/privacy.md docs/release-1.1.1.md docs/rustore-upload-1.1.1.txt materials/
+          python3 ci/prepare-rustore-media.py materials/rustore-icon.png materials/screenshots
           cp candidate/moe-avto.apk candidate/SHA256SUMS materials/
-          (cd materials && zip -q -r ../moe-avto-1.1.0-rustore.zip . && sha256sum -c SHA256SUMS)
-          unzip -tq moe-avto-1.1.0-rustore.zip
+          (cd materials && zip -q -r ../moe-avto-1.1.1-rustore.zip . && sha256sum -c SHA256SUMS)
+          unzip -tq moe-avto-1.1.1-rustore.zip
       - name: Publish signed Android APK and RuStore materials
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          grep -Fq "versionName '1.1.0'" app/build.gradle
+          grep -Fq "versionName '1.1.1'" app/build.gradle
           (cd candidate && sha256sum -c SHA256SUMS)
-          if gh release view v1.1.0 >/dev/null 2>&1; then
-            echo "v1.1.0 already exists; refusing to replace it."
+          if gh release view v1.1.1 >/dev/null 2>&1; then
+            echo "v1.1.1 already exists; refusing to replace it."
             exit 1
           fi
           awk '/^## Что нового для RuStore/{show=1; next} /^## /{show=0} show' \
-              docs/release-1.1.0.md > release-notes.txt
-          gh release create v1.1.0 candidate/moe-avto.apk candidate/SHA256SUMS moe-avto-1.1.0-rustore.zip \
-            --target "$GITHUB_SHA" --title "Моё авто 1.1.0" --notes-file release-notes.txt
+              docs/release-1.1.1.md > release-notes.txt
+          gh release create v1.1.1 candidate/moe-avto.apk candidate/SHA256SUMS moe-avto-1.1.1-rustore.zip \
+            --target "$GITHUB_SHA" --title "Моё авто 1.1.1" --notes-file release-notes.txt

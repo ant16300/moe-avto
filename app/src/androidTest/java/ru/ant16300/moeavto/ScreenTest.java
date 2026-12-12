@@ -70,12 +70,62 @@ public final class ScreenTest {
             screenshot(instrumentation, activity, output, "04-garage-light.png");
             click(instrumentation, activity, "Журнал");
             screenshot(instrumentation, activity, output, "05-journal-light.png");
+            finish(instrumentation, activity);
+            activity = null;
+            org.json.JSONObject photo = null;
+            for(org.json.JSONObject candidate : VehiclePhotos.load(context)){
+                if("lada-vesta-ng-2023".equals(candidate.optString("id"))){photo=candidate;break;}
+                if("Q104541218".equals(candidate.optString("id")))photo=candidate;
+            }
+            assertNotNull("Reviewed vehicle photo",photo);
+            java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+            try(java.io.InputStream input=context.getAssets().open(photo.optString("root")+"/"+photo.optString("file"))){
+                byte[] buffer=new byte[4096];int n;while((n=input.read(buffer))!=-1)bytes.write(buffer,0,n);
+            }
+            try(GarageStore store=new GarageStore(context)){
+                GarageStore.Snapshot fixture=store.load();
+                org.json.JSONObject car=fixture.cars.getJSONObject(0);
+                car.put("name",photo.optString("name"));
+                car.put("year",photo.optString("year"));
+                car.put(PhotoSupport.KEY,android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP));
+                car.put(VehiclePhotos.CREDIT,photo);
+                car.put(HeadlightPhoto.KEY,HeadlightPhoto.encode(HeadlightPhoto.read(photo)));
+                store.save(fixture.cars,fixture.events,0,"dark");
+            }
+            activity=launch(instrumentation,context);
+            assertVisible(instrumentation,activity,"Фото из каталога · "+photo.optString("name"));
+            screenshot(instrumentation,activity,output,"06-garage-reviewed-photo.png");
+            captureSilhouetteSheet(instrumentation,context,output);
         } finally {
             if (activity != null) finish(instrumentation, activity);
             try (GarageStore store = new GarageStore(context)) {
                 store.save(previous);
             }
         }
+    }
+
+    private void captureSilhouetteSheet(Instrumentation instrumentation,Context context,File directory) throws Exception {
+        final String[] names={"Лада Калина 2","Geely Monjaro","Toyota Camry XV50","Toyota Camry XV70","Toyota Camry XV80","BMW 3 Series","Audi A4","Volkswagen Golf","Toyota Land Cruiser","Toyota Hilux","Ford Mustang","Unknown custom model"};
+        final int[] years={2014,2023,2015,2019,2024,2020,2020,2017,2021,2021,2020,0};
+        Bitmap sheet=Bitmap.createBitmap(840,720,Bitmap.Config.ARGB_8888);
+        try{
+            instrumentation.runOnMainSync(()->{
+                android.graphics.Canvas canvas=new android.graphics.Canvas(sheet);
+                canvas.drawColor(0xff172732);
+                android.graphics.Paint label=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                label.setColor(0xffe6f4f3);label.setTextSize(15);
+                for(int i=0;i<names.length;i++){
+                    int x=(i%3)*280,y=(i/3)*180;
+                    GarageArtwork artwork=new GarageArtwork(context,names[i],years[i],"Легковой",true,i==11?"minivan":"");
+                    artwork.layout(0,0,280,140);
+                    canvas.save();canvas.translate(x,y+15);artwork.draw(canvas);canvas.restore();
+                    canvas.drawText(names[i],x+12,y+155,label);
+                }
+            });
+            try(FileOutputStream stream=new FileOutputStream(new File(directory,"07-silhouette-families.png"))){
+                assertTrue(sheet.compress(Bitmap.CompressFormat.PNG,100,stream));
+            }
+        }finally{sheet.recycle();}
     }
 
     private MainActivity launch(Instrumentation instrumentation, Context context) {
