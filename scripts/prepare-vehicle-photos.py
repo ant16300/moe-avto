@@ -62,6 +62,19 @@ CURATED = [
     dict(id="lada-niva-travel-2021", name="Lada Niva Travel (2021)", brand="Lada", year="2021", aliases="Лада Нива Тревел ВАЗ 21230", title="2021 Lada Niva Travel 21230 silver front.jpg", author="Throwawayacc222", license="CC0 1.0", licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/", sha1="6eaeb983a20214bc7ec097b889b29ae3d08182b0", headlightRegions=[[0.209,0.46,0.416,0.556]])
 ]
 
+# Additional front-view photos from individually checked Commons file pages.
+# Identity and redistribution rights are pinned; lamp coordinates are deliberately
+# absent until the actual encoded image has been visually reviewed.
+EXTRA_PHOTOS = [
+    dict(id="audi-a4-b8-sedan",name="Audi A4 (B8, sedan)",brand="Audi",year="2008",aliases="Ауди А4 B8 седан",title="Audi A4 B8 front.jpg",author="M 93",license="CC BY-SA 3.0",licenseUrl="https://creativecommons.org/licenses/by-sa/3.0/",sha1="be15b13821ad84c8b1a33abb9dee169e02e2eb20"),
+    dict(id="nissan-qashqai-j11-fl",name="Nissan Qashqai (J11, facelift)",brand="Nissan",year="2017",aliases="Ниссан Кашкай J11 рестайлинг Кашкай 2",title="2017 Nissan Qashqai N-Connecta DCi 1.5 facelift Front.jpg",author="Vauxford",license="CC BY-SA 4.0",licenseUrl="https://creativecommons.org/licenses/by-sa/4.0/",sha1="c19a4e8d250b222bf4bf2874dc7c6625cc9dadb3"),
+    dict(id="mazda-cx5-kf",name="Mazda CX-5 (KF)",brand="Mazda",year="2017",aliases="Мазда СХ-5 CX5 второе поколение",title="2017 Mazda CX-5 CDTi 2.2 Front.jpg",author="Vauxford",license="CC BY-SA 4.0",licenseUrl="https://creativecommons.org/licenses/by-sa/4.0/",sha1="b195d18801f3df7cae978552fff7daf056a631ca"),
+    dict(id="skoda-rapid-russia-2017",name="Skoda Rapid (2017, Russia)",brand="Skoda",year="2017",aliases="Шкода Рапид",title="2017 Skoda Rapid green front.jpg",author="Throwawayacc222",license="CC0 1.0",licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/",sha1="e73e74ec7a09f40fbc46efd6276c85e823b6a548"),
+    dict(id="renault-logan-ii-stepway",name="Renault Logan II Stepway (2020)",brand="Renault",year="2020",aliases="Рено Логан 2 Степвей",title="2020 Renault Logan Stepway front.jpg",author="Throwawayacc222",license="CC0 1.0",licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/",sha1="76315f42fca1b6a15b10a51dbe728dfd3c0c2ab5"),
+    dict(id="mitsubishi-outlander-iv",name="Mitsubishi Outlander (IV)",brand="Mitsubishi",year="2021",aliases="Митсубиси Аутлендер 4",title="Mitsubishi Outlander (front), Manhattan, New York City.jpg",author="Jason Lawrence",license="CC BY 4.0",licenseUrl="https://creativecommons.org/licenses/by/4.0/",sha1="ee2374898326fef0dded1ffc0f52bb7036e57d79"),
+]
+
+
 def fetch(url, limit=8*1024*1024):
     last=None
     for attempt in range(4):
@@ -118,7 +131,7 @@ def direct_photo(entry):
     result=dict(entry)
     result.pop("sha1")
     result["source"]=source_url(entry["title"])
-    result["changes"]="Уменьшение размера и кодирование WebP; визуальный эффект фар."
+    result["changes"]="Уменьшение размера и кодирование WebP; возможна визуальная подсветка фар."
     return result,webp(data)
 
 def cc0_credit(c):
@@ -175,6 +188,18 @@ def main():
     missing_curated = sorted({entry["id"] for entry in CURATED} - used)
     if missing_curated:
         raise RuntimeError("Required reviewed vehicle photos unavailable: " + ", ".join(missing_curated))
+
+    # Keep optional new photos separate from mandatory, previously reviewed assets.
+    # A missing original must be reported, not replaced with a different model.
+    for entry in EXTRA_PHOTOS:
+        try:
+            time.sleep(3)
+            item,photo=direct_photo(entry)
+            if not add(item,photo):
+                raise ValueError("Duplicate or insufficient photo budget")
+        except Exception as error:
+            errors.append({"id":entry["id"],"error":str(error)})
+            print("Additional photo unavailable:",entry["id"],error,file=sys.stderr)
 
     reviewed=json.loads((ROOT / 'scripts/reviewed-headlights.json').read_text(encoding='utf-8'))
     matched_reviewed=set()
@@ -235,6 +260,8 @@ def main():
     (tmp/"index.json").write_text(json.dumps(records,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     report={"sourceCommit":PIN,"photos":len(records),"brands":len({e["brand"] for e in records}),
         "photoBytes":total,"photosByBrand":dict(sorted(brand_counts.items())),
+        "extraPhotosIncluded":[e["id"] for e in EXTRA_PHOTOS if e["id"] in used],
+        "extraPhotosMissing":[e["id"] for e in EXTRA_PHOTOS if e["id"] not in used],
         "curatedMasks":[e["id"] for e in records if e.get("headlightRegions")],
         "errors":errors,"note":"Model candidates from source metadata, not individually visually verified; user confirms generation."}
     (tmp/"coverage.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
