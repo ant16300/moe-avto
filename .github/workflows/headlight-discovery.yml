@@ -26,7 +26,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16563070526/zip" > "$RUNNER_TEMP/vehicle-photos.zip"
+          if git ls-remote --exit-code origin refs/heads/photo-library-archive-v1 >/dev/null; then
+            git fetch --depth=1 origin refs/heads/photo-library-archive-v1
+            git show FETCH_HEAD:vehicle-photos.zip > "$RUNNER_TEMP/vehicle-photos.zip"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16563070526/zip" > "$RUNNER_TEMP/vehicle-photos.zip"
+          fi
           python3 scripts/restore-vehicle-photos.py "$RUNNER_TEMP/vehicle-photos.zip"
       - name: Install CPU-only inference dependencies
         run: |
