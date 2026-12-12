@@ -69,35 +69,56 @@ final class VehiclePhotos {
         return padded.trim();
     }
 
-    static List<JSONObject> matching(List<JSONObject> entries,String query){
-        String q=normalize(query);
-        List<JSONObject> result=new ArrayList<>();
-        if(q.isEmpty())return result;
-        String[] words=q.split(" ");
-        for(JSONObject e:entries){
-            String label=normalize(e.optString("name")+" "+e.optString("brand")+" "+e.optString("aliases"));
-            boolean ok=true;
-            for(String word:words)if(!(" "+label+" ").contains(" "+word+" ")){ok=false;break;}
-            if(ok)result.add(e);
+    // Normalize the immutable catalog once per open picker, not on every keystroke.
+    private static final class IndexedPhoto {
+        final JSONObject entry;
+        final String label,name;
+        final int year;
+        IndexedPhoto(JSONObject entry){
+            this.entry=entry;
+            name=normalize(entry.optString("name"));
+            label=" "+normalize(entry.optString("name")+" "+entry.optString("brand")+" "+entry.optString("aliases"))+" ";
+            String y=entry.optString("year");
+            year=y.matches("[0-9]{4}")?Integer.parseInt(y):-1;
         }
-        result.sort(Comparator.comparingInt(e->normalize(e.optString("name")).equals(q)?0:1));
-        return result;
     }
 
-    // The source year is a hint, not a verified production range.
+    private static final class SearchIndex {
+        final List<IndexedPhoto> rows=new ArrayList<>();
+        SearchIndex(List<JSONObject> entries){
+            for(JSONObject entry:entries)rows.add(new IndexedPhoto(entry));
+        }
+        List<JSONObject> find(String query,String year){
+            String q=normalize(query);
+            List<JSONObject> result=new ArrayList<>();
+            if(q.isEmpty())return result;
+            String[] words=q.split(" ");
+            int target=year!=null&&year.matches("[0-9]{4}")?Integer.parseInt(year):-1;
+            List<IndexedPhoto> found=new ArrayList<>();
+            for(IndexedPhoto row:rows){
+                boolean ok=true;
+                for(String word:words)if(!row.label.contains(" "+word+" ")){ok=false;break;}
+                if(ok)found.add(row);
+            }
+            // Stable ordering: exact model first; year is only a hint, never a proof.
+            found.sort(Comparator.comparingInt((IndexedPhoto row)->row.name.equals(q)?0:1)
+                .thenComparingInt(row->{
+                    if(target<0)return 0;
+                    if(row.year<0)return 10000;
+                    int delta=target-row.year;
+                    return delta>=0?delta:5000-delta;
+                }));
+            for(IndexedPhoto row:found)result.add(row.entry);
+            return result;
+        }
+    }
+
+    static List<JSONObject> matching(List<JSONObject> entries,String query){
+        return new SearchIndex(entries).find(query,null);
+    }
+
     static List<JSONObject> matching(List<JSONObject> entries,String query,String year){
-        List<JSONObject> result=matching(entries,query);
-        if(year==null||!year.matches("[0-9]{4}"))return result;
-        int target=Integer.parseInt(year);
-        String normalizedQuery=normalize(query);
-        result.sort(Comparator.comparingInt((JSONObject e)->normalize(e.optString("name")).equals(normalizedQuery)?0:1)
-            .thenComparingInt(e->{
-                String y=e.optString("year");
-                if(!y.matches("[0-9]{4}"))return 10000;
-                int delta=target-Integer.parseInt(y);
-                return delta>=0?delta:5000-delta;
-            }));
-        return result;
+        return new SearchIndex(entries).find(query,year);
     }
 
     // Never overwrite a personal photo or silently assume the generation.
@@ -116,7 +137,7 @@ final class VehiclePhotos {
     }
 
     static void choose(MainActivity activity,JSONObject car){
-        List<JSONObject> all=load(activity);
+        SearchIndex index=new SearchIndex(load(activity));
         LinearLayout form=activity.fields();
         activity.text(form,"Выбирайте фото с нужным поколением и кузовом. Год автомобиля: "+
             (car.optString("year").isEmpty()?"не указан":car.optString("year"))+".",14,activity.secondaryColor(),false);
@@ -129,7 +150,7 @@ final class VehiclePhotos {
         TextView status=activity.text(form,"",13,activity.secondaryColor(),false);
         List<JSONObject> visible=new ArrayList<>();
         Runnable filter=()->{
-            visible.clear();visible.addAll(matching(all,search.getText().toString(),car.optString("year")));
+            visible.clear();visible.addAll(index.find(search.getText().toString(),car.optString("year")));
             // Update the list in one batch, not once for every matching photo.
             adapter.setNotifyOnChange(false);
             adapter.clear();
