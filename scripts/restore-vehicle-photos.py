@@ -42,7 +42,7 @@ for e in entries:
         seen.add(e["id"])
 assert seen == set(extra)
 coverage["curatedMasks"] = [e["id"] for e in entries if e.get("headlightRegions")]
-assert len(coverage["curatedMasks"]) == 93
+assert len(coverage["curatedMasks"]) == 99
 coverage["archiveSha256"] = EXPECTED
 coverage["unreviewedPhotos"] = len(entries) - len(coverage["curatedMasks"])
 coverage["note"] = "Source metadata is not proof of exact generation. Only curatedMasks have reviewed lamp rectangles."

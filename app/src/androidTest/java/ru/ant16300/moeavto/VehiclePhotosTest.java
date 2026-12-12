@@ -28,7 +28,7 @@ public final class VehiclePhotosTest {
   List<JSONObject> photos=VehiclePhotos.load(c);
   assertTrue(photos.size()>=coverage.getInt("photos"));
   org.json.JSONArray reviewed=coverage.getJSONArray("curatedMasks");
-  assertTrue("Expected at least 103 reviewed library photos",reviewed.length()>=103);
+  assertTrue("Expected at least 109 reviewed library photos",reviewed.length()>=109);
   Map<String,JSONObject> byId=new HashMap<>();
   for(JSONObject entry:photos)byId.put(entry.optString("id"),entry);
   for(int i=0;i<reviewed.length();i++){
