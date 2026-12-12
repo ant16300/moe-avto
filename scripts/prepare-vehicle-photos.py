@@ -63,15 +63,15 @@ CURATED = [
 ]
 
 # Additional front-view photos from individually checked Commons file pages.
-# Identity and redistribution rights are pinned; lamp coordinates are deliberately
-# absent until the actual encoded image has been visually reviewed.
+# Identity, redistribution rights and reviewed lamp geometry are pinned
+# to both the original and the encoded image.
 EXTRA_PHOTOS = [
-    dict(id="audi-a4-b8-sedan",name="Audi A4 (B8, sedan)",brand="Audi",year="2008",aliases="Ауди А4 B8 седан",title="Audi A4 B8 front.jpg",author="M 93",license="CC BY-SA 3.0",licenseUrl="https://creativecommons.org/licenses/by-sa/3.0/",sha1="be15b13821ad84c8b1a33abb9dee169e02e2eb20"),
-    dict(id="nissan-qashqai-j11-fl",name="Nissan Qashqai (J11, facelift)",brand="Nissan",year="2017",aliases="Ниссан Кашкай J11 рестайлинг Кашкай 2",title="2017 Nissan Qashqai N-Connecta DCi 1.5 facelift Front.jpg",author="Vauxford",license="CC BY-SA 4.0",licenseUrl="https://creativecommons.org/licenses/by-sa/4.0/",sha1="c19a4e8d250b222bf4bf2874dc7c6625cc9dadb3"),
-    dict(id="mazda-cx5-kf",name="Mazda CX-5 (KF)",brand="Mazda",year="2017",aliases="Мазда СХ-5 CX5 второе поколение",title="2017 Mazda CX-5 CDTi 2.2 Front.jpg",author="Vauxford",license="CC BY-SA 4.0",licenseUrl="https://creativecommons.org/licenses/by-sa/4.0/",sha1="b195d18801f3df7cae978552fff7daf056a631ca"),
-    dict(id="skoda-rapid-russia-2017",name="Skoda Rapid (2017, Russia)",brand="Skoda",year="2017",aliases="Шкода Рапид",title="2017 Skoda Rapid green front.jpg",author="Throwawayacc222",license="CC0 1.0",licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/",sha1="e73e74ec7a09f40fbc46efd6276c85e823b6a548"),
-    dict(id="renault-logan-ii-stepway",name="Renault Logan II Stepway (2020)",brand="Renault",year="2020",aliases="Рено Логан 2 Степвей",title="2020 Renault Logan Stepway front.jpg",author="Throwawayacc222",license="CC0 1.0",licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/",sha1="76315f42fca1b6a15b10a51dbe728dfd3c0c2ab5"),
-    dict(id="mitsubishi-outlander-iv",name="Mitsubishi Outlander (IV)",brand="Mitsubishi",year="2021",aliases="Митсубиси Аутлендер 4",title="Mitsubishi Outlander (front), Manhattan, New York City.jpg",author="Jason Lawrence",license="CC BY 4.0",licenseUrl="https://creativecommons.org/licenses/by/4.0/",sha1="ee2374898326fef0dded1ffc0f52bb7036e57d79"),
+    dict(id="audi-a4-b8-sedan",name="Audi A4 (B8, sedan)",brand="Audi",year="2008",aliases="Ауди А4 B8 седан",title="Audi A4 B8 front.jpg",author="M 93",license="CC BY-SA 3.0",licenseUrl="https://creativecommons.org/licenses/by-sa/3.0/",sha1="be15b13821ad84c8b1a33abb9dee169e02e2eb20",reviewedWebpSha256="c2dd4fe7a4c2e3582454c848968b0e83663ce59781c1aa8977f050ed573bb384",headlightRegions=[[0.4673,0.5,0.6735,0.6184],[0.9184,0.4868,0.9408,0.5724]]),
+    dict(id="nissan-qashqai-j11-fl",name="Nissan Qashqai (J11, facelift)",brand="Nissan",year="2017",aliases="Ниссан Кашкай J11 рестайлинг Кашкай 2",title="2017 Nissan Qashqai N-Connecta DCi 1.5 facelift Front.jpg",author="Vauxford",license="CC BY-SA 4.0",licenseUrl="https://creativecommons.org/licenses/by-sa/4.0/",sha1="c19a4e8d250b222bf4bf2874dc7c6625cc9dadb3",reviewedWebpSha256="433dc9f0b05243759e4022928a55f1b7ae31a4afbba206e638cbd0a63efc43b4",headlightRegions=[[0.3122,0.433,0.5449,0.5567],[0.0592,0.4089,0.1102,0.5017]]),
+    dict(id="mazda-cx5-kf",name="Mazda CX-5 (KF)",brand="Mazda",year="2017",aliases="Мазда СХ-5 CX5 второе поколение",title="2017 Mazda CX-5 CDTi 2.2 Front.jpg",author="Vauxford",license="CC BY-SA 4.0",licenseUrl="https://creativecommons.org/licenses/by-sa/4.0/",sha1="b195d18801f3df7cae978552fff7daf056a631ca",reviewedWebpSha256="323d53a60f18df5bb3e662aa73a052976042811a914f9532c649393a1f4b1624",headlightRegions=[[0.5204,0.4747,0.8122,0.5949]]),
+    dict(id="skoda-rapid-russia-2017",name="Skoda Rapid (2017, Russia)",brand="Skoda",year="2017",aliases="Шкода Рапид",title="2017 Skoda Rapid green front.jpg",author="Throwawayacc222",license="CC0 1.0",licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/",sha1="e73e74ec7a09f40fbc46efd6276c85e823b6a548",reviewedWebpSha256="2b2863d7954b4bdc134575141b6349aed84b9783559560ff587f122cee4316cc",headlightRegions=[[0.6469,0.5181,0.8061,0.6064]]),
+    dict(id="renault-logan-ii-stepway",name="Renault Logan II Stepway (2020)",brand="Renault",year="2020",aliases="Рено Логан 2 Степвей",title="2020 Renault Logan Stepway front.jpg",author="Throwawayacc222",license="CC0 1.0",licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/",sha1="76315f42fca1b6a15b10a51dbe728dfd3c0c2ab5",reviewedWebpSha256="5eec2a3a25340eb59be4960e25eaea6b83f439a28b31756e2b7c5a49580e9291",headlightRegions=[[0.1653,0.4755,0.3224,0.6075]]),
+    dict(id="mitsubishi-outlander-iv",name="Mitsubishi Outlander (IV)",brand="Mitsubishi",year="2021",aliases="Митсубиси Аутлендер 4",title="Mitsubishi Outlander (front), Manhattan, New York City.jpg",author="Jason Lawrence",license="CC BY 4.0",licenseUrl="https://creativecommons.org/licenses/by/4.0/",sha1="ee2374898326fef0dded1ffc0f52bb7036e57d79",reviewedWebpSha256="152111c84843f988212f699812c77138be037ff82fba26c78ef163acb2a1f89b",headlightRegions=[[0.3435,0.5507,0.4239,0.6435]]),
 ]
 
 
@@ -132,7 +132,11 @@ def direct_photo(entry):
     result.pop("sha1")
     result["source"]=source_url(entry["title"])
     result["changes"]="Уменьшение размера и кодирование WebP; возможна визуальная подсветка фар."
-    return result,webp(data)
+    encoded=webp(data)
+    reviewed_hash=result.pop("reviewedWebpSha256", None)
+    if reviewed_hash and hashlib.sha256(encoded).hexdigest()!=reviewed_hash:
+        raise ValueError("Reviewed WebP differs from visually checked image")
+    return result,encoded
 
 def cc0_credit(c):
     return (c.get("license") in ("CC0", "CC0 1.0")
@@ -201,6 +205,10 @@ def main():
             errors.append({"id":entry["id"],"error":str(error)})
             print("Additional photo unavailable:",entry["id"],error,file=sys.stderr)
 
+    missing_extra=sorted(e["id"] for e in EXTRA_PHOTOS if e.get("headlightRegions") and e["id"] not in used)
+    if missing_extra:
+        raise RuntimeError("Required reviewed additional photos unavailable: " + ", ".join(missing_extra))
+
     reviewed=json.loads((ROOT / 'scripts/reviewed-headlights.json').read_text(encoding='utf-8'))
     matched_reviewed=set()
     groups=collections.OrderedDict()
@@ -254,8 +262,8 @@ def main():
     if missing_reviewed:
         raise RuntimeError('Reviewed photo bytes unavailable or changed: '+', '.join(missing_reviewed))
     brand_counts=collections.Counter(e["brand"] for e in records)
-    if len(records)<2071 or len(brand_counts)<64:
-        raise RuntimeError(f"Photo library regressed: {len(records)} photos, {len(brand_counts)} brands; expected at least 2071 / 64")
+    if len(records)<2187 or len(brand_counts)<70:
+        raise RuntimeError(f"Photo library regressed: {len(records)} photos, {len(brand_counts)} brands; expected at least 2187 / 70")
     records.sort(key=lambda e:(e["brand"].casefold(),e["name"].casefold(),e["id"]))
     (tmp/"index.json").write_text(json.dumps(records,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     report={"sourceCommit":PIN,"photos":len(records),"brands":len({e["brand"] for e in records}),
