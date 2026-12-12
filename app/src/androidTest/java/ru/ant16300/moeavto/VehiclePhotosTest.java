@@ -52,6 +52,13 @@ public final class VehiclePhotosTest {
    }
   }
  }
+ @Test public void automaticPhotoNeverUsesAnotherModel() throws Exception {
+  List<JSONObject> p=Arrays.asList(new JSONObject().put("name","Toyota Camry XV70").put("year","2017"),
+    new JSONObject().put("name","Toyota Corolla E210").put("year","2018"));
+  assertNull(VehiclePhotos.suggested(p,"Toyota","2019"));
+  assertNull(VehiclePhotos.suggested(p,"Toyota RAV4","2019"));
+  assertEquals("Toyota Camry XV70",VehiclePhotos.suggested(p,"Тойота Камри XV70","2019").optString("name"));
+ }
  @Test public void modelNumbersAreNotSubstringMatches() throws Exception {
   List<JSONObject> p=Arrays.asList(new JSONObject().put("name","Lada 2107").put("brand","Lada"),
    new JSONObject().put("name","Lada 21074").put("brand","Lada"));

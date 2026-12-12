@@ -353,28 +353,34 @@ public class MainActivity extends Activity {
   if (!vehicle.optString("power").isEmpty()) details += " · " + vehicle.optString("power");
   if (!details.isEmpty()) text(summary, details, 15, secondary, false);
   android.graphics.Bitmap image = PhotoSupport.bitmap(vehicle);
-  View picture;
+  JSONObject suggestion = image == null ? VehiclePhotos.suggested(VehiclePhotos.load(this),
+      vehicle.optString("name"), vehicle.optString("year")) : null;
+  final JSONObject suggestedPhoto = suggestion;
+  if (image == null && suggestion != null) image = VehiclePhotos.bitmap(this, suggestion);
   if (image != null) {
-   HeadlightPhoto photo = new HeadlightPhoto(this, image, HeadlightPhoto.read(vehicle), false);
+   JSONObject regions = suggestion == null ? vehicle : suggestion;
+   HeadlightPhoto photo = new HeadlightPhoto(this, image, HeadlightPhoto.read(regions), false);
    photo.setContentDescription("Фото автомобиля");
-   photo.setOnClickListener(v -> PhotoSupport.preview(this, vehicle));
-   picture = photo;
+   photo.setOnClickListener(v -> {
+    if(suggestedPhoto != null) VehiclePhotos.preview(this, vehicle, suggestedPhoto);
+    else PhotoSupport.preview(this, vehicle);
+   });
+   summary.addView(photo, new LinearLayout.LayoutParams(-1, dp(155)));
+   JSONObject credit = suggestion == null ? vehicle.optJSONObject(VehiclePhotos.CREDIT) : suggestion;
+   if(credit != null) {
+    text(summary,(suggestion == null ? "Фото из каталога · " : "Фото-кандидат · ")+credit.optString("name"),12,secondary,false);
+    text(summary,"Автор и лицензия",12,accent,true).setOnClickListener(v->VehiclePhotos.showCredit(this,credit));
+   }
+   if(suggestion != null) {
+    text(summary,"Подтвердить фото или выбрать другое",13,accent,true).setOnClickListener(v->VehiclePhotos.choose(this,vehicle));
+   } else if(HeadlightPhoto.read(vehicle).isEmpty()) {
+    text(summary,"Настроить мигание фар на фото",14,accent,true).setOnClickListener(v->editHeadlights(vehicle));
+   }
+   if(greeting && !HeadlightPhoto.read(regions).isEmpty()) HeadlightPhoto.greet(photo);
   } else {
-   picture = new GarageArtwork(this, vehicle.optString("name"), vehicle.optInt("year"), vehicle.optString("type"), dark, vehicle.optString(GarageArtwork.BODY_KEY));
+   text(summary,"Фото для этой модели пока нет",14,secondary,false);
+   text(summary,"Выбрать фото автомобиля",14,accent,true).setOnClickListener(v->photoActions(vehicle,"car",this::show));
   }
-  summary.addView(picture, new LinearLayout.LayoutParams(-1, dp(image == null ? 115 : 180)));
-  if (image == null) {
-   text(summary, "Стилизованный силуэт · приблизительное сходство", 12, secondary, false);
-   text(summary, "Добавить своё фото (необязательно)", 14, accent, true).setOnClickListener(v -> pickPhoto("car",vehicle.optString("id")));
-  } else if (HeadlightPhoto.read(vehicle).isEmpty()) {
-   text(summary, "Настроить мигание фар на фото", 14, accent, true).setOnClickListener(v -> editHeadlights(vehicle));
-  }
-  if(image != null && vehicle.optJSONObject(VehiclePhotos.CREDIT)!=null) {
-   JSONObject credit=vehicle.optJSONObject(VehiclePhotos.CREDIT);
-   text(summary,"Фото из каталога · "+credit.optString("name"),12,secondary,false);
-   text(summary,"Автор и лицензия",12,accent,true).setOnClickListener(v->VehiclePhotos.showCredit(this,credit));
-  }
-  if (greeting) HeadlightPhoto.greet(picture);
   text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
 
   LinearLayout shortcuts = new LinearLayout(this);
@@ -702,11 +708,6 @@ public class MainActivity extends Activity {
   String[] types = {"Легковой", "Грузовой", "Мотоцикл", "Прицеп"};
   type.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, types));
   fields.addView(type);
-  text(fields,"Кузов для силуэта (необязательно)",13,secondary,false);
-  Spinner artworkBody=new Spinner(this);
-  artworkBody.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,GarageArtwork.BODY_NAMES));
-  artworkBody.setSelection(existing==null?0:GarageArtwork.bodyPosition(existing.optString(GarageArtwork.BODY_KEY)));
-  fields.addView(artworkBody);
   EditText hours = field(fields, "Моточасы, если известны", true);
   hours.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
   EditText year = field(fields, "Год выпуска", true);
@@ -772,9 +773,6 @@ public class MainActivity extends Activity {
       updated.put("name", model);
       updated.put("type", type.getSelectedItem().toString());
       updated.put("year", productionYear);
-      String bodyId=GarageArtwork.bodyId(artworkBody.getSelectedItemPosition());
-      if(bodyId.isEmpty()||!"Легковой".equals(type.getSelectedItem().toString()))updated.remove(GarageArtwork.BODY_KEY);
-      else updated.put(GarageArtwork.BODY_KEY,bodyId);
       if (engineHours < 0) updated.remove("hours");
       else updated.put("hours", engineHours);
       updated.put("vin", vin.getText().toString().trim());

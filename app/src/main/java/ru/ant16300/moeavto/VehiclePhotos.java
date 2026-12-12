@@ -19,8 +19,10 @@ final class VehiclePhotos {
     static final String CREDIT="photoCredit";
     private static final String[] ROOTS={"vehicle-photo-seed","vehicle-photo-library"};
     private VehiclePhotos(){}
+    private static List<JSONObject> cached;
 
-    static List<JSONObject> load(Context context){
+    static synchronized List<JSONObject> load(Context context){
+        if(cached!=null)return cached;
         Map<String,JSONObject> entries=new LinkedHashMap<>();
         for(String root:ROOTS){
             try{
@@ -38,7 +40,25 @@ final class VehiclePhotos {
         }
         List<JSONObject> result=new ArrayList<>(entries.values());
         result.sort(Comparator.comparing(e->e.optString("name"),String.CASE_INSENSITIVE_ORDER));
-        return result;
+        cached=Collections.unmodifiableList(result);
+        return cached;
+    }
+
+    static JSONObject suggested(List<JSONObject> entries,String model,String year){
+        // Never suggest a random model from a make-only or blank query.
+        if(normalize(model).split(" ").length<2)return null;
+        List<JSONObject> found=matching(entries,model,year);
+        if(found.isEmpty())return null;
+        return found.get(0);
+    }
+
+    static Bitmap bitmap(Context context,JSONObject entry){
+        try{
+            byte[] data=read(context,entry.optString("root")+"/"+entry.optString("file"),360*1024);
+            Bitmap result=BitmapFactory.decodeByteArray(data,0,data.length);
+            if(result!=null&&(result.getWidth()>1440||result.getHeight()>1440)){result.recycle();return null;}
+            return result;
+        }catch(IOException error){return null;}
     }
 
     private static byte[] read(Context c,String path,int limit)throws IOException{
@@ -133,7 +153,7 @@ final class VehiclePhotos {
         filter.run();dialog.show();
     }
 
-    private static void preview(MainActivity activity,JSONObject car,JSONObject entry){
+    static void preview(MainActivity activity,JSONObject car,JSONObject entry){
         byte[] bytes;
         try{bytes=read(activity,entry.optString("root")+"/"+entry.optString("file"),360*1024);}
         catch(IOException e){Toast.makeText(activity,"Фото недоступно",Toast.LENGTH_LONG).show();return;}
