@@ -43,6 +43,7 @@ public final class ScreenTest {
                     + "{\"car\":\"a\",\"type\":\"Заправка\",\"description\":\"АИ-95\","
                     + "\"time\":1796637600000,\"km\":42180,\"cost\":1968,\"fuel\":\"Бензин\","
                     + "\"quantity\":32,\"full\":true}]");
+            attachReviewedPhoto(context,cars.getJSONObject(0));
             store.save(cars, events, 0, "dark");
         }
         MainActivity activity = null;
@@ -50,7 +51,7 @@ public final class ScreenTest {
         try {
             assertTrue(output.isDirectory() || output.mkdirs());
             activity = launch(instrumentation, context);
-            assertVisible(instrumentation, activity, "LADA Vesta");
+            assertVisible(instrumentation, activity, photoLabel(context));
             screenshot(instrumentation, activity, output, "01-garage-dark.png");
             click(instrumentation, activity, "Журнал");
             assertVisible(instrumentation, activity, "Поделиться отчётом");
@@ -66,34 +67,15 @@ public final class ScreenTest {
                 store.save(fixture.cars, fixture.events, fixture.selected, "light");
             }
             activity = launch(instrumentation, context);
-            assertVisible(instrumentation, activity, "LADA Vesta");
+            assertVisible(instrumentation, activity, photoLabel(context));
             screenshot(instrumentation, activity, output, "04-garage-light.png");
             click(instrumentation, activity, "Журнал");
             screenshot(instrumentation, activity, output, "05-journal-light.png");
             finish(instrumentation, activity);
             activity = null;
-            org.json.JSONObject photo = null;
-            for(org.json.JSONObject candidate : VehiclePhotos.load(context)){
-                if("lada-vesta-ng-2023".equals(candidate.optString("id"))){photo=candidate;break;}
-                if("Q104541218".equals(candidate.optString("id")))photo=candidate;
-            }
-            assertNotNull("Reviewed vehicle photo",photo);
-            java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
-            try(java.io.InputStream input=context.getAssets().open(photo.optString("root")+"/"+photo.optString("file"))){
-                byte[] buffer=new byte[4096];int n;while((n=input.read(buffer))!=-1)bytes.write(buffer,0,n);
-            }
-            try(GarageStore store=new GarageStore(context)){
-                GarageStore.Snapshot fixture=store.load();
-                org.json.JSONObject car=fixture.cars.getJSONObject(0);
-                car.put("name",photo.optString("name"));
-                car.put("year",photo.optString("year"));
-                car.put(PhotoSupport.KEY,android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP));
-                car.put(VehiclePhotos.CREDIT,photo);
-                car.put(HeadlightPhoto.KEY,HeadlightPhoto.encode(HeadlightPhoto.read(photo)));
-                store.save(fixture.cars,fixture.events,0,"dark");
-            }
+            // The main store screenshots already use the same verified photo.
             activity=launch(instrumentation,context);
-            assertVisible(instrumentation,activity,"Фото из каталога · "+photo.optString("name"));
+            assertVisible(instrumentation,activity,photoLabel(context));
             screenshot(instrumentation,activity,output,"06-garage-reviewed-photo.png");
             captureSilhouetteSheet(instrumentation,context,output);
         } finally {
@@ -102,6 +84,33 @@ public final class ScreenTest {
                 store.save(previous);
             }
         }
+    }
+
+    private org.json.JSONObject reviewedPhoto(Context context) {
+        org.json.JSONObject fallback=null;
+        for(org.json.JSONObject candidate:VehiclePhotos.load(context)){
+            if("lada-vesta-ng-2023".equals(candidate.optString("id")))return candidate;
+            if("Q104541218".equals(candidate.optString("id")))fallback=candidate;
+        }
+        assertNotNull("Reviewed vehicle photo",fallback);
+        return fallback;
+    }
+
+    private String photoLabel(Context context) {
+        return "Фото из каталога · "+reviewedPhoto(context).optString("name");
+    }
+
+    private void attachReviewedPhoto(Context context,org.json.JSONObject car) throws Exception {
+        org.json.JSONObject photo=reviewedPhoto(context);
+        java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+        try(java.io.InputStream input=context.getAssets().open(photo.optString("root")+"/"+photo.optString("file"))){
+            byte[] buffer=new byte[4096];int n;while((n=input.read(buffer))!=-1)bytes.write(buffer,0,n);
+        }
+        car.put("name",photo.optString("name"));
+        car.put("year",photo.optString("year"));
+        car.put(PhotoSupport.KEY,android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP));
+        car.put(VehiclePhotos.CREDIT,photo);
+        car.put(HeadlightPhoto.KEY,HeadlightPhoto.encode(HeadlightPhoto.read(photo)));
     }
 
     private void captureSilhouetteSheet(Instrumentation instrumentation,Context context,File directory) throws Exception {
