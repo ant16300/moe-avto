@@ -66,6 +66,7 @@ jobs:
         run: |
           python3 -m pip install Pillow==11.3.0
           python3 scripts/validate-photo-assets.py
+          python3 scripts/test-packaged-photo-assets.py
       - name: Check release sources
         run: gradle :app:lintRelease --stacktrace
       - name: Build and verify signed APK
@@ -104,6 +105,7 @@ jobs:
           gradle --no-daemon :app:assembleRelease --stacktrace
           apk=app/build/outputs/apk/release/app-release.apk
           bash ci/check-apk.sh "$apk"
+          python3 scripts/check-packaged-photo-assets.py "$apk"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           verified="$("$apksigner" verify --verbose --print-certs "$apk")"
           printf '%s\n' "$verified"
