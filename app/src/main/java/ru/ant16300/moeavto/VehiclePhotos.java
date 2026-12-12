@@ -101,7 +101,10 @@ final class VehiclePhotos {
     static void offer(MainActivity activity,JSONObject car){
         if(car.has(PhotoSupport.KEY))return;
         List<JSONObject> matches=matching(load(activity),car.optString("name"),car.optString("year"));
-        if(matches.isEmpty())return;
+        // A make alone is not a model: never interrupt data entry with a
+        // broad, potentially misleading photo suggestion.
+        String query=normalize(car.optString("name"));
+        if(matches.isEmpty() || matches.stream().anyMatch(e->query.equals(normalize(e.optString("brand")))))return;
         new AlertDialog.Builder(activity).setTitle("Фото автомобиля")
             .setMessage("Найдены фотографии вашей модели: "+matches.size()+". Проверьте кузов и поколение.")
             .setPositiveButton("Выбрать фото",(dialog,which)->choose(activity,car))
