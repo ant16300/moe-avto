@@ -142,7 +142,13 @@ def cc0_credit(c):
     return (c.get("license") in ("CC0", "CC0 1.0")
             and re.fullmatch(r"https?://creativecommons\.org/publicdomain/zero/1\.0(?:/|/deed\.[A-Za-z-]+)?", str(c.get("license_url",""))) is not None)
 
+# The upstream S-Class entry is a close-up of the Mercedes emblem, not a car.
+# Exclude the exact reviewed record rather than a whole make/model.
+REJECTED_PHOTO_IDS = {"Q461469": "Mercedes-Benz emblem; no vehicle visible"}
+
 def eligible(record, include_cc0=False):
+    if record.get("id") in REJECTED_PHOTO_IDS:
+        return False
     c=record.get("image_credit") or {}
     allowed=(LICENSE.fullmatch(str(c.get("license",""))) and LICENSE_URL.fullmatch(str(c.get("license_url",""))))
     if include_cc0:
@@ -262,12 +268,13 @@ def main():
     if missing_reviewed:
         raise RuntimeError('Reviewed photo bytes unavailable or changed: '+', '.join(missing_reviewed))
     brand_counts=collections.Counter(e["brand"] for e in records)
-    if len(records)<2187 or len(brand_counts)<70:
-        raise RuntimeError(f"Photo library regressed: {len(records)} photos, {len(brand_counts)} brands; expected at least 2187 / 70")
+    if len(records)<2186 or len(brand_counts)<70:
+        raise RuntimeError(f"Photo library regressed: {len(records)} photos, {len(brand_counts)} brands; expected at least 2186 / 70 after explicit rejection of one non-vehicle photo")
     records.sort(key=lambda e:(e["brand"].casefold(),e["name"].casefold(),e["id"]))
     (tmp/"index.json").write_text(json.dumps(records,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     report={"sourceCommit":PIN,"photos":len(records),"brands":len({e["brand"] for e in records}),
         "photoBytes":total,"photosByBrand":dict(sorted(brand_counts.items())),
+        "rejectedPhotos":REJECTED_PHOTO_IDS,
         "extraPhotosIncluded":[e["id"] for e in EXTRA_PHOTOS if e["id"] in used],
         "extraPhotosMissing":[e["id"] for e in EXTRA_PHOTOS if e["id"] not in used],
         "curatedMasks":[e["id"] for e in records if e.get("headlightRegions")],
