@@ -87,7 +87,8 @@ final class VehiclePhotos {
         List<JSONObject> result=matching(entries,query);
         if(year==null||!year.matches("[0-9]{4}"))return result;
         int target=Integer.parseInt(year);
-        result.sort(Comparator.comparingInt((JSONObject e)->normalize(e.optString("name")).equals(normalize(query))?0:1)
+        String normalizedQuery=normalize(query);
+        result.sort(Comparator.comparingInt((JSONObject e)->normalize(e.optString("name")).equals(normalizedQuery)?0:1)
             .thenComparingInt(e->{
                 String y=e.optString("year");
                 if(!y.matches("[0-9]{4}"))return 10000;
@@ -127,11 +128,14 @@ final class VehiclePhotos {
         List<JSONObject> visible=new ArrayList<>();
         Runnable filter=()->{
             visible.clear();visible.addAll(matching(all,search.getText().toString(),car.optString("year")));
+            // Update the list in one batch, not once for every matching photo.
+            adapter.setNotifyOnChange(false);
             adapter.clear();
             for(JSONObject e:visible){
                 String year=e.optString("year");
                 adapter.add(e.optString("name")+(year.matches("[0-9]{4}")?" · "+year:""));
             }
+            adapter.notifyDataSetChanged();
             status.setText(visible.isEmpty()?"Совпадений нет. Уточните запрос или добавьте своё фото.":"Найдено: "+visible.size()+" · подтвердите соответствие автомобиля.");
         };
         search.addTextChangedListener(new TextWatcher(){
