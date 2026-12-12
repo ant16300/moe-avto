@@ -1218,5 +1218,307 @@
         0.5705
       ]
     ]
+  },
+  "Q200970": {
+    "sha256": "41192e9cf2c5ef162d8050736ee8528acd67e0db764f605b51d636f806c12d0d",
+    "name": "Kia Ceed (CD, wagon)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5447,
+        0.4661,
+        0.7195,
+        0.5932
+      ],
+      [
+        0.878,
+        0.5339,
+        0.9512,
+        0.6102
+      ]
+    ]
+  },
+  "Q1740747": {
+    "sha256": "6d63542fbc95967969aea0a6f24a411788f41e17dcfbf86745c9b34a7c08710d",
+    "name": "Kia cee'd (ED)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.2927,
+        0.5309,
+        0.4593,
+        0.642
+      ]
+    ]
+  },
+  "Q489832": {
+    "sha256": "a3e420c382270c80fa713c140d5f63ef982afe20ead2bf06a87c183fb72582c2",
+    "name": "Kia Cerato",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5081,
+        0.4397,
+        0.7114,
+        0.6028
+      ]
+    ]
+  },
+  "Q498936": {
+    "sha256": "c5f55dd4517e2a681defac74440d19a756b05e1bf0de9c4d3f70403854f1c57b",
+    "name": "Kia K5 (Optima)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.4593,
+        0.4268,
+        0.622,
+        0.5183
+      ],
+      [
+        0.8211,
+        0.4146,
+        0.8902,
+        0.5
+      ]
+    ]
+  },
+  "Q483342": {
+    "sha256": "005a428c541c9221d6cd4646a1304335bd0d11c8d54b64609a09a6b4cbea0dce",
+    "name": "Kia K7 (Cadenza)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.1748,
+        0.4479,
+        0.3211,
+        0.6771
+      ]
+    ]
+  },
+  "Q483046": {
+    "sha256": "2fc841b995152805556723c9144b905b62f7239cfa88d939fe5634139efb76fa",
+    "name": "Kia Magentis",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5447,
+        0.448,
+        0.7154,
+        0.6
+      ],
+      [
+        0.8943,
+        0.448,
+        0.9431,
+        0.528
+      ]
+    ]
+  },
+  "Q484201": {
+    "sha256": "2fbc684059cd1582d671ecdbd1747234d446d4e2821607cd3ae96cc9d0fb26ed",
+    "name": "Kia Mohave",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.2764,
+        0.4203,
+        0.3821,
+        0.558
+      ]
+    ]
+  },
+  "Q65044174": {
+    "sha256": "ce373528387da500cb6b1a03ac102cdd31b9f0c9344e04b797f8a07ec59addd1",
+    "name": "Kia Seltos",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.3902,
+        0.4207,
+        0.4878,
+        0.7256
+      ]
+    ]
+  },
+  "Q28170697": {
+    "sha256": "31a6a322ae53f7395f42175c866a956ab30d732db9cdeec59f21891f0cc708b5",
+    "name": "Kia Stinger",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.3835,
+        0.6182,
+        0.534,
+        0.7394
+      ],
+      [
+        0.0583,
+        0.6424,
+        0.1456,
+        0.703
+      ]
+    ]
+  },
+  "Q31208577": {
+    "sha256": "3b0bcd5e4fb46135f6a8911f25e82b857dcc79151028bbdff6a651b431b9a3d4",
+    "name": "Kia Stonic",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5407,
+        0.5033,
+        0.6138,
+        0.6755
+      ]
+    ]
+  },
+  "Q482462": {
+    "sha256": "7c366bbc86fae3049ca2c59bab165ee4c7d44d2fffe910a818768915d8978ffe",
+    "name": "Hyundai Getz",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5854,
+        0.5352,
+        0.7317,
+        0.6549
+      ],
+      [
+        0.9187,
+        0.5493,
+        0.9634,
+        0.6338
+      ]
+    ]
+  },
+  "Q483860": {
+    "sha256": "66bb7e409b0170aa7d926166e2479f2f3012f8bacb52e54582de2728ce92bdf6",
+    "name": "Hyundai Grandeur",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.2967,
+        0.5397,
+        0.3902,
+        0.754
+      ]
+    ]
+  },
+  "Q28225793": {
+    "sha256": "69638d83f9001a2b1c682af18971a4efa39f5ea5fc5783e78c3026f347fbc03e",
+    "name": "Hyundai i30 (PD)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5813,
+        0.4919,
+        0.752,
+        0.6452
+      ]
+    ]
+  },
+  "Q107550316": {
+    "sha256": "f12a25390f82b04584064f67d4b299efa2bfbf825d3853a0f9404f831441782f",
+    "name": "Hyundai i30 N",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.2602,
+        0.4634,
+        0.4309,
+        0.626
+      ]
+    ]
+  },
+  "Q483092": {
+    "sha256": "c08f97e24658f6e25c9267e3f8986df701fd8830f1e74b950724b678ec7cd5f1",
+    "name": "Hyundai i40",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.4512,
+        0.4667,
+        0.6341,
+        0.5879
+      ],
+      [
+        0.8862,
+        0.503,
+        0.9228,
+        0.5636
+      ]
+    ]
+  },
+  "Q30322680": {
+    "sha256": "810847811ec0007a279785f273e7656190d423f17b193a5667a00e4aad0bbff3",
+    "name": "Hyundai Kona (SX2)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.3984,
+        0.5479,
+        0.5122,
+        0.7397
+      ]
+    ]
+  },
+  "Q22672404": {
+    "sha256": "572819bf3d80f30f1299c06da14bbc76081540218dd607ec6e8ae3dc32ee3c3d",
+    "name": "Hyundai Ioniq",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.2927,
+        0.4662,
+        0.4837,
+        0.5878
+      ]
+    ]
+  },
+  "Q482697": {
+    "sha256": "f1274cd652b48c7fc125e965bc971e157be8ea8e8a45e34371e8f9c790b8dea2",
+    "name": "Hyundai Terracan",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.3636,
+        0.4667,
+        0.5742,
+        0.6182
+      ],
+      [
+        0.8421,
+        0.4121,
+        0.9139,
+        0.5455
+      ]
+    ]
+  },
+  "Q178581": {
+    "sha256": "ed7a3b9eed36bf5da0523228cd6dc246e9a585e684b4bb3add3bb226cfc77618",
+    "name": "Hyundai Veloster",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.4593,
+        0.475,
+        0.687,
+        0.625
+      ]
+    ]
+  },
+  "Q62381823": {
+    "sha256": "303e03dd0f03c672cbf6d764646778551a4eb232b98fd58002155f520443673d",
+    "name": "Hyundai Venue",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.4818,
+        0.6,
+        0.6091,
+        0.7394
+      ]
+    ]
   }
 }
