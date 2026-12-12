@@ -54,6 +54,8 @@ final class VehiclePhotos {
 
     static String normalize(String s){
         String n=Normalizer.normalize(s.toLowerCase(Locale.ROOT),Normalizer.Form.NFKC);
+        // Fold common Latin brand diacritics without changing Cyrillic letters.
+        n=n.replace("š","s").replace("č","c").replace("ë","e").replace("é","e").replace("ö","o").replace("ü","u");
         n=n.replace("лада","lada").replace("ваз","lada")
             .replace("калина","kalina").replace("веста","vesta").replace("гранта","granta")
             .replace("джили","geely").replace("монджаро","monjaro").replace("монжаро","monjaro")
@@ -61,7 +63,7 @@ final class VehiclePhotos {
         n=n.replaceAll("[^\\p{L}\\p{N}]+"," ").trim().replaceAll(" +"," ");
         n=n.replaceAll("\\bvaz\\b","lada").replaceAll("\\bkalina ii\\b","kalina 2");
         // Common Russian make names, matched as complete words (never model-number substrings).
-        String[][] aliases={{"фольксваген","volkswagen"},{"фольцваген","volkswagen"},{"бмв","bmw"},{"мерседес бенц","mercedes benz"},{"мерседес","mercedes"},{"ауди","audi"},{"шкода","skoda"},{"киа","kia"},{"хендай","hyundai"},{"хёндай","hyundai"},{"хундай","hyundai"},{"хавал","haval"},{"рено","renault"},{"ниссан","nissan"},{"митсубиси","mitsubishi"},{"митсубиши","mitsubishi"},{"шевроле","chevrolet"},{"форд","ford"},{"мазда","mazda"},{"хонда","honda"},{"субару","subaru"},{"сузуки","suzuki"},{"опель","opel"},{"пежо","peugeot"},{"ситроен","citroen"},{"ситроэн","citroen"},{"вольво","volvo"},{"лексус","lexus"},{"чери тигго","chery tiggo"},{"чери","chery"},{"гольф","golf"},{"тигуан","tiguan"},{"поло","polo"},{"солярис","solaris"},{"рио","rio"},{"дастер","duster"},{"логан","logan"},{"октавия","octavia"}};
+        String[][] aliases={{"фольксваген","volkswagen"},{"фольцваген","volkswagen"},{"бмв","bmw"},{"мерседес бенц","mercedes benz"},{"мерседес","mercedes"},{"ауди","audi"},{"шкода","skoda"},{"киа","kia"},{"хендай","hyundai"},{"хёндай","hyundai"},{"хундай","hyundai"},{"хавал","haval"},{"рено","renault"},{"ниссан","nissan"},{"митсубиси","mitsubishi"},{"митсубиши","mitsubishi"},{"шевроле","chevrolet"},{"форд","ford"},{"мазда","mazda"},{"хонда","honda"},{"субару","subaru"},{"сузуки","suzuki"},{"опель","opel"},{"пежо","peugeot"},{"ситроен","citroen"},{"ситроэн","citroen"},{"вольво","volvo"},{"лексус","lexus"},{"чери тигго","chery tiggo"},{"чери","chery"},{"гольф","golf"},{"тигуан","tiguan"},{"поло","polo"},{"солярис","solaris"},{"рио","rio"},{"дастер","duster"},{"логан","logan"},{"октавия","octavia"},{"фокус","focus"},{"мондео","mondeo"},{"фиеста","fiesta"},{"транзит","transit"},{"сивик","civic"},{"цивик","civic"},{"аккорд","accord"},{"кашкай","qashqai"},{"джук","juke"},{"аутлендер","outlander"},{"лансер","lancer"},{"рапид","rapid"},{"суперб","superb"},{"круз","cruze"},{"авео","aveo"},{"лачетти","lacetti"},{"каптива","captiva"},{"сид","ceed"},{"церато","cerato"},{"серато","cerato"},{"спортейдж","sportage"},{"соренто","sorento"},{"селтос","seltos"},{"эльантра","elantra"},{"элантра","elantra"},{"соната","sonata"},{"туссан","tucson"},{"туcсан","tucson"},{"гетц","getz"},{"санта фе","santa fe"},{"рав4","rav4"},{"ленд крузер","land cruiser"},{"ланд крузер","land cruiser"},{"хайлюкс","hilux"},{"пассат","passat"},{"джетта","jetta"},{"туарег","touareg"},{"дачия","dacia"},{"бид","byd"},{"джип","jeep"},{"ленд ровер","land rover"}};
         String padded=" "+n+" ";
         for(String[] pair:aliases)padded=padded.replace(" "+pair[0]+" "," "+pair[1]+" ");
         return padded.trim();
