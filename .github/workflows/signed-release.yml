@@ -44,7 +44,25 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install Pillow==11.3.0
-      - run: python scripts/prepare-vehicle-photos.py
+      - uses: actions/cache/restore@v4
+        id: photos-cache
+        with:
+          path: app/src/main/assets/vehicle-photo-library
+          key: vehicle-photos-v1-${{ runner.os }}-${{ hashFiles('scripts/prepare-vehicle-photos.py', 'scripts/reviewed-headlights.json') }}
+      - if: steps.photos-cache.outputs.cache-hit != 'true'
+        run: |
+          python scripts/prepare-vehicle-photos.py
+          (cd app/src/main/assets/vehicle-photo-library && sha256sum -- *.webp index.json coverage.json > SHA256SUMS)
+      - name: Validate photo library integrity
+        run: |
+          cd app/src/main/assets/vehicle-photo-library
+          sha256sum -c SHA256SUMS --quiet
+          python -c 'import json,pathlib; m=json.load(open("coverage.json")); i=json.load(open("index.json")); assert len(i)==m["photos"]>=500; assert len(m["curatedMasks"])>=34; assert all(pathlib.Path(e["file"]).is_file() for e in i)'
+      - uses: actions/cache/save@v4
+        if: steps.photos-cache.outputs.cache-hit != 'true'
+        with:
+          path: app/src/main/assets/vehicle-photo-library
+          key: ${{ steps.photos-cache.outputs.cache-primary-key }}
       - name: Check release sources
         run: gradle :app:lintRelease --stacktrace
       - name: Build and verify signed APK
