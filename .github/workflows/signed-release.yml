@@ -177,6 +177,14 @@ jobs:
           done
           echo "No successful Android checks found for $GITHUB_SHA"
           exit 1
+      - name: Enforce complete photo and headlight coverage before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID_RUN: ${{ steps.android.outputs.run }}
+        run: |
+          set -euo pipefail
+          gh run download "$ANDROID_RUN" --name MoeAvto-photo-coverage --dir photo-audit
+          python3 scripts/check-release-coverage.py photo-audit/summary.json photo-audit/gaps.json
       - name: Package actual app screenshots and RuStore materials
         env:
           GH_TOKEN: ${{ github.token }}
