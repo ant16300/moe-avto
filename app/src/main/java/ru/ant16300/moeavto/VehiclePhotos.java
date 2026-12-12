@@ -133,7 +133,8 @@ final class VehiclePhotos {
             adapter.clear();
             for(JSONObject e:visible){
                 String year=e.optString("year");
-                adapter.add(e.optString("name")+(year.matches("[0-9]{4}")?" · "+year:""));
+                adapter.add(e.optString("name")+(year.matches("[0-9]{4}")?" · "+year:"")
+                    +(HeadlightPhoto.read(e).isEmpty()?"":" · фары готовы"));
             }
             adapter.notifyDataSetChanged();
             status.setText(visible.isEmpty()?"Совпадений нет. Уточните запрос или добавьте своё фото.":"Найдено: "+visible.size()+" · подтвердите соответствие автомобиля.");
@@ -162,8 +163,18 @@ final class VehiclePhotos {
             Toast.makeText(activity,"Фото не удалось открыть",Toast.LENGTH_LONG).show();return;
         }
         LinearLayout form=activity.fields();
-        ImageView image=new ImageView(activity);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setImageBitmap(bitmap);
+        List<android.graphics.RectF> regions=HeadlightPhoto.read(entry);
+        HeadlightPhoto image=new HeadlightPhoto(activity,bitmap,regions,false);
         image.setContentDescription(entry.optString("name"));form.addView(image,new LinearLayout.LayoutParams(-1,activity.dp(210)));
+        if(!regions.isEmpty()){
+            Button previewLights=new Button(activity);
+            previewLights.setText("Проверить мигание фар");
+            previewLights.setEnabled(android.animation.ValueAnimator.areAnimatorsEnabled());
+            previewLights.setOnClickListener(v->image.preview());
+            form.addView(previewLights);
+        }else{
+            activity.text(form,"Автоматическая разметка фар пока отсутствует. Её можно настроить позже.",13,activity.secondaryColor(),false);
+        }
         activity.text(form,"Это именно ваш кузов и поколение? Проверьте фото перед сохранением.",15,activity.foregroundColor(),true);
         TextView credit=activity.text(form,creditText(entry),12,activity.secondaryColor(),false);
         Linkify.addLinks(credit,Linkify.WEB_URLS);
@@ -171,7 +182,7 @@ final class VehiclePhotos {
         AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(entry.optString("name")).setView(scroll)
             .setNegativeButton("Назад",(d,i)->choose(activity,car))
             .setPositiveButton("Использовать фото",(d,i)->activity.applyCatalogPhoto(car,entry,Base64.encodeToString(bytes,Base64.NO_WRAP))).create();
-        dialog.setOnDismissListener(d->{image.setImageDrawable(null);bitmap.recycle();});
+        dialog.setOnDismissListener(d->{bitmap.recycle();});
         dialog.show();
     }
 
