@@ -29,7 +29,7 @@ public final class ScreenTest {
         GarageStore.Snapshot previous;
         try (GarageStore store = new GarageStore(context)) {
             previous = store.load();
-            JSONArray cars = new JSONArray("[{\"id\":\"a\",\"name\":\"LADA Vesta\",\"type\":\"Легковой\","
+            JSONArray cars = new JSONArray("[{\"id\":\"a\",\"name\":\"Toyota Camry XV70\",\"type\":\"Легковой\","
                     + "\"year\":\"2023\",\"km\":42180},{\"id\":\"b\",\"name\":\"ГАЗель Next\",\"km\":81000}]");
             JSONArray events = new JSONArray("["
                     + "{\"car\":\"a\",\"type\":\"ТО\",\"description\":\"Масло и фильтры\","
@@ -50,7 +50,8 @@ public final class ScreenTest {
         try {
             assertTrue(output.isDirectory() || output.mkdirs());
             activity = launch(instrumentation, context);
-            assertVisible(instrumentation, activity, "LADA Vesta");
+            assertVisible(instrumentation, activity, "Toyota Camry XV70");
+            assertVisible(instrumentation, activity, "Фото-кандидат · Toyota Camry (XV70)");
             screenshot(instrumentation, activity, output, "01-garage-dark.png");
             click(instrumentation, activity, "Журнал");
             assertVisible(instrumentation, activity, "Поделиться отчётом");
@@ -66,7 +67,7 @@ public final class ScreenTest {
                 store.save(fixture.cars, fixture.events, fixture.selected, "light");
             }
             activity = launch(instrumentation, context);
-            assertVisible(instrumentation, activity, "LADA Vesta");
+            assertVisible(instrumentation, activity, "Toyota Camry XV70");
             screenshot(instrumentation, activity, output, "04-garage-light.png");
             click(instrumentation, activity, "Журнал");
             screenshot(instrumentation, activity, output, "05-journal-light.png");
@@ -95,37 +96,12 @@ public final class ScreenTest {
             activity=launch(instrumentation,context);
             assertVisible(instrumentation,activity,"Фото из каталога · "+photo.optString("name"));
             screenshot(instrumentation,activity,output,"06-garage-reviewed-photo.png");
-            captureSilhouetteSheet(instrumentation,context,output);
         } finally {
             if (activity != null) finish(instrumentation, activity);
             try (GarageStore store = new GarageStore(context)) {
                 store.save(previous);
             }
         }
-    }
-
-    private void captureSilhouetteSheet(Instrumentation instrumentation,Context context,File directory) throws Exception {
-        final String[] names={"Лада Калина 2","Geely Monjaro","Toyota Camry XV50","Toyota Camry XV70","Toyota Camry XV80","BMW 3 Series","Audi A4","Volkswagen Golf","Toyota Land Cruiser","Toyota Hilux","Ford Mustang","Unknown custom model"};
-        final int[] years={2014,2023,2015,2019,2024,2020,2020,2017,2021,2021,2020,0};
-        Bitmap sheet=Bitmap.createBitmap(840,720,Bitmap.Config.ARGB_8888);
-        try{
-            instrumentation.runOnMainSync(()->{
-                android.graphics.Canvas canvas=new android.graphics.Canvas(sheet);
-                canvas.drawColor(0xff172732);
-                android.graphics.Paint label=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-                label.setColor(0xffe6f4f3);label.setTextSize(15);
-                for(int i=0;i<names.length;i++){
-                    int x=(i%3)*280,y=(i/3)*180;
-                    GarageArtwork artwork=new GarageArtwork(context,names[i],years[i],"Легковой",true,i==11?"minivan":"");
-                    artwork.layout(0,0,280,140);
-                    canvas.save();canvas.translate(x,y+15);artwork.draw(canvas);canvas.restore();
-                    canvas.drawText(names[i],x+12,y+155,label);
-                }
-            });
-            try(FileOutputStream stream=new FileOutputStream(new File(directory,"07-silhouette-families.png"))){
-                assertTrue(sheet.compress(Bitmap.CompressFormat.PNG,100,stream));
-            }
-        }finally{sheet.recycle();}
     }
 
     private MainActivity launch(Instrumentation instrumentation, Context context) {

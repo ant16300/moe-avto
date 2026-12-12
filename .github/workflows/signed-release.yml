@@ -3,13 +3,18 @@ name: Signed Android APK
 on:
   push:
     branches: [main]
-    paths: ['docs/release-1.1.1.md']
+    paths: ['docs/release-1.1.1.md', 'ci/test-signed-upgrade.py', 'app/src/main/**', '.github/workflows/signed-release.yml']
   workflow_dispatch:
     inputs:
       previous_release_tag:
         description: Published release to install before checking the update
         type: string
         required: false
+        default: v1.1.0
+      publish:
+        description: Publish only after review of photo coverage and screenshots
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,6 +32,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Prepare offline vehicle photo library
+        run: |
+          python3 -m pip install Pillow
+          python3 scripts/prepare-vehicle-photos.py
       - name: Check release sources
         run: gradle :app:lintRelease --stacktrace
       - name: Build and verify signed APK
@@ -126,7 +135,7 @@ jobs:
           if-no-files-found: ignore
   publish_111:
     name: Publish verified 1.1.1 to GitHub Releases
-    if: github.event_name == 'push'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == true
     needs: [release, upgrade]
     permissions:
       contents: write
@@ -167,7 +176,7 @@ jobs:
           set -euo pipefail
           mkdir -p materials/screenshots
           gh run download "$ANDROID_RUN" --name MoeAvto-API-35-screenshots --dir captures
-          for name in 01-garage-dark.png 02-journal-dark.png 03-settings-dark.png 04-garage-light.png 05-journal-light.png; do
+          for name in 01-garage-dark.png 02-journal-dark.png 03-settings-dark.png 04-garage-light.png 05-journal-light.png 06-garage-reviewed-photo.png; do
             cp "captures/$name" materials/screenshots/
           done
           python3 -m pip install Pillow
