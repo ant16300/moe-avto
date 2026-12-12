@@ -121,20 +121,27 @@ def direct_photo(entry):
     result["changes"]="Уменьшение размера и кодирование WebP; визуальный эффект фар."
     return result,webp(data)
 
-def eligible(record):
+def cc0_credit(c):
+    return (c.get("license") in ("CC0", "CC0 1.0")
+            and re.fullmatch(r"https?://creativecommons\.org/publicdomain/zero/1\.0(?:/|/deed\.[A-Za-z-]+)?", str(c.get("license_url",""))) is not None)
+
+def eligible(record, include_cc0=False):
     c=record.get("image_credit") or {}
+    allowed=(LICENSE.fullmatch(str(c.get("license",""))) and LICENSE_URL.fullmatch(str(c.get("license_url",""))))
+    if include_cc0:
+        allowed=cc0_credit(c)
     return (re.fullmatch(r"[A-Za-z0-9_-]+",str(record.get("id","")))
             and re.fullmatch(r"VT\d{2}-b\d+-\d+",str(record.get("img_chunk","")))
             and record.get("image") and record.get("name") and record.get("brand")
-            and compact(c.get("artist")) and LICENSE.fullmatch(str(c.get("license","")))
-            and LICENSE_URL.fullmatch(str(c.get("license_url",""))))
+            and compact(c.get("artist")) and allowed)
 
 def metadata(record):
     c=record["image_credit"]
     title=compact(record["image"],800)
     return dict(id=record["id"],name=compact(record["name"],180),brand=compact(record["brand"],120),
         year=compact(record.get("first_launched"),20),title=title,author=compact(c["artist"],800),
-        license=c["license"],licenseUrl=c["license_url"].replace("http:","https:",1),
+        license="CC0 1.0" if cc0_credit(c) else c["license"],
+        licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/" if cc0_credit(c) else c["license_url"].replace("http:","https:",1),
         source=source_url(title),changes="Уменьшение размера и кодирование WebP; возможна визуальная подсветка фар.")
 
 def get_json(path):
@@ -172,6 +179,7 @@ def main():
     reviewed=json.loads((ROOT / 'scripts/reviewed-headlights.json').read_text(encoding='utf-8'))
     matched_reviewed=set()
     groups=collections.OrderedDict()
+    cc0_groups=collections.OrderedDict()
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
         futures=[executor.submit(get_json,"data/p/"+kind+".json") for kind in TYPES]
         for kind,future in zip(TYPES,futures):
@@ -179,49 +187,55 @@ def main():
                 for record in future.result():
                     if eligible(record):
                         groups.setdefault(record["img_chunk"],[]).append(record)
+                    elif eligible(record,include_cc0=True):
+                        cc0_groups.setdefault(record["img_chunk"],[]).append(record)
             except Exception as error:
                 errors.append({"type":kind,"error":str(error)})
         # Fetch in bounded groups: avoid keeping the entire source image corpus in RAM.
-        chunks=list(groups)
-        for start in range(0,len(chunks),4):
-            if total>=BUDGET:break
-            batch=chunks[start:start+4]
-            jobs=[executor.submit(chunk_data,chunk) for chunk in batch]
-            for chunk,job in zip(batch,jobs):
-                try: images=job.result()
-                except Exception as error:
-                    errors.append({"chunk":chunk,"error":str(error)});continue
-                for record in groups[chunk]:
-                    encoded=images.get(record["id"],"")
-                    prefix="data:image/webp;base64,"
-                    if not isinstance(encoded,str) or not encoded.startswith(prefix):continue
-                    try:
-                        data=base64.b64decode(encoded[len(prefix):],validate=True)
-                        if len(data)>MAX_PHOTO:
-                            data=webp(data)
-                        else:
-                            with Image.open(io.BytesIO(data)) as image:
-                                if image.format!="WEBP" or image.width>1440 or image.height>1440:
-                                    raise ValueError("Unexpected thumbnail format")
-                                image.verify()
-                        item=metadata(record)
-                        review=reviewed.get(item["id"])
-                        if review and hashlib.sha256(data).hexdigest()==review["sha256"]:
-                            item.update(name=review["name"],year=review["year"],
-                                        headlightRegions=review["headlightRegions"])
-                        if add(item,data) and review and item.get("headlightRegions"):
-                            matched_reviewed.add(item["id"])
-                    except (ValueError,OSError) as error:
-                        errors.append({"id":record["id"],"error":str(error)})
+        # Preserve the existing licensed corpus and reviewed photo IDs first.
+        for group in (groups,cc0_groups):
+            chunks=list(group)
+            for start in range(0,len(chunks),4):
+                if total>=BUDGET:break
+                batch=chunks[start:start+4]
+                jobs=[executor.submit(chunk_data,chunk) for chunk in batch]
+                for chunk,job in zip(batch,jobs):
+                    try: images=job.result()
+                    except Exception as error:
+                        errors.append({"chunk":chunk,"error":str(error)});continue
+                    for record in group[chunk]:
+                        encoded=images.get(record["id"],"")
+                        prefix="data:image/webp;base64,"
+                        if not isinstance(encoded,str) or not encoded.startswith(prefix):continue
+                        try:
+                            data=base64.b64decode(encoded[len(prefix):],validate=True)
+                            if len(data)>MAX_PHOTO:
+                                data=webp(data)
+                            else:
+                                with Image.open(io.BytesIO(data)) as image:
+                                    if image.format!="WEBP" or image.width>1440 or image.height>1440:
+                                        raise ValueError("Unexpected thumbnail format")
+                                    image.verify()
+                            item=metadata(record)
+                            review=reviewed.get(item["id"])
+                            if review and hashlib.sha256(data).hexdigest()==review["sha256"]:
+                                item.update(name=review["name"],year=review["year"],
+                                            headlightRegions=review["headlightRegions"])
+                            if add(item,data) and review and item.get("headlightRegions"):
+                                matched_reviewed.add(item["id"])
+                        except (ValueError,OSError) as error:
+                            errors.append({"id":record["id"],"error":str(error)})
     missing_reviewed=sorted(set(reviewed)-matched_reviewed)
     if missing_reviewed:
         raise RuntimeError('Reviewed photo bytes unavailable or changed: '+', '.join(missing_reviewed))
-    if len(records)<500:
-        raise RuntimeError(f"Photo library incomplete: only {len(records)} verified-license candidates; refusing to publish generated asset")
+    brand_counts=collections.Counter(e["brand"] for e in records)
+    if len(records)<2071 or len(brand_counts)<64:
+        raise RuntimeError(f"Photo library regressed: {len(records)} photos, {len(brand_counts)} brands; expected at least 2071 / 64")
     records.sort(key=lambda e:(e["brand"].casefold(),e["name"].casefold(),e["id"]))
     (tmp/"index.json").write_text(json.dumps(records,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     report={"sourceCommit":PIN,"photos":len(records),"brands":len({e["brand"] for e in records}),
-        "photoBytes":total,"curatedMasks":[e["id"] for e in records if e.get("headlightRegions")],
+        "photoBytes":total,"photosByBrand":dict(sorted(brand_counts.items())),
+        "curatedMasks":[e["id"] for e in records if e.get("headlightRegions")],
         "errors":errors,"note":"Model candidates from source metadata, not individually visually verified; user confirms generation."}
     (tmp/"coverage.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     if OUT.exists():shutil.rmtree(OUT)
