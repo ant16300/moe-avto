@@ -25,12 +25,16 @@ errors=[]
 skipped=[]
 sources=set()
 Image.MAX_IMAGE_PIXELS=25_000_000
+def trusted_image_url(url):
+    parsed=urllib.parse.urlsplit(url or "")
+    return parsed.scheme=="https" and parsed.netloc in ("upload.wikimedia.org","thumb.wikimedia.org") and parsed.path.startswith("/wikipedia/")
+
 def eligible(e):
     return (re.fullmatch(r"Q[0-9]+",e.get("id","")) and
             re.fullmatch(r"CC BY(?:-SA)? (?:2\.0|2\.5|3\.0|4\.0)",e.get("license","")) and
             re.fullmatch(r"https?://creativecommons\.org/licenses/(?:by|by-sa)/(?:2\.0|2\.5|3\.0|4\.0)/?",e.get("licenseUrl","")) and
             bool(e.get("author")) and
-            urllib.parse.urlsplit(e.get("thumbnail") or "").netloc=="upload.wikimedia.org" and
+            trusted_image_url(e.get("thumbnail")) and
             urllib.parse.urlsplit(e.get("source") or "").netloc=="commons.wikimedia.org")
 def persist():
     (a.out/"index.json").write_text(json.dumps(accepted,ensure_ascii=False,indent=2),encoding="utf-8")
@@ -44,7 +48,7 @@ for e in entries[:a.limit]:
     try:
         req=urllib.request.Request(e["thumbnail"],headers={"User-Agent":UA})
         with urllib.request.urlopen(req,timeout=40) as response:
-            if urllib.parse.urlsplit(response.geturl()).netloc!="upload.wikimedia.org":
+            if not trusted_image_url(response.geturl()):
                 raise ValueError("Unexpected image host")
             data=response.read(5*1024*1024+1)
         if len(data)>5*1024*1024:

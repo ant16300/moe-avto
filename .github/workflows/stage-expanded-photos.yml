@@ -1,0 +1,34 @@
+name: Stage expanded licensed photo batches
+on:
+  push:
+    branches: [fix/release-upgrade-navigation]
+    paths: ['.github/workflows/stage-expanded-photos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore both verified metadata batches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 49001857046 --name missing-photo-candidates --dir first
+          gh run download 49003053419 --name additional-licensed-photo-candidates --dir next
+          python3 -c 'import json;from pathlib import Path; a=json.loads(Path("first/licensed-candidates.json").read_text())+json.loads(Path("next/licensed-candidates.json").read_text()); Path("candidates.json").write_text(json.dumps(list({e["source"]:e for e in a}.values())))'
+      - run: python3 -m pip install Pillow==11.3.0
+      - name: Stage licensed photo thumbnails for review
+        run: python3 scripts/stage-missing-vehicle-photos.py --candidates candidates.json --out staged --limit 405
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: expanded-photo-review
+          path: staged/
+          if-no-files-found: warn
