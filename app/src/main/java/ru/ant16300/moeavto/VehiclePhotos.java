@@ -52,10 +52,25 @@ final class VehiclePhotos {
 
     static JSONObject suggested(List<JSONObject> entries,String model,String year){
         // Never suggest a random model from a make-only or blank query.
-        if(normalize(model).split(" ").length<2)return null;
+        String query=normalize(model);
+        if(query.split(" ").length<2)return null;
+        // A multi-word make (Land Rover, Alfa Romeo, etc.) is not a model.
+        for(JSONObject e:entries){
+            String brand=normalize(e.optString("brand"));
+            if(!brand.isEmpty()&&query.equals(brand))return null;
+        }
         List<JSONObject> found=matching(entries,model,year);
         if(found.isEmpty())return null;
-        return found.get(0);
+        // Prefer a reviewed lamp layout only among equally ranked model/year matches.
+        // Never sacrifice the name or year match for animation.
+        JSONObject first=found.get(0);
+        String firstName=searchName(first);
+        String firstYear=first.optString("year");
+        for(JSONObject candidate:found){
+            if(firstName.equals(searchName(candidate))&&firstYear.equals(candidate.optString("year"))
+                &&!HeadlightPhoto.read(candidate).isEmpty())return candidate;
+        }
+        return first;
     }
 
     static Bitmap bitmap(Context context,JSONObject entry){
