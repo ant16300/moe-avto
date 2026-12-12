@@ -108,15 +108,18 @@ final class HeadlightPhoto extends View {
     }
     @Override protected void onDraw(Canvas c) {
         super.onDraw(c);
+        drawFrame(c,glow);
+    }
+    void drawFrame(Canvas c,float intensity) {
         if(bitmap.isRecycled()) return;
         paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);
         c.drawBitmap(bitmap,null,image,paint);
         c.save();c.clipRect(image);
-        if(editing && glow<=0) {
+        if(editing && intensity<=0) {
             for(RectF r:regions) outline(c,r);
             if(pending!=null) outline(c,pending);
-        } else if(glow>0) {
-            for(RectF r:regions) illuminate(c,map(r,image));
+        } else if(intensity>0) {
+            for(RectF r:regions) illuminate(c,map(r,image),intensity);
         }
         c.restore();
     }
@@ -126,14 +129,14 @@ final class HeadlightPhoto extends View {
         paint.setColor(0xff78ffbc);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(3);
         c.drawRect(target,paint);paint.setStyle(Paint.Style.FILL);
     }
-    private void illuminate(Canvas c,RectF r) {
+    private void illuminate(Canvas c,RectF r,float intensity) {
         float radius=Math.max(r.width(),r.height())*.95f;
         if(radius<=0)return;
         paint.setColor(Color.WHITE);
         paint.setShader(new RadialGradient(r.centerX(),r.centerY(),radius,
             new int[]{0xcafff9e9,0x55e6f4ff,0x00e6f4ff},new float[]{0f,.35f,1f},Shader.TileMode.CLAMP));
-        paint.setAlpha(Math.round(glow*210));c.drawCircle(r.centerX(),r.centerY(),radius,paint);
-        paint.setShader(null);paint.setColor(0xfffff8eb);paint.setAlpha(Math.round(glow*125));
+        paint.setAlpha(Math.round(intensity*210));c.drawCircle(r.centerX(),r.centerY(),radius,paint);
+        paint.setShader(null);paint.setColor(0xfffff8eb);paint.setAlpha(Math.round(intensity*125));
         c.drawOval(r,paint);paint.setAlpha(255);
     }
     @Override public boolean onTouchEvent(MotionEvent e) {

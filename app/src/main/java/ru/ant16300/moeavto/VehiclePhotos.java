@@ -19,8 +19,12 @@ final class VehiclePhotos {
     static final String CREDIT="photoCredit";
     private static final String[] ROOTS={"vehicle-photo-seed","vehicle-photo-library"};
     private VehiclePhotos(){}
+    private static List<JSONObject> cached;
+    private static final Map<JSONObject,String> LABELS=new IdentityHashMap<>();
+    private static final Map<JSONObject,String> NAMES=new IdentityHashMap<>();
 
-    static List<JSONObject> load(Context context){
+    static synchronized List<JSONObject> load(Context context){
+        if(cached!=null)return cached;
         Map<String,JSONObject> entries=new LinkedHashMap<>();
         for(String root:ROOTS){
             try{
@@ -38,7 +42,48 @@ final class VehiclePhotos {
         }
         List<JSONObject> result=new ArrayList<>(entries.values());
         result.sort(Comparator.comparing(e->e.optString("name"),String.CASE_INSENSITIVE_ORDER));
-        return result;
+        for(JSONObject e:result){
+            LABELS.put(e," "+normalize(e.optString("name")+" "+e.optString("brand")+" "+e.optString("aliases"))+" ");
+            NAMES.put(e,normalize(e.optString("name")));
+        }
+        cached=Collections.unmodifiableList(result);
+        return cached;
+    }
+
+    static JSONObject suggested(List<JSONObject> entries,String model,String year){
+        // Never suggest a random model from a make-only or blank query.
+        String query=normalize(model);
+        if(query.split(" ").length<2)return null;
+        // A multi-word make (Land Rover, Alfa Romeo, etc.) is not a model.
+        for(JSONObject e:entries){
+            String brand=normalize(e.optString("brand"));
+            if(!brand.isEmpty()&&query.equals(brand))return null;
+        }
+        List<JSONObject> found=matching(entries,model,year);
+        if(found.isEmpty())return null;
+        // Prefer a reviewed lamp layout only among equally ranked model/year matches.
+        // Never sacrifice the name or year match for animation.
+        JSONObject first=found.get(0);
+        String firstName=searchName(first);
+        String firstYear=first.optString("year");
+        for(JSONObject candidate:found){
+            if(firstName.equals(searchName(candidate))&&firstYear.equals(candidate.optString("year"))
+                &&!HeadlightPhoto.read(candidate).isEmpty())return candidate;
+        }
+        return first;
+    }
+
+    static Bitmap bitmap(Context context,JSONObject entry){
+        try{
+            byte[] data=read(context,entry.optString("root")+"/"+entry.optString("file"),360*1024);
+            BitmapFactory.Options bounds=new BitmapFactory.Options();
+            bounds.inJustDecodeBounds=true;
+            BitmapFactory.decodeByteArray(data,0,data.length,bounds);
+            if(bounds.outWidth<=0||bounds.outHeight<=0||bounds.outWidth>1440||bounds.outHeight>1440)return null;
+            Bitmap result=BitmapFactory.decodeByteArray(data,0,data.length);
+            if(result!=null&&(result.getWidth()>1440||result.getHeight()>1440)){result.recycle();return null;}
+            return result;
+        }catch(IOException error){return null;}
     }
 
     private static byte[] read(Context c,String path,int limit)throws IOException{
@@ -54,6 +99,9 @@ final class VehiclePhotos {
 
     static String normalize(String s){
         String n=Normalizer.normalize(s.toLowerCase(Locale.ROOT),Normalizer.Form.NFKC);
+        // Strip Latin accents without changing Cyrillic letters such as й and ё.
+        n=Normalizer.normalize(Normalizer.normalize(n,Normalizer.Form.NFD)
+            .replaceAll("([a-z])\\p{M}+", "$1"),Normalizer.Form.NFC);
         n=n.replace("лада","lada").replace("ваз","lada")
             .replace("калина","kalina").replace("веста","vesta").replace("гранта","granta")
             .replace("джили","geely").replace("монджаро","monjaro").replace("монжаро","monjaro")
@@ -61,24 +109,32 @@ final class VehiclePhotos {
         n=n.replaceAll("[^\\p{L}\\p{N}]+"," ").trim().replaceAll(" +"," ");
         n=n.replaceAll("\\bvaz\\b","lada").replaceAll("\\bkalina ii\\b","kalina 2");
         // Common Russian make names, matched as complete words (never model-number substrings).
-        String[][] aliases={{"фольксваген","volkswagen"},{"фольцваген","volkswagen"},{"бмв","bmw"},{"мерседес бенц","mercedes benz"},{"мерседес","mercedes"},{"ауди","audi"},{"шкода","skoda"},{"киа","kia"},{"хендай","hyundai"},{"хёндай","hyundai"},{"хундай","hyundai"},{"хавал","haval"},{"рено","renault"},{"ниссан","nissan"},{"митсубиси","mitsubishi"},{"митсубиши","mitsubishi"},{"шевроле","chevrolet"},{"форд","ford"},{"мазда","mazda"},{"хонда","honda"},{"субару","subaru"},{"сузуки","suzuki"},{"опель","opel"},{"пежо","peugeot"},{"ситроен","citroen"},{"ситроэн","citroen"},{"вольво","volvo"},{"лексус","lexus"},{"чери тигго","chery tiggo"},{"чери","chery"},{"гольф","golf"},{"тигуан","tiguan"},{"поло","polo"},{"солярис","solaris"},{"рио","rio"},{"дастер","duster"},{"логан","logan"},{"октавия","octavia"}};
+        String[][] aliases={{"фольксваген","volkswagen"},{"фольцваген","volkswagen"},{"бмв","bmw"},{"мерседес бенц","mercedes benz"},{"мерседес","mercedes"},{"ауди","audi"},{"шкода","skoda"},{"киа","kia"},{"хендай","hyundai"},{"хёндай","hyundai"},{"хундай","hyundai"},{"хавал","haval"},{"рено","renault"},{"ниссан","nissan"},{"митсубиси","mitsubishi"},{"митсубиши","mitsubishi"},{"шевроле","chevrolet"},{"форд","ford"},{"мазда","mazda"},{"хонда","honda"},{"субару","subaru"},{"сузуки","suzuki"},{"опель","opel"},{"пежо","peugeot"},{"ситроен","citroen"},{"ситроэн","citroen"},{"вольво","volvo"},{"лексус","lexus"},{"чери тигго","chery tiggo"},{"чери","chery"},{"фиат","fiat"},{"дачия","dacia"},{"дасия","dacia"},{"альфа ромео","alfa romeo"},{"сандеро","sandero"},{"степвей","stepway"},{"добло","doblo"},{"альбеа","albea"},{"берлинго","berlingo"},{"ситроен с3","citroen c3"},{"гольф","golf"},{"тигуан","tiguan"},{"поло","polo"},{"солярис","solaris"},{"рио","rio"},{"дастер","duster"},{"логан","logan"},{"октавия","octavia"}};
         String padded=" "+n+" ";
         for(String[] pair:aliases)padded=padded.replace(" "+pair[0]+" "," "+pair[1]+" ");
         return padded.trim();
     }
 
+    private static synchronized String searchLabel(JSONObject e){
+        String label=LABELS.get(e);
+        return label!=null?label:" "+normalize(e.optString("name")+" "+e.optString("brand")+" "+e.optString("aliases"))+" ";
+    }
+    private static synchronized String searchName(JSONObject e){
+        String name=NAMES.get(e);
+        return name!=null?name:normalize(e.optString("name"));
+    }
     static List<JSONObject> matching(List<JSONObject> entries,String query){
         String q=normalize(query);
         List<JSONObject> result=new ArrayList<>();
         if(q.isEmpty())return result;
         String[] words=q.split(" ");
         for(JSONObject e:entries){
-            String label=normalize(e.optString("name")+" "+e.optString("brand")+" "+e.optString("aliases"));
+            String label=searchLabel(e);
             boolean ok=true;
-            for(String word:words)if(!(" "+label+" ").contains(" "+word+" ")){ok=false;break;}
+            for(String word:words)if(!label.contains(" "+word+" ")){ok=false;break;}
             if(ok)result.add(e);
         }
-        result.sort(Comparator.comparingInt(e->normalize(e.optString("name")).equals(q)?0:1));
+        result.sort(Comparator.comparingInt(e->searchName(e).equals(q)?0:1));
         return result;
     }
 
@@ -87,7 +143,8 @@ final class VehiclePhotos {
         List<JSONObject> result=matching(entries,query);
         if(year==null||!year.matches("[0-9]{4}"))return result;
         int target=Integer.parseInt(year);
-        result.sort(Comparator.comparingInt((JSONObject e)->normalize(e.optString("name")).equals(normalize(query))?0:1)
+        String q=normalize(query);
+        result.sort(Comparator.comparingInt((JSONObject e)->searchName(e).equals(q)?0:1)
             .thenComparingInt(e->{
                 String y=e.optString("year");
                 if(!y.matches("[0-9]{4}"))return 10000;
@@ -119,9 +176,10 @@ final class VehiclePhotos {
             }
             status.setText(visible.isEmpty()?"Совпадений нет. Уточните запрос или добавьте своё фото.":"Найдено: "+visible.size()+" · подтвердите соответствие автомобиля.");
         };
+        android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-            public void onTextChanged(CharSequence s,int start,int before,int count){filter.run();}
+            public void onTextChanged(CharSequence s,int start,int before,int count){handler.removeCallbacks(filter);visible.clear();adapter.clear();handler.postDelayed(filter,120);}
             public void afterTextChanged(Editable s){}
         });
         AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Фотографии автомобилей")
@@ -130,14 +188,18 @@ final class VehiclePhotos {
         list.setOnItemClickListener((parent,v,pos,id)->{
             if(pos<visible.size()){JSONObject entry=visible.get(pos);dialog.dismiss();preview(activity,car,entry);}
         });
+        dialog.setOnDismissListener(d->handler.removeCallbacks(filter));
         filter.run();dialog.show();
     }
 
-    private static void preview(MainActivity activity,JSONObject car,JSONObject entry){
+    static void preview(MainActivity activity,JSONObject car,JSONObject entry){
         byte[] bytes;
         try{bytes=read(activity,entry.optString("root")+"/"+entry.optString("file"),360*1024);}
         catch(IOException e){Toast.makeText(activity,"Фото недоступно",Toast.LENGTH_LONG).show();return;}
-        Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+        BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+        BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);
+        Bitmap bitmap=bounds.outWidth>0&&bounds.outHeight>0&&bounds.outWidth<=1440&&bounds.outHeight<=1440
+            ?BitmapFactory.decodeByteArray(bytes,0,bytes.length):null;
         if(bitmap==null||bitmap.getWidth()>1440||bitmap.getHeight()>1440){
             if(bitmap!=null)bitmap.recycle();
             Toast.makeText(activity,"Фото не удалось открыть",Toast.LENGTH_LONG).show();return;

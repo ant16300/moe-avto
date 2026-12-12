@@ -28,7 +28,7 @@ public final class VehiclePhotosTest {
   List<JSONObject> photos=VehiclePhotos.load(c);
   assertTrue(photos.size()>=coverage.getInt("photos"));
   org.json.JSONArray reviewed=coverage.getJSONArray("curatedMasks");
-  assertTrue("Expected at least 34 reviewed library photos",reviewed.length()>=34);
+  assertTrue("Expected at least 208 reviewed library photos",reviewed.length()>=208);
   Map<String,JSONObject> byId=new HashMap<>();
   for(JSONObject entry:photos)byId.put(entry.optString("id"),entry);
   for(int i=0;i<reviewed.length();i++){
@@ -51,6 +51,41 @@ public final class VehiclePhotosTest {
     assertNotNull(name,image);assertTrue(image.getWidth()<=1440);image.recycle();
    }
   }
+ }
+ @Test public void automaticPhotoNeverUsesAnotherModel() throws Exception {
+  List<JSONObject> p=Arrays.asList(new JSONObject().put("name","Toyota Camry XV70").put("year","2017"),
+    new JSONObject().put("name","Toyota Corolla E210").put("year","2018"));
+  assertNull(VehiclePhotos.suggested(p,"Toyota","2019"));
+  assertNull(VehiclePhotos.suggested(p,"Toyota RAV4","2019"));
+  assertEquals("Toyota Camry XV70",VehiclePhotos.suggested(p,"Тойота Камри XV70","2019").optString("name"));
+ }
+ @Test public void makeOnlyDoesNotSelectAnArbitraryPhoto() throws Exception {
+  List<JSONObject> p=Arrays.asList(
+   new JSONObject().put("name","Land Rover Defender").put("brand","Land Rover"),
+   new JSONObject().put("name","Alfa Romeo 75").put("brand","Alfa Romeo"));
+  assertNull(VehiclePhotos.suggested(p,"Land Rover","2020"));
+  assertNull(VehiclePhotos.suggested(p,"Alfa Romeo","1990"));
+  assertEquals("Land Rover Defender",VehiclePhotos.suggested(p,"Land Rover Defender","2020").optString("name"));
+ }
+ @Test public void reviewedLightsNeverOverrideGeneration() throws Exception {
+  JSONObject plain=new JSONObject().put("name","Volkswagen Golf Mk7").put("brand","Volkswagen").put("year","2012");
+  JSONObject reviewed=new JSONObject(plain.toString()).put("headlightRegions",new org.json.JSONArray("[[0.1,0.2,0.3,0.4]]"));
+  JSONObject newer=new JSONObject(reviewed.toString()).put("name","Volkswagen Golf Mk8").put("year","2019");
+  assertSame(reviewed,VehiclePhotos.suggested(Arrays.asList(plain,reviewed,newer),"Volkswagen Golf Mk7","2017"));
+  assertSame(newer,VehiclePhotos.suggested(Arrays.asList(plain,reviewed,newer),"Volkswagen Golf Mk8","2020"));
+ }
+ @Test public void latinAccentsAndRussianNamesAreEquivalent() throws Exception {
+  List<JSONObject> p=Arrays.asList(
+   new JSONObject().put("name","Citroën C3 Aircross").put("brand","Citroën"),
+   new JSONObject().put("name","Fiat Doblò III").put("brand","Fiat"),
+   new JSONObject().put("name","Škoda Octavia").put("brand","Škoda"),
+   new JSONObject().put("name","Toyota Camry").put("brand","Toyota"));
+  assertEquals(1,VehiclePhotos.matching(p,"Citroen C3 Aircross").size());
+  assertEquals(1,VehiclePhotos.matching(p,"Ситроэн C3 Aircross").size());
+  assertEquals(1,VehiclePhotos.matching(p,"Фиат Добло III").size());
+  assertEquals(1,VehiclePhotos.matching(p,"Шкода Октавия").size());
+  assertEquals(1,VehiclePhotos.matching(p,"Тойота Камри").size());
+  assertTrue(VehiclePhotos.matching(p,"Fiat Doblo II").isEmpty());
  }
  @Test public void modelNumbersAreNotSubstringMatches() throws Exception {
   List<JSONObject> p=Arrays.asList(new JSONObject().put("name","Lada 2107").put("brand","Lada"),

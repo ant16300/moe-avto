@@ -1,0 +1,44 @@
+name: Stage all remaining licensed photo candidates
+on:
+  push:
+    branches: [fix/release-upgrade-navigation]
+    paths: ['.github/workflows/stage-remaining-photos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore remaining individually checked licenses
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 49006587095 --name remaining-licensed-candidates --dir remaining
+          python3 -c 'import json;from pathlib import Path;p=Path("remaining/licensed-candidates.json");a=json.loads(p.read_text());assert len(a)==773;print("Licensed candidates:",len(a))'
+      - run: python3 -m pip install Pillow==11.3.0
+      - name: Download candidates sequentially with rate-limit protection
+        run: python3 scripts/stage-missing-vehicle-photos.py --candidates remaining/licensed-candidates.json --out staged --limit 773
+      - name: Report incomplete downloads explicitly
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          counts={p:len(json.loads(Path("staged",p+".json").read_text())) for p in ("index","errors","skipped")}
+          counts["unprocessed"]=773-sum(counts.values())
+          print(counts)
+          Path("staged/stage-summary.json").write_text(json.dumps(counts,indent=2))
+          assert counts["unprocessed"]>=0
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: remaining-photo-review
+          path: staged/
+          if-no-files-found: warn

@@ -33,6 +33,33 @@ public final class HeadlightPhotoTest {
   }
   assertEquals(2,peaks);assertEquals(0f,HeadlightPhoto.intensity(0),0f);assertEquals(0f,HeadlightPhoto.intensity(1),0f);
  }
+ @Test public void renderedPhotoLightsOnlyAtTwoPeaks(){
+  android.app.Instrumentation ins=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+  ins.runOnMainSync(()->{
+   android.graphics.Bitmap source=android.graphics.Bitmap.createBitmap(200,100,android.graphics.Bitmap.Config.ARGB_8888);
+   source.eraseColor(0xff303030);
+   android.graphics.Bitmap out=android.graphics.Bitmap.createBitmap(300,100,android.graphics.Bitmap.Config.ARGB_8888);
+   try {
+    HeadlightPhoto view=new HeadlightPhoto(ins.getTargetContext(),source,Arrays.asList(
+     new RectF(.15f,.4f,.25f,.6f),new RectF(.75f,.4f,.85f,.6f)),false);
+    view.layout(0,0,300,100);
+    for(float phase:new float[]{0f,.17f,.43f,.67f,1f}){
+     out.eraseColor(0xff000000);
+     float intensity=HeadlightPhoto.intensity(phase);
+     view.drawFrame(new android.graphics.Canvas(out),intensity);
+     if(intensity>.9f){
+      assertTrue(android.graphics.Color.red(out.getPixel(90,50))>100);
+      assertTrue(android.graphics.Color.red(out.getPixel(210,50))>100);
+     }else{
+      assertEquals(0xff303030,out.getPixel(90,50));
+      assertEquals(0xff303030,out.getPixel(210,50));
+     }
+     assertEquals("Center body must not flash",0xff303030,out.getPixel(150,50));
+     assertEquals("Light must remain inside image",0xff000000,out.getPixel(10,50));
+    }
+   }finally{source.recycle();out.recycle();}
+  });
+ }
  @Test public void actualOfflineCatalogLoads(){
   android.content.Context context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
   java.util.SortedMap<String,java.util.List<String>> catalog=VehicleCatalog.load(context);
