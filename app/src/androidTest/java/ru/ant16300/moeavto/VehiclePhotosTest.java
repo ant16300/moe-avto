@@ -69,11 +69,12 @@ public final class VehiclePhotosTest {
   java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
   try(java.io.InputStream in=input){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)data.write(b,0,n);}
   JSONObject coverage=new JSONObject(new String(data.toByteArray(),java.nio.charset.StandardCharsets.UTF_8));
-  assertTrue(coverage.getInt("photos")>=500);
+  assertTrue("Photo coverage regressed",coverage.getInt("photos")>=2187);
+  assertTrue("Make coverage regressed",coverage.getInt("brands")>=70);
   List<JSONObject> photos=VehiclePhotos.load(c);
   assertTrue(photos.size()>=coverage.getInt("photos"));
   org.json.JSONArray reviewed=coverage.getJSONArray("curatedMasks");
-  assertTrue("Expected at least 34 reviewed library photos",reviewed.length()>=34);
+  assertTrue("Expected at least 105 reviewed library photos",reviewed.length()>=105);
   Map<String,JSONObject> byId=new HashMap<>();
   for(JSONObject entry:photos)byId.put(entry.optString("id"),entry);
   for(int i=0;i<reviewed.length();i++){
@@ -89,6 +90,25 @@ public final class VehiclePhotosTest {
   for(String name:Arrays.asList("Лада Веста NG","Лада Гранта лифтбек","Хавал Джолион","Рено Дастер","Шкода Октавия","Чери Тигго 7","Лада Нива Тревел","Volkswagen Tiguan II","Volkswagen Tiguan III")){
    assertFalse(name,VehiclePhotos.matching(photos,name).isEmpty());
   }
+  String[][] required={
+   {"audi-a4-b8-sedan","Ауди А4 B8"},
+   {"nissan-qashqai-j11-fl","Ниссан Кашкай J11"},
+   {"mazda-cx5-kf","Мазда СХ-5"},
+   {"skoda-rapid-russia-2017","Шкода Рапид"},
+   {"renault-logan-ii-stepway","Рено Логан Степвей"},
+   {"mitsubishi-outlander-iv","Митсубиси Аутлендер IV"}
+  };
+  for(String[] pair:required){
+   JSONObject photo=byId.get(pair[0]);
+   assertNotNull(pair[0],photo);
+   assertFalse(pair[0],HeadlightPhoto.read(photo).isEmpty());
+   assertTrue(pair[1],VehiclePhotos.matching(photos,pair[1]).stream()
+       .anyMatch(item->pair[0].equals(item.optString("id"))));
+  }
+  assertFalse(VehiclePhotos.matching(photos,"Форд Фокус").isEmpty());
+  assertFalse(VehiclePhotos.matching(photos,"Фольксваген Пассат B9").isEmpty());
+  assertTrue(VehiclePhotos.matching(photos,"Ниссан Кашкай J99").isEmpty());
+  assertTrue(VehiclePhotos.matching(photos,"Ауди А4 B99").isEmpty());
   for(String name:Arrays.asList("Toyota Camry XV70","BMW 3 Series G20","Volkswagen Golf Mk7")){
    JSONObject entry=VehiclePhotos.matching(photos,name).get(0);
    try(java.io.InputStream in=c.getAssets().open(entry.optString("root")+"/"+entry.optString("file"))){
