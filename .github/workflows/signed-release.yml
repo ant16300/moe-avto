@@ -2,7 +2,7 @@ name: Signed Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/release-upgrade-navigation]
     paths: ['docs/release-1.1.1.md', 'ci/test-signed-upgrade.py', 'app/src/main/**', '.github/workflows/signed-release.yml']
   workflow_dispatch:
     inputs:
@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/fix/release-upgrade-navigation' && github.event_name == 'push')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -167,7 +167,7 @@ jobs:
           if-no-files-found: ignore
   publish_111:
     name: Publish verified 1.1.1 to GitHub Releases
-    if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish == true
     needs: [release, upgrade]
     permissions:
       contents: write
