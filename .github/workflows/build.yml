@@ -45,6 +45,13 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16628439760/zip" > "$RUNNER_TEMP/additions.zip"
           fi
           python3 scripts/import-reviewed-photos.py "$RUNNER_TEMP/additions.zip"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate every packaged photo and its metadata
+        run: |
+          python3 -m pip install Pillow==11.3.0
+          python3 scripts/validate-photo-assets.py
       - uses: actions/upload-artifact@v4
         with:
           name: MoeAvto-photo-library

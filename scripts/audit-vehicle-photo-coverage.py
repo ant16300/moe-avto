@@ -48,7 +48,15 @@ def main():
         if status!="reviewed_lamp_candidate":
             gaps.append({"brand":brand,"model":model,"status":status,
                          "candidateIds":[e["id"] for e in candidates]})
-    report={"catalogPairs":len(pairs),"photoEntries":len(ids),"counts":dict(counts),
+    # Flag clearly non-car-oriented makes without changing catalog membership.
+    motorcycle_makes={"harley davidson","yamaha","kawasaki","ducati","ktm","aprilia","husqvarna","moto guzzi","royal enfield","vespa","indian","bajaj","benelli"}
+    rail_makes={"alstom","stadler","bombardier transportation"}
+    review_groups=collections.defaultdict(collections.Counter)
+    for brand,c in stats.items():
+        key=normal(brand)
+        group="motorcycle_oriented_make" if key in motorcycle_makes else "rail_oriented_make" if key in rail_makes else "mixed_or_unclassified"
+        review_groups[group].update(c)
+    report={"reviewGroups":{k:dict(v) for k,v in review_groups.items()},"catalogPairs":len(pairs),"photoEntries":len(ids),"counts":dict(counts),
             "brands":{b:dict(c) for b,c in sorted(stats.items())},
             "note":"Conservative exact make and model token candidates only. Not a verification of body, generation, photograph accuracy or automatic lamp detection. Missing candidates may have alternative spellings."}
     (args.out/"summary.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
