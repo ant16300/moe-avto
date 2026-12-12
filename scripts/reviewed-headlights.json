@@ -741,5 +741,284 @@
         0.528
       ]
     ]
+  },
+  "Q209029": {
+    "sha256": "3ae78ac9dc7ab2545ba8c5719a864c2a7f9f6a8fec5a096396bcdc67252d333f",
+    "name": "Ford Focus Mk IV",
+    "year": "2018",
+    "headlightRegions": [
+      [
+        0.2605,
+        0.4605,
+        0.4605,
+        0.6
+      ]
+    ]
+  },
+  "Q18355800": {
+    "sha256": "793d60454957d153b0c6043fa9e0f24c89b2465771f34892dfd6bebdd80c0c88",
+    "name": "Ford Mondeo 2nd generation (Mk III)",
+    "year": "2001",
+    "headlightRegions": [
+      [
+        0.4421,
+        0.5767,
+        0.6684,
+        0.7209
+      ],
+      [
+        0.9053,
+        0.5116,
+        0.9526,
+        0.6419
+      ]
+    ]
+  },
+  "Q1820473": {
+    "sha256": "046041f54255c0397c18a4bb6e5dc5221f4bb79ef1bd19f0c468d4137ed1429a",
+    "name": "Toyota Land Cruiser (J40)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.6342,
+        0.4651,
+        0.6921,
+        0.5814
+      ],
+      [
+        0.7868,
+        0.4419,
+        0.8263,
+        0.5581
+      ]
+    ]
+  },
+  "Q110903164": {
+    "sha256": "5ad43f8a9eece8156d9bf459d5f559d50276f39b0ba16a016e38a5003789a34a",
+    "name": "Toyota Land Cruiser (J60)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.6132,
+        0.4651,
+        0.6974,
+        0.5674
+      ],
+      [
+        0.8474,
+        0.4605,
+        0.8974,
+        0.5302
+      ]
+    ]
+  },
+  "Q1545536": {
+    "sha256": "9c08ccb8e976d41dc4c755402b8d99c5693f8978b4f7bf6c08cfe6d4022ab884",
+    "name": "Volkswagen Golf Mk1",
+    "year": "1974",
+    "headlightRegions": [
+      [
+        0.0684,
+        0.5442,
+        0.1158,
+        0.6279
+      ],
+      [
+        0.2842,
+        0.5674,
+        0.3368,
+        0.6791
+      ]
+    ]
+  },
+  "Q1393500": {
+    "sha256": "26408d52481c642db518c5c8ffca332417d502f983e997e8111dc27978b7e15d",
+    "name": "Volkswagen Golf Mk2",
+    "year": "1983",
+    "headlightRegions": [
+      [
+        0.0684,
+        0.4651,
+        0.1132,
+        0.5442
+      ],
+      [
+        0.2763,
+        0.5209,
+        0.3368,
+        0.614
+      ]
+    ]
+  },
+  "Q1419308": {
+    "sha256": "9337f7d3a168807d4b5417a3bfa7e21b342cbbe1647e1404e3b5ce6f957cd439",
+    "name": "Volkswagen Golf Mk4",
+    "year": "1997",
+    "headlightRegions": [
+      [
+        0.6553,
+        0.507,
+        0.7842,
+        0.6419
+      ],
+      [
+        0.9316,
+        0.4884,
+        0.9658,
+        0.5907
+      ]
+    ]
+  },
+  "Q1428988": {
+    "sha256": "1c37d38193d4b93b8bb4eed82242d2698b57968f153915243f91d7d1aee0e107",
+    "name": "Volkswagen Golf Mk5",
+    "year": "2003",
+    "headlightRegions": [
+      [
+        0.5816,
+        0.5395,
+        0.7737,
+        0.707
+      ],
+      [
+        0.9237,
+        0.4977,
+        0.9737,
+        0.6279
+      ]
+    ]
+  },
+  "Q14516277": {
+    "sha256": "c456d95effca981dd95a5c2415b12834a8e7d8566247bc14fc2433ef8cb63997",
+    "name": "Volkswagen Golf Rally G60",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.4474,
+        0.5116,
+        0.5842,
+        0.6186
+      ],
+      [
+        0.8211,
+        0.5302,
+        0.9,
+        0.6233
+      ]
+    ]
+  },
+  "Q15305557": {
+    "sha256": "b61f9b34bf3e9799f1a081386b46a4fc806845051ce4d7ac793689b101f769a9",
+    "name": "Volkswagen Golf Sportsvan",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5421,
+        0.5349,
+        0.7211,
+        0.6465
+      ],
+      [
+        0.9053,
+        0.5395,
+        0.9447,
+        0.6326
+      ]
+    ]
+  },
+  "Q1543320": {
+    "sha256": "ee8836bce3cd1041395cb36069da1a880935b20ffc1085697ca69a73e3dc0acf",
+    "name": "Volkswagen Passat B1",
+    "year": "1973",
+    "headlightRegions": [
+      [
+        0.0421,
+        0.5256,
+        0.1132,
+        0.6233
+      ],
+      [
+        0.3132,
+        0.5953,
+        0.4289,
+        0.6977
+      ]
+    ]
+  },
+  "Q30600": {
+    "sha256": "455ea5d6d024a591ae1992273bd4d8e419eee9aadf270a34d3c36e834166b1d5",
+    "name": "Volkswagen Passat B2",
+    "year": "1980",
+    "headlightRegions": [
+      [
+        0.3711,
+        0.5907,
+        0.5579,
+        0.7209
+      ],
+      [
+        0.8605,
+        0.5163,
+        0.95,
+        0.6186
+      ]
+    ]
+  },
+  "Q1785526": {
+    "sha256": "ba6facd5fbc503c888c318a200da87fa1f9204be00ae11647f07be902fa76ede",
+    "name": "Volkswagen Passat B4",
+    "year": "1993",
+    "headlightRegions": [
+      [
+        0.5632,
+        0.586,
+        0.7447,
+        0.6837
+      ],
+      [
+        0.8974,
+        0.507,
+        0.9421,
+        0.6093
+      ]
+    ]
+  },
+  "Q122145519": {
+    "sha256": "5669ad24b125ff34a6716d64ede890bc5024b8b78b24e3472da8c8c4f0e97c4a",
+    "name": "Volkswagen Passat B9",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.2684,
+        0.4884,
+        0.5,
+        0.6233
+      ],
+      [
+        0.0447,
+        0.493,
+        0.1026,
+        0.5767
+      ]
+    ]
+  },
+  "Q6164698": {
+    "sha256": "e8780137ace947b10ae50997a26f568b4f6ab83e2fd6a441fb2bb82c4b363664",
+    "name": "Volkswagen Passat Lingyu",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.4974,
+        0.5116,
+        0.6895,
+        0.6465
+      ],
+      [
+        0.9079,
+        0.4605,
+        0.9579,
+        0.5628
+      ]
+    ]
   }
 }
