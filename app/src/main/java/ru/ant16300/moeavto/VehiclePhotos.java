@@ -97,6 +97,18 @@ final class VehiclePhotos {
         return result;
     }
 
+    // Never overwrite a personal photo or silently assume the generation.
+    static void offer(MainActivity activity,JSONObject car){
+        if(car.has(PhotoSupport.KEY))return;
+        List<JSONObject> matches=matching(load(activity),car.optString("name"),car.optString("year"));
+        if(matches.isEmpty())return;
+        new AlertDialog.Builder(activity).setTitle("Фото автомобиля")
+            .setMessage("Найдены фотографии вашей модели: "+matches.size()+". Проверьте кузов и поколение.")
+            .setPositiveButton("Выбрать фото",(dialog,which)->choose(activity,car))
+            .setNeutralButton("Своё фото",(dialog,which)->activity.pickPhoto("car",car.optString("id")))
+            .setNegativeButton("Позже",null).show();
+    }
+
     static void choose(MainActivity activity,JSONObject car){
         List<JSONObject> all=load(activity);
         LinearLayout form=activity.fields();
