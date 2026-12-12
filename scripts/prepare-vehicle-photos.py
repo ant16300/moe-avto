@@ -17,6 +17,7 @@ import shutil
 import sys
 import time
 import urllib.parse
+import urllib.error
 import urllib.request
 
 from PIL import Image, ImageOps
@@ -63,16 +64,32 @@ CURATED = [
 
 def fetch(url, limit=8*1024*1024):
     last=None
-    for attempt in range(3):
+    for attempt in range(4):
         try:
             request=urllib.request.Request(url,headers={"User-Agent":UA,"Accept":"*/*"})
             with urllib.request.urlopen(request,timeout=35) as response:
                 data=response.read(limit+1)
             if len(data)>limit: raise ValueError("source exceeds limit")
             return data
+        except urllib.error.HTTPError as err:
+            last=err
+            if err.code not in (429, 500, 502, 503, 504): break
+            if attempt==3: break
+            delay=30*(2**attempt)
+            retry=err.headers.get("Retry-After","")
+            if retry:
+                try:
+                    delay=max(delay,int(retry))
+                except ValueError:
+                    from email.utils import parsedate_to_datetime
+                    try: delay=max(delay,parsedate_to_datetime(retry).timestamp()-time.time())
+                    except (ValueError,TypeError,OverflowError): pass
+            if delay>300: break  # Respect longer server-requested pauses; fail closed.
+            print(f"Source HTTP {err.code}; retrying after {delay:.0f} seconds",flush=True)
+            time.sleep(delay)
         except (OSError,ValueError) as err:
             last=err
-            if attempt<2: time.sleep(2**attempt)
+            if attempt<3: time.sleep(2**attempt)
     raise RuntimeError(f"Unable to read {url}: {last}")
 
 def source_url(title):
@@ -142,6 +159,7 @@ def main():
     # Direct photos have visually checked lamp coordinates, bound to verified originals.
     for entry in CURATED:
         try:
+            time.sleep(3)  # Keep requests to Wikimedia sequential and spaced.
             item,photo=direct_photo(entry);add(item,photo)
         except Exception as error:
             errors.append({"id":entry["id"],"error":str(error)})
