@@ -33,6 +33,8 @@ def main():
     p.add_argument("--audit",type=pathlib.Path,default=pathlib.Path("photo-audit/gaps.json"))
     p.add_argument("--out",type=pathlib.Path,default=pathlib.Path("new-photo-candidates"))
     p.add_argument("--limit",type=int,default=200)
+    p.add_argument("--offset",type=int,default=0)
+    p.add_argument("--matches",type=pathlib.Path)
     a=p.parse_args()
     a.out.mkdir(parents=True,exist_ok=True)
     gaps=json.loads(a.audit.read_text())
@@ -44,7 +46,7 @@ def main():
       ?model wdt:P31 wd:Q3231690; wdt:P176 ?make; wdt:P18 ?image.
       SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
     } LIMIT 25000"""
-    raw=get("https://query.wikidata.org/sparql",{"query":query,"format":"json"})
+    raw=get("https://query.wikidata.org/sparql",{"query":query,"format":"json"}) if a.matches is None else {"results":{"bindings":[]}}
     by_title={}
     for row in raw["results"]["bindings"]:
         make=row["makeLabel"]["value"]
@@ -56,11 +58,12 @@ def main():
             if words and words<=set(name.split()):
                 by_title.setdefault(title,{"id":row["model"]["value"].rsplit("/",1)[-1],
                     "brand":gap["brand"],"model":gap["model"],"wikidataLabel":label,"title":title})
-    ordered=sorted(by_title.values(),key=lambda x:(x["brand"],x["model"],x["title"]))
+    ordered=json.loads(a.matches.read_text(encoding="utf-8")) if a.matches else sorted(by_title.values(),key=lambda x:(x["brand"],x["model"],x["title"]))
     (a.out/"model-matches.json").write_text(json.dumps(ordered,ensure_ascii=False,indent=2))
     verified=[]
-    for i in range(0,min(a.limit,len(ordered)),20):
-        batch=ordered[i:min(i+20,a.limit)]
+    upper=min(a.offset+a.limit,len(ordered))
+    for i in range(a.offset,upper,20):
+        batch=ordered[i:min(i+20,upper)]
         lookup={norm(e["title"]):e for e in batch}
         result=get("https://commons.wikimedia.org/w/api.php",{
             "action":"query","prop":"imageinfo","iiprop":"url|extmetadata|sha1",

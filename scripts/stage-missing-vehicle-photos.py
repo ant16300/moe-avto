@@ -22,6 +22,7 @@ a.out.mkdir(parents=True,exist_ok=True)
 entries=json.loads(a.candidates.read_text(encoding="utf-8"))
 accepted=[]
 errors=[]
+skipped=[]
 sources=set()
 Image.MAX_IMAGE_PIXELS=25_000_000
 def eligible(e):
@@ -34,8 +35,10 @@ def eligible(e):
 def persist():
     (a.out/"index.json").write_text(json.dumps(accepted,ensure_ascii=False,indent=2),encoding="utf-8")
     (a.out/"errors.json").write_text(json.dumps(errors,ensure_ascii=False,indent=2),encoding="utf-8")
+    (a.out/"skipped.json").write_text(json.dumps(skipped,ensure_ascii=False,indent=2),encoding="utf-8")
 for e in entries[:a.limit]:
     if not eligible(e) or e["source"] in sources:
+        skipped.append({"id":e.get("id"),"title":e.get("title"),"reason":"invalid metadata or duplicate source","thumbnailHost":urllib.parse.urlsplit(e.get("thumbnail") or "").netloc})
         continue
     sources.add(e["source"])
     try:
@@ -83,4 +86,4 @@ for offset in range(0,len(accepted),24):
         d.text((x+3,y+150),e["id"],fill="black")
         d.text((x+3,y+166),e["name"][:26],fill="black")
     sheet.save(a.out/f"review-{offset//24:03d}.jpg",quality=88)
-print(json.dumps({"licensedPhotosStaged":len(accepted),"errors":len(errors),"includedInRelease":0}))
+print(json.dumps({"licensedPhotosStaged":len(accepted),"errors":len(errors),"skipped":len(skipped),"includedInRelease":0}))

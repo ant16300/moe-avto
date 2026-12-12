@@ -1,0 +1,29 @@
+name: Expand photo candidate licenses
+on:
+  push:
+    branches: [fix/release-upgrade-navigation]
+    paths: ['.github/workflows/expand-photo-candidates.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore identity matches without repeating Wikidata query
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 49001857046 --name missing-photo-candidates --dir previous
+          gh run download 49001107230 --name MoeAvto-photo-coverage --dir photo-audit
+      - name: Verify next 400 individual photo licenses
+        run: python3 scripts/find-missing-vehicle-photos.py --matches previous/model-matches.json --offset 200 --limit 400
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: additional-licensed-photo-candidates
+          path: new-photo-candidates/
+          if-no-files-found: warn
