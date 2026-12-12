@@ -1520,5 +1520,430 @@
         0.7394
       ]
     ]
+  },
+  "Q71291013": {
+    "sha256": "44f62996a20cdc4177d0c84f472f9e643638c578fc333cb709919aae15b4c0ea",
+    "name": "BMW 2 Series Gran Coupe (F44)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.4,
+        0.4778,
+        0.6065,
+        0.6167
+      ],
+      [
+        0.0645,
+        0.4333,
+        0.1129,
+        0.5333
+      ]
+    ]
+  },
+  "Q96026625": {
+    "sha256": "0e1a9e2961628eef801efa170f147c8918661189d791bc48339e704eeb5a6380",
+    "name": "BMW 4 Series (G22)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5677,
+        0.5111,
+        0.7613,
+        0.6167
+      ],
+      [
+        0.9161,
+        0.4889,
+        0.9677,
+        0.5667
+      ]
+    ]
+  },
+  "Q111666207": {
+    "sha256": "140fbc50355b999348e45c4a50dddeb7bbdd76bfc9c7c797d9fa73fbfe8d8ea3",
+    "name": "BMW 7 Series (G70)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.4161,
+        0.5222,
+        0.5258,
+        0.6167
+      ],
+      [
+        0.7258,
+        0.4889,
+        0.8,
+        0.5667
+      ]
+    ]
+  },
+  "Q126371582": {
+    "sha256": "1cf893cbca2a1e316b97bc5f94214d7e7de1ff932f251ca096484cceaaddae84",
+    "name": "BMW 1 Series (F70)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.2613,
+        0.5,
+        0.4516,
+        0.6222
+      ]
+    ]
+  },
+  "Q54867748": {
+    "sha256": "80ab40af8a6ce16a7afe0fbf46c31d872b8fcb13e547288ef849e99c7f03f0d0",
+    "name": "BMW X5 (G05)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.3323,
+        0.4778,
+        0.5484,
+        0.5944
+      ],
+      [
+        0.0613,
+        0.4667,
+        0.1194,
+        0.5389
+      ]
+    ]
+  },
+  "Q126896746": {
+    "sha256": "e90121286ac5302a5f022ae7760b60b8d151a7e25a711fb6eeaaa605cd348b7d",
+    "name": "BMW X3 (G45)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.4452,
+        0.4056,
+        0.6258,
+        0.55
+      ],
+      [
+        0.0581,
+        0.4333,
+        0.1258,
+        0.5222
+      ]
+    ]
+  },
+  "Q112222244": {
+    "sha256": "d6eb1fc5b6d2a7bad41ce209f35cfb721c543e4f79f714f888703d5de189716a",
+    "name": "BMW X1 (U11)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5032,
+        0.4944,
+        0.6839,
+        0.6056
+      ],
+      [
+        0.8581,
+        0.5167,
+        0.9226,
+        0.6111
+      ]
+    ]
+  },
+  "Q55271047": {
+    "sha256": "3e4a5ef62ac3815b5b201771d01693f76016f827d892c12af2282298a49694d3",
+    "name": "BMW X2 (F39)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5645,
+        0.4556,
+        0.7935,
+        0.5889
+      ]
+    ]
+  },
+  "Q56290342": {
+    "sha256": "bda615ef8a924aeab8b6a17e3915cdd9729cea96924c449f6ac3b73a9e505e55",
+    "name": "BMW X5 M (F85)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.3548,
+        0.5,
+        0.6452,
+        0.65
+      ],
+      [
+        0.8032,
+        0.5,
+        0.9032,
+        0.5833
+      ]
+    ]
+  },
+  "Q49384": {
+    "sha256": "6feef01ebf04eee3294ceb0b6393cc52115f8578c6adec7238335420dc3c5abb",
+    "name": "Mercedes-Benz A-Class (W177)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5677,
+        0.5333,
+        0.7161,
+        0.65
+      ],
+      [
+        0.9032,
+        0.5333,
+        0.9548,
+        0.6222
+      ]
+    ]
+  },
+  "Q49386": {
+    "sha256": "735dc2ea8314858f5a19c3b6b57064341c3d1b04fa9568e73ef0968f26e2f8c0",
+    "name": "Mercedes-Benz B-Class (W246)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.3387,
+        0.5278,
+        0.529,
+        0.6944
+      ],
+      [
+        0.0194,
+        0.5222,
+        0.0774,
+        0.6167
+      ]
+    ]
+  },
+  "Q331694": {
+    "sha256": "8c586b3febde83010518d0d615230087774f62b30112744797e1ee913e525a98",
+    "name": "Mercedes-AMG C 43 (W206)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.3613,
+        0.5722,
+        0.5484,
+        0.7
+      ],
+      [
+        0.8645,
+        0.5556,
+        0.9419,
+        0.6611
+      ]
+    ]
+  },
+  "Q108131612": {
+    "sha256": "ca29e4cc7e602d440c08400f5eda04c71ddc425b1d60eef4b142505f61b34f33",
+    "name": "Mercedes-Benz C-Class All-Terrain (S206)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5065,
+        0.5222,
+        0.6806,
+        0.6444
+      ],
+      [
+        0.8839,
+        0.5278,
+        0.9484,
+        0.6389
+      ]
+    ]
+  },
+  "Q324127": {
+    "sha256": "bb5726debd812a53fdd0c714f6afc392e04e609cc7c163d52f7430ae71050374",
+    "name": "Mercedes-Benz E-Class (W214)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.4355,
+        0.4944,
+        0.6419,
+        0.6278
+      ],
+      [
+        0.0419,
+        0.5111,
+        0.1161,
+        0.6
+      ]
+    ]
+  },
+  "Q1128405": {
+    "sha256": "672411275d92b8ce9b41948953fb0d9d25dc704c8a2e529d375b87df2a5e234e",
+    "name": "Mercedes-Maybach GLS 600 (X167 facelift)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.271,
+        0.4722,
+        0.4129,
+        0.5722
+      ],
+      [
+        0.0387,
+        0.4722,
+        0.0935,
+        0.5556
+      ]
+    ]
+  },
+  "Q18164886": {
+    "sha256": "543640449d0d2cf312f2fbc2f7a3dbc1bb2a6bd005dadcef56fa2cffcb8a2a25",
+    "name": "Mercedes-Benz GLB (X244)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.2774,
+        0.4611,
+        0.4484,
+        0.5611
+      ],
+      [
+        0.0613,
+        0.4556,
+        0.1097,
+        0.5278
+      ]
+    ]
+  },
+  "Q20634916": {
+    "sha256": "c88eeb00b41aec70edf4d5e24e8739f9c2a5f0ace2def5274ef8af0a1b4650b1",
+    "name": "Mercedes-Benz GLC with EQ Technology",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5548,
+        0.4833,
+        0.7387,
+        0.5833
+      ],
+      [
+        0.9226,
+        0.4833,
+        0.9742,
+        0.55
+      ]
+    ]
+  },
+  "Q56358220": {
+    "sha256": "bc8da8d3c2026957bd55a3d300e8c1d775daed937fe691cf8e7828e44466238b",
+    "name": "Mercedes-Benz GLE 350 (W166)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5065,
+        0.4,
+        0.7548,
+        0.5778
+      ],
+      [
+        0.9355,
+        0.3778,
+        0.9839,
+        0.4833
+      ]
+    ]
+  },
+  "Q12071648": {
+    "sha256": "28af65786f2009feb77403f4354cdaf605fba05e61a57afbee83a635aa6dba61",
+    "name": "Mercedes-Benz GLE Coupe (C292)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.4645,
+        0.5167,
+        0.6,
+        0.6167
+      ],
+      [
+        0.2645,
+        0.5111,
+        0.3194,
+        0.5889
+      ]
+    ]
+  },
+  "Q667377": {
+    "sha256": "15395a0995ec53196efac86b53530bfb20e6867faf6def79d56337f803f0d892",
+    "name": "Mercedes-Benz GLK-Class (X204)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.2194,
+        0.4833,
+        0.3935,
+        0.6222
+      ],
+      [
+        0.0355,
+        0.4722,
+        0.0806,
+        0.55
+      ]
+    ]
+  },
+  "Q56358410": {
+    "sha256": "363148be213693675a503d58e600889de6f17852e32aafa049ce5a6b8989eef6",
+    "name": "Mercedes-Benz GLS 350 (X166)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.329,
+        0.45,
+        0.4903,
+        0.6
+      ],
+      [
+        0.0677,
+        0.4333,
+        0.1161,
+        0.5278
+      ]
+    ]
+  },
+  "Q63441377": {
+    "sha256": "743b421f7727460e9e83e303537b23b637ab3e0f3d2a8cd223cce8efba10779c",
+    "name": "Mercedes-Benz GLS-Class (X167 facelift)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5323,
+        0.4667,
+        0.671,
+        0.5778
+      ],
+      [
+        0.9581,
+        0.5056,
+        0.9903,
+        0.5889
+      ]
+    ]
+  },
+  "Q345168": {
+    "sha256": "fed7febf47584178113a603849376d949e01d7d029a4ebe98695c2c29d48ce3c",
+    "name": "Mercedes-Benz Vito (W447)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.6097,
+        0.4889,
+        0.7613,
+        0.6611
+      ],
+      [
+        0.9129,
+        0.55,
+        0.9581,
+        0.65
+      ]
+    ]
   }
 }
