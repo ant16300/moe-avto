@@ -99,6 +99,9 @@ final class VehiclePhotos {
 
     static String normalize(String s){
         String n=Normalizer.normalize(s.toLowerCase(Locale.ROOT),Normalizer.Form.NFKC);
+        // Strip Latin accents without changing Cyrillic letters such as й and ё.
+        n=Normalizer.normalize(Normalizer.normalize(n,Normalizer.Form.NFD)
+            .replaceAll("([a-z])\\p{M}+", "$1"),Normalizer.Form.NFC);
         n=n.replace("лада","lada").replace("ваз","lada")
             .replace("калина","kalina").replace("веста","vesta").replace("гранта","granta")
             .replace("джили","geely").replace("монджаро","monjaro").replace("монжаро","monjaro")
@@ -106,7 +109,7 @@ final class VehiclePhotos {
         n=n.replaceAll("[^\\p{L}\\p{N}]+"," ").trim().replaceAll(" +"," ");
         n=n.replaceAll("\\bvaz\\b","lada").replaceAll("\\bkalina ii\\b","kalina 2");
         // Common Russian make names, matched as complete words (never model-number substrings).
-        String[][] aliases={{"фольксваген","volkswagen"},{"фольцваген","volkswagen"},{"бмв","bmw"},{"мерседес бенц","mercedes benz"},{"мерседес","mercedes"},{"ауди","audi"},{"шкода","skoda"},{"киа","kia"},{"хендай","hyundai"},{"хёндай","hyundai"},{"хундай","hyundai"},{"хавал","haval"},{"рено","renault"},{"ниссан","nissan"},{"митсубиси","mitsubishi"},{"митсубиши","mitsubishi"},{"шевроле","chevrolet"},{"форд","ford"},{"мазда","mazda"},{"хонда","honda"},{"субару","subaru"},{"сузуки","suzuki"},{"опель","opel"},{"пежо","peugeot"},{"ситроен","citroen"},{"ситроэн","citroen"},{"вольво","volvo"},{"лексус","lexus"},{"чери тигго","chery tiggo"},{"чери","chery"},{"гольф","golf"},{"тигуан","tiguan"},{"поло","polo"},{"солярис","solaris"},{"рио","rio"},{"дастер","duster"},{"логан","logan"},{"октавия","octavia"}};
+        String[][] aliases={{"фольксваген","volkswagen"},{"фольцваген","volkswagen"},{"бмв","bmw"},{"мерседес бенц","mercedes benz"},{"мерседес","mercedes"},{"ауди","audi"},{"шкода","skoda"},{"киа","kia"},{"хендай","hyundai"},{"хёндай","hyundai"},{"хундай","hyundai"},{"хавал","haval"},{"рено","renault"},{"ниссан","nissan"},{"митсубиси","mitsubishi"},{"митсубиши","mitsubishi"},{"шевроле","chevrolet"},{"форд","ford"},{"мазда","mazda"},{"хонда","honda"},{"субару","subaru"},{"сузуки","suzuki"},{"опель","opel"},{"пежо","peugeot"},{"ситроен","citroen"},{"ситроэн","citroen"},{"вольво","volvo"},{"лексус","lexus"},{"чери тигго","chery tiggo"},{"чери","chery"},{"фиат","fiat"},{"дачия","dacia"},{"дасия","dacia"},{"альфа ромео","alfa romeo"},{"сандеро","sandero"},{"степвей","stepway"},{"добло","doblo"},{"альбеа","albea"},{"берлинго","berlingo"},{"ситроен с3","citroen c3"},{"гольф","golf"},{"тигуан","tiguan"},{"поло","polo"},{"солярис","solaris"},{"рио","rio"},{"дастер","duster"},{"логан","logan"},{"октавия","octavia"}};
         String padded=" "+n+" ";
         for(String[] pair:aliases)padded=padded.replace(" "+pair[0]+" "," "+pair[1]+" ");
         return padded.trim();

@@ -74,6 +74,19 @@ public final class VehiclePhotosTest {
   assertSame(reviewed,VehiclePhotos.suggested(Arrays.asList(plain,reviewed,newer),"Volkswagen Golf Mk7","2017"));
   assertSame(newer,VehiclePhotos.suggested(Arrays.asList(plain,reviewed,newer),"Volkswagen Golf Mk8","2020"));
  }
+ @Test public void latinAccentsAndRussianNamesAreEquivalent() throws Exception {
+  List<JSONObject> p=Arrays.asList(
+   new JSONObject().put("name","Citroën C3 Aircross").put("brand","Citroën"),
+   new JSONObject().put("name","Fiat Doblò III").put("brand","Fiat"),
+   new JSONObject().put("name","Škoda Octavia").put("brand","Škoda"),
+   new JSONObject().put("name","Toyota Camry").put("brand","Toyota"));
+  assertEquals(1,VehiclePhotos.matching(p,"Citroen C3 Aircross").size());
+  assertEquals(1,VehiclePhotos.matching(p,"Ситроэн C3 Aircross").size());
+  assertEquals(1,VehiclePhotos.matching(p,"Фиат Добло III").size());
+  assertEquals(1,VehiclePhotos.matching(p,"Шкода Октавия").size());
+  assertEquals(1,VehiclePhotos.matching(p,"Тойота Камри").size());
+  assertTrue(VehiclePhotos.matching(p,"Fiat Doblo II").isEmpty());
+ }
  @Test public void modelNumbersAreNotSubstringMatches() throws Exception {
   List<JSONObject> p=Arrays.asList(new JSONObject().put("name","Lada 2107").put("brand","Lada"),
    new JSONObject().put("name","Lada 21074").put("brand","Lada"));
