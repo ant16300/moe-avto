@@ -1,0 +1,28 @@
+name: Find missing vehicle photo candidates
+on:
+  push:
+    branches: [fix/release-upgrade-navigation]
+    paths: ['scripts/find-missing-vehicle-photos.py', '.github/workflows/find-missing-photos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore previously measured coverage gaps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 49001107230 --name MoeAvto-photo-coverage --dir photo-audit
+      - name: Match missing cars and verify individual photo license metadata
+        run: python3 scripts/find-missing-vehicle-photos.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: missing-photo-candidates
+          path: new-photo-candidates/
+          if-no-files-found: warn
