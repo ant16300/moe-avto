@@ -3,13 +3,22 @@ name: Signed Android APK
 on:
   push:
     branches: [main]
-    paths: ['docs/release-1.1.1.md']
+    paths:
+      - 'docs/release-1.1.1.md'
+      - 'ci/test-signed-upgrade.py'
+      - '.github/workflows/signed-release.yml'
   workflow_dispatch:
     inputs:
       previous_release_tag:
         description: Published release to install before checking the update
         type: string
         required: false
+        default: 'v1.1.0'
+      publish_release:
+        description: Publish verified release to GitHub only after explicit approval
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -126,7 +135,7 @@ jobs:
           if-no-files-found: ignore
   publish_111:
     name: Publish verified 1.1.1 to GitHub Releases
-    if: github.event_name == 'push'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
     needs: [release, upgrade]
     permissions:
       contents: write
