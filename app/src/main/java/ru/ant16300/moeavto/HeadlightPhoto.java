@@ -127,13 +127,21 @@ final class HeadlightPhoto extends View {
         c.drawRect(target,paint);paint.setStyle(Paint.Style.FILL);
     }
     private void illuminate(Canvas c,RectF r) {
-        float radius=Math.max(r.width(),r.height())*.95f;
-        if(radius<=0)return;
+        // Follow the aspect ratio of the reviewed lamp, rather than painting
+        // a broad circle across the bonnet on slim modern headlights.
+        float rx=r.width()*.72f, ry=r.height()*.82f;
+        if(rx<=0||ry<=0)return;
+        c.save();
+        c.translate(r.centerX(),r.centerY());
+        c.scale(rx,ry);
         paint.setColor(Color.WHITE);
-        paint.setShader(new RadialGradient(r.centerX(),r.centerY(),radius,
-            new int[]{0xcafff9e9,0x55e6f4ff,0x00e6f4ff},new float[]{0f,.35f,1f},Shader.TileMode.CLAMP));
-        paint.setAlpha(Math.round(glow*210));c.drawCircle(r.centerX(),r.centerY(),radius,paint);
-        paint.setShader(null);paint.setColor(0xfffff8eb);paint.setAlpha(Math.round(glow*125));
+        paint.setShader(new RadialGradient(0f,0f,1f,
+            new int[]{0xeafff9e9,0x88e6f4ff,0x00e6f4ff},new float[]{0f,.48f,1f},Shader.TileMode.CLAMP));
+        paint.setAlpha(Math.round(glow*210));c.drawCircle(0f,0f,1f,paint);
+        paint.setShader(null);
+        c.restore();
+        // Keep the photo's original lamp details visible through the core.
+        paint.setColor(0xfffff8eb);paint.setAlpha(Math.round(glow*95));
         c.drawOval(r,paint);paint.setAlpha(255);
     }
     @Override public boolean onTouchEvent(MotionEvent e) {
