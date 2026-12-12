@@ -6,6 +6,10 @@ on:
     paths:
       - 'docs/release-1.1.1.md'
       - 'ci/test-signed-upgrade.py'
+      - 'scripts/prepare-vehicle-photos.py'
+      - 'scripts/reviewed-headlights.json'
+      - 'app/src/main/**'
+      - 'app/build.gradle'
       - '.github/workflows/signed-release.yml'
   workflow_dispatch:
     inputs:
@@ -36,6 +40,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.3.0
+      - run: python scripts/prepare-vehicle-photos.py
       - name: Check release sources
         run: gradle :app:lintRelease --stacktrace
       - name: Build and verify signed APK
@@ -74,6 +83,7 @@ jobs:
           gradle --no-daemon :app:assembleRelease --stacktrace
           apk=app/build/outputs/apk/release/app-release.apk
           bash ci/check-apk.sh "$apk"
+          python3 -c 'import json,sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); p="assets/vehicle-photo-library/"; m=json.loads(z.read(p+"coverage.json")); i=json.loads(z.read(p+"index.json")); assert len(i)==m["photos"]>=500; assert len(m["curatedMasks"])>=34; assert all(p+e["file"] in z.namelist() for e in i); print("Packaged photos:", len(i))' "$apk"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           verified="$("$apksigner" verify --verbose --print-certs "$apk")"
           printf '%s\n' "$verified"
