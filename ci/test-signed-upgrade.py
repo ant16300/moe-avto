@@ -60,6 +60,19 @@ def find(label, *, partial=False, widget=None):
     raise RuntimeError(f"Expected visible element was not found: {label}")
 
 
+def find_with_scroll(label):
+    for attempt in range(5):
+        try:
+            return find(label, widget="android.widget.Button")
+        except RuntimeError:
+            if attempt == 4:
+                raise
+            size = adb("shell", "wm", "size")
+            width, height = map(int, re.findall(r"(\d+)x(\d+)", size)[-1])
+            adb("shell", "input", "swipe", str(width // 2), str(height * 3 // 4),
+                str(width // 2), str(height // 3), "350")
+
+
 def tap(label, *, widget=None):
     node = find(label, widget=widget)
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
@@ -116,19 +129,22 @@ def test_update(previous, candidate):
     fill("Пробег, км", "12345")
     tap("Сохранить")
     find(VEHICLE)
+    # The dashboard action is below the fold on small screens; the journal
+    # has the same entry action immediately under its heading.
+    tap("Журнал")
     tap("Добавить событие")
     fill("Описание", NOTE)
     fill("Общая стоимость, ₽", "4350")
     tap("Сохранить")
-    tap("Журнал")
     find(NOTE, partial=True)
 
     install(candidate, update=True)
     launch()
     tap("Гараж")
     find(VEHICLE)
-    find("Заправка", widget="android.widget.Button")
-    find("Расход", widget="android.widget.Button")
+    # The updated dashboard may place shortcuts below the viewport.
+    find_with_scroll("Заправка")
+    find_with_scroll("Расход")
     tap("Журнал")
     entry = find(NOTE, partial=True)
     price = re.sub(r"\s+", "", entry.get("text", ""))

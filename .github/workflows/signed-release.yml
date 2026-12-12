@@ -3,7 +3,7 @@ name: Signed Android APK
 on:
   push:
     branches: [main]
-    paths: ['docs/release-1.1.1.md']
+    paths: ['docs/release-1.1.1.md', 'ci/test-signed-upgrade.py']
   workflow_dispatch:
     inputs:
       previous_release_tag:
