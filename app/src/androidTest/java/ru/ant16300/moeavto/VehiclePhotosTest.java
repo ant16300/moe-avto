@@ -5,6 +5,51 @@ import org.junit.Test;
 import java.util.*;
 import static org.junit.Assert.*;
 public final class VehiclePhotosTest {
+ @Test public void selectReviewedPhotoAndPersistItsHeadlights() throws Exception {
+  android.app.Instrumentation ins=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+  Context context=ins.getTargetContext();
+  GarageStore.Snapshot previous;
+  try(GarageStore store=new GarageStore(context)){
+   previous=store.load();
+   org.json.JSONArray cars=new org.json.JSONArray();
+   cars.put(new JSONObject().put("id","photo-test").put("name","Toyota Camry XV70")
+    .put("year","2019").put("type","Легковой").put("km",15000));
+   store.save(new GarageStore.Snapshot(cars,new org.json.JSONArray(),0,"dark"));
+  }
+  MainActivity activity=null;
+  try {
+   activity=(MainActivity)ins.startActivitySync(new android.content.Intent(context,MainActivity.class)
+    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+   MainActivity current=activity;
+   ins.runOnMainSync(()->VehiclePhotos.choose(current,current.car()));
+   ins.waitForIdleSync();
+   androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withHint("Марка, модель, поколение"))
+    .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+    .perform(androidx.test.espresso.action.ViewActions.closeSoftKeyboard());
+   androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.is((Object)"Toyota Camry (XV70) · фары готовы"))
+    .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+    .perform(androidx.test.espresso.action.ViewActions.click());
+   androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Проверить мигание фар"))
+    .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+    .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.withEffectiveVisibility(
+       androidx.test.espresso.matcher.ViewMatchers.Visibility.VISIBLE)));
+   androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Использовать фото"))
+    .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+    .perform(androidx.test.espresso.action.ViewActions.click());
+   try(GarageStore store=new GarageStore(context)){
+    JSONObject car=store.load().cars.getJSONObject(0);
+    assertEquals("photo-test",car.getString("id"));
+    assertEquals(15000,car.getInt("km"));
+    assertEquals("Q104541218",car.getJSONObject(VehiclePhotos.CREDIT).getString("id"));
+    assertEquals(2,HeadlightPhoto.read(car).size());
+    android.graphics.Bitmap saved=PhotoSupport.bitmap(car);
+    assertNotNull(saved);saved.recycle();
+   }
+  } finally {
+   if(activity!=null){MainActivity closing=activity;ins.runOnMainSync(closing::finish);ins.waitForIdleSync();}
+   try(GarageStore store=new GarageStore(context)){store.save(previous);}
+  }
+ }
  @Test public void bundledPhotosHaveModelAndCredit(){
   Context c=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
   List<JSONObject> photos=VehiclePhotos.load(c);
