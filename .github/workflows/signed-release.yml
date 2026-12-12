@@ -52,6 +52,13 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16628439760/zip" > "$RUNNER_TEMP/additions.zip"
           fi
           python3 scripts/import-reviewed-photos.py "$RUNNER_TEMP/additions.zip"
+          if git ls-remote --exit-code origin refs/heads/photo-library-expanded-v1 >/dev/null; then
+            git fetch --depth=1 origin refs/heads/photo-library-expanded-v1
+            git show FETCH_HEAD:expanded.zip > "$RUNNER_TEMP/expanded.zip"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16629866213/zip" > "$RUNNER_TEMP/expanded.zip"
+          fi
+          python3 scripts/import-reviewed-expanded-photos.py "$RUNNER_TEMP/expanded.zip"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
