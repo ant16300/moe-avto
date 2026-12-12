@@ -151,6 +151,11 @@ def test_update(previous, candidate):
     fill("Пробег, км", "12345")
     tap("Сохранить")
     find(VEHICLE)
+    # The previous public version can leave the soft keyboard visible after
+    # closing the editor on a compact emulator. Dismiss it only if shown.
+    ime = adb("shell", "dumpsys", "input_method")
+    if re.search(r"\b(?:mInputShown|mIsInputViewShown)=true\b", ime):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
     # The journal tab provides the same event editor without depending on
     # the garage dashboard height or the vehicle artwork.
     tap("Журнал")
