@@ -34,7 +34,13 @@ public final class JournalFlowTest {
             activity = (MainActivity) instrumentation.startActivitySync(new Intent(context, MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             addCar("Лада", "81200");
+            try (GarageStore store = new GarageStore(context)) {
+                assertEquals("First vehicle must be saved before adding the next", 1, store.load().cars.length());
+            }
             addCar("ГАЗ", "12220");
+            try (GarageStore store = new GarageStore(context)) {
+                assertEquals("Second vehicle must be saved", 2, store.load().cars.length());
+            }
             onView(withText("Добавить событие")).perform(scrollTo(), click());
             onView(withHint("Описание")).inRoot(isDialog()).perform(scrollTo(), replaceText("Проверка ТО"));
             onView(withHint("Пробег, км")).inRoot(isDialog()).perform(scrollTo(), replaceText("12000"));
@@ -90,9 +96,19 @@ public final class JournalFlowTest {
 
     private void addCar(String name, String mileage) {
         onView(withText("Добавить автомобиль")).perform(scrollTo(), click());
-        onView(withHint("Марка и модель")).inRoot(isDialog()).perform(scrollTo(), replaceText(name));
+        onView(withHint("Марка и модель")).inRoot(isDialog()).perform(scrollTo(), click(), replaceText(name),
+                new androidx.test.espresso.ViewAction() {
+                    public org.hamcrest.Matcher<android.view.View> getConstraints() {
+                        return isAssignableFrom(android.widget.AutoCompleteTextView.class);
+                    }
+                    public String getDescription() { return "Dismiss suggestions after free-text entry"; }
+                    public void perform(androidx.test.espresso.UiController ui, android.view.View view) {
+                        ((android.widget.AutoCompleteTextView) view).dismissDropDown();
+                        ui.loopMainThreadUntilIdle();
+                    }
+                });
         onView(withHint("Пробег, км")).inRoot(isDialog()).perform(scrollTo(),
-                replaceText(mileage), closeSoftKeyboard());
+                click(), replaceText(mileage), closeSoftKeyboard());
         onView(withText("Сохранить")).inRoot(isDialog()).perform(click());
     }
 }
