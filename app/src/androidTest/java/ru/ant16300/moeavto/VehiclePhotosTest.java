@@ -186,6 +186,39 @@ public final class VehiclePhotosTest {
     assertEquals(HeadlightPhoto.read(entry).size(),HeadlightPhoto.read(saved).size());
     Bitmap bitmap=PhotoSupport.bitmap(saved);assertNotNull(bitmap);bitmap.recycle();
    }
+   // Exercise actual color persistence and encrypted backup, not merely a
+   // synthetic photo string. Keep the ordinary empty-library smoke test fast.
+   byte[] mask=VehiclePaint.loadMask(c,entry);
+   if(mask!=null){
+    byte[] original=imageBytes(entry);
+    Bitmap painted=VehiclePaint.render(original,mask,4);
+    String encoded;
+    try{encoded=PhotoSupport.encode(painted);}finally{painted.recycle();}
+    JSONObject red=new JSONObject(entry.toString()).put("selectedColor","red");
+    ins.runOnMainSync(()->current.applyCatalogPhoto(current.car(),red,encoded));
+    ins.waitForIdleSync();
+    GarageStore.Snapshot snapshot;
+    try(GarageStore store=new GarageStore(c)){snapshot=store.load();}
+    JSONObject saved=snapshot.cars.getJSONObject(0);
+    assertEquals(encoded,saved.getString(PhotoSupport.KEY));
+    assertEquals("red",saved.getJSONObject(VehiclePhotos.CREDIT).getString("selectedColor"));
+    assertEquals(15000,saved.getInt("km"));
+    assertEquals(HeadlightPhoto.encode(HeadlightPhoto.read(entry)).toString(),saved.getJSONArray(HeadlightPhoto.KEY).toString());
+    assertFalse(MainActivity.migrateCatalogHeadlights(c,snapshot.cars));
+    java.io.ByteArrayOutputStream archive=new java.io.ByteArrayOutputStream();
+    BackupArchive.write(archive,snapshot,"artwork-test-password".toCharArray());
+    GarageStore.Snapshot restored=BackupArchive.read(new java.io.ByteArrayInputStream(archive.toByteArray()),"artwork-test-password".toCharArray());
+    JSONObject recovered=restored.cars.getJSONObject(0);
+    assertEquals(encoded,recovered.getString(PhotoSupport.KEY));
+    assertEquals("red",recovered.getJSONObject(VehiclePhotos.CREDIT).getString("selectedColor"));
+    assertEquals(saved.getJSONArray(HeadlightPhoto.KEY).toString(),recovered.getJSONArray(HeadlightPhoto.KEY).toString());
+    assertEquals(15000,recovered.getInt("km"));
+    assertFalse(MainActivity.migrateCatalogHeadlights(c,restored.cars));
+    Bitmap decoded=PhotoSupport.bitmap(recovered);
+    assertNotNull(decoded);decoded.recycle();
+   }else if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("requireArtworkFixture"))){
+    fail("Dedicated artwork fixture must have a valid paint mask");
+   }
   }finally{
    if(activity!=null){MainActivity closing=activity;ins.runOnMainSync(closing::finish);ins.waitForIdleSync();}
    try(GarageStore store=new GarageStore(c)){store.save(previous);}
