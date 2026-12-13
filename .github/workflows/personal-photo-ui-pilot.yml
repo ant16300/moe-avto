@@ -119,6 +119,79 @@ jobs:
                       ins.waitForIdleSync();
                   }
               }
+              @Test public void actualImportPersistsOnlyConfirmedPhotoToTargetCar() throws Exception {
+                  Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+                  Context context=ins.getTargetContext();
+                  GarageStore.Snapshot previous;
+                  JSONObject first=new JSONObject().put("id","first").put("name","Test A").put("type","Легковой").put("km",15000);
+                  JSONObject second=new JSONObject().put("id","second").put("name","Test B").put("type","Легковой").put("km",25000)
+                      .put(HeadlightPhoto.KEY,new org.json.JSONArray().put(new org.json.JSONArray().put(.1).put(.2).put(.3).put(.4)));
+                  try(GarageStore store=new GarageStore(context)){
+                      previous=store.load();
+                      store.save(new GarageStore.Snapshot(new org.json.JSONArray().put(first).put(second),
+                          new org.json.JSONArray(),0,"dark",new org.json.JSONArray()));
+                  }
+                  File selected=new File(context.getCacheDir(),"segmentation-import-test.webp");
+                  MainActivity activity=null;
+                  try{
+                      try(InputStream in=ins.getContext().getAssets().open("segmentation/car.webp");
+                          FileOutputStream out=new FileOutputStream(selected)){
+                          byte[] buffer=new byte[8192];
+                          for(int n;(n=in.read(buffer))!=-1;)out.write(buffer,0,n);
+                      }
+                      activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                      final MainActivity current=activity;
+                      android.net.Uri uri=android.net.Uri.fromFile(selected);
+                      ins.runOnMainSync(()->current.importPhoto(uri,"car","second"));
+                      await("Сохранить");
+                      press("Отмена");
+                      ins.waitForIdleSync();
+                      try(GarageStore store=new GarageStore(context)){
+                          assertFalse(store.load().cars.getJSONObject(1).has(PhotoSupport.KEY));
+                      }
+                      ins.runOnMainSync(()->current.importPhoto(uri,"car","second"));
+                      await("Сохранить");
+                      press("Сохранить");
+                      ins.waitForIdleSync();
+                      String saved;
+                      try(GarageStore store=new GarageStore(context)){
+                          GarageStore.Snapshot snapshot=store.load();
+                          assertEquals(0,snapshot.selected);
+                          assertFalse(snapshot.cars.getJSONObject(0).has(PhotoSupport.KEY));
+                          JSONObject car=snapshot.cars.getJSONObject(1);
+                          assertEquals("second",car.getString("id"));
+                          assertEquals(25000,car.getLong("km"));
+                          assertFalse(car.has(HeadlightPhoto.KEY));
+                          saved=car.getString(PhotoSupport.KEY);
+                          Bitmap cut=PhotoSupport.bitmap(car);
+                          assertNotNull(cut);
+                          try{
+                              int clear=0,opaque=0,w=cut.getWidth(),h=cut.getHeight();
+                              int[] row=new int[w];
+                              for(int y=0;y<h;y++){
+                                  cut.getPixels(row,0,w,0,y,w,1);
+                                  for(int pixel:row){
+                                      if(Color.alpha(pixel)<=15)clear++;
+                                      if(Color.alpha(pixel)>=240)opaque++;
+                                  }
+                              }
+                              assertTrue(clear>w*h/10);
+                              assertTrue(opaque>w*h/10);
+                          }finally{cut.recycle();}
+                      }
+                      ins.runOnMainSync(current::finish);
+                      ins.waitForIdleSync();
+                      activity=null;
+                      activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                      assertEquals(saved,activity.cars.getJSONObject(1).getString(PhotoSupport.KEY));
+                      assertEquals(0,activity.selected);
+                  }finally{
+                      if(activity!=null){final MainActivity current=activity;ins.runOnMainSync(current::finish);}
+                      ins.waitForIdleSync();
+                      selected.delete();
+                      try(GarageStore store=new GarageStore(context)){store.save(previous);}
+                  }
+              }
               private static void press(String text){
                   onView(withText(text)).inRoot(isDialog()).perform(click());
               }
@@ -157,7 +230,7 @@ jobs:
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w -e class ru.ant16300.moeavto.RealSegmentationPreviewTest ru.ant16300.moeavto.test/androidx.test.runner.AndroidJUnitRunner | tee ui-pilot-report/instrumentation.txt
-            grep -Fq 'OK (1 test)' ui-pilot-report/instrumentation.txt
+            grep -Fq 'OK (2 tests)' ui-pilot-report/instrumentation.txt
             adb exec-out run-as ru.ant16300.moeavto cat files/ui-pilot-cutout.png > ui-pilot-report/ui-pilot-cutout.png
             test -s ui-pilot-report/ui-pilot-cutout.png
       - uses: actions/upload-artifact@v4
