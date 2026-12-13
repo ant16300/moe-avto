@@ -760,11 +760,6 @@ public class MainActivity extends Activity {
   String[] types = {"Легковой", "Грузовой", "Мотоцикл", "Прицеп"};
   type.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, types));
   fields.addView(type);
-  text(fields,"Кузов для силуэта (необязательно)",13,secondary,false);
-  Spinner artworkBody=new Spinner(this);
-  artworkBody.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,GarageArtwork.BODY_NAMES));
-  artworkBody.setSelection(existing==null?0:GarageArtwork.bodyPosition(existing.optString(GarageArtwork.BODY_KEY)));
-  fields.addView(artworkBody);
   EditText hours = field(fields, "Моточасы, если известны", true);
   hours.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
   EditText year = field(fields, "Год выпуска", true);
@@ -830,9 +825,7 @@ public class MainActivity extends Activity {
       updated.put("name", model);
       updated.put("type", type.getSelectedItem().toString());
       updated.put("year", productionYear);
-      String bodyId=GarageArtwork.bodyId(artworkBody.getSelectedItemPosition());
-      if(bodyId.isEmpty()||!"Легковой".equals(type.getSelectedItem().toString()))updated.remove(GarageArtwork.BODY_KEY);
-      else updated.put(GarageArtwork.BODY_KEY,bodyId);
+      // Preserve any legacy body metadata in existing records for backup compatibility.
       if (engineHours < 0) updated.remove("hours");
       else updated.put("hours", engineHours);
       updated.put("vin", vin.getText().toString().trim());
