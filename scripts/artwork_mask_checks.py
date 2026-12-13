@@ -1,6 +1,6 @@
 """Shared release and review mask rules. Coordinates follow Android HeadlightPhoto."""
 import math
-from PIL import ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 def pixel_box(region, size):
     w, h = size
@@ -31,3 +31,24 @@ def check_paint_mask(mask, size, regions):
     for region in regions:
         if mask.crop(pixel_box(region,size)).getextrema()[1] != 0:
             raise ValueError("Paint mask overlaps protected headlight region")
+
+def protected_polygons(size, polygons):
+    """Rasterize explicit non-paint geometry as a hard, independent exclusion mask."""
+    protected = Image.new("L", size)
+    draw = ImageDraw.Draw(protected)
+    for polygon in polygons:
+        if len(polygon) < 3:
+            raise ValueError("Invalid protected polygon")
+        draw.polygon([tuple(point) for point in polygon], fill=255)
+    return protected
+
+def protect_details(mask, protected):
+    if mask.mode != "L" or protected.mode != "L" or mask.size != protected.size:
+        raise ValueError("Protected details must match grayscale paint mask")
+    return ImageChops.multiply(mask, ImageChops.invert(protected))
+
+def check_protected_details(mask, protected):
+    if mask.mode != "L" or protected.mode != "L" or mask.size != protected.size:
+        raise ValueError("Protected details must match grayscale paint mask")
+    if ImageChops.multiply(mask, protected).getextrema()[1] != 0:
+        raise ValueError("Paint mask overlaps protected vehicle details")

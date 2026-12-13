@@ -7,7 +7,8 @@ import json
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 import numpy as np
-from artwork_mask_checks import protect_headlights, check_paint_mask
+from artwork_mask_checks import (protect_headlights, check_paint_mask,
+    protected_polygons, protect_details, check_protected_details)
 
 parser = argparse.ArgumentParser()
 parser.add_argument("staged", type=Path)
@@ -42,9 +43,8 @@ if r.get("refineContour"):
 else:
     outline = rough_outline.filter(ImageFilter.GaussianBlur(.6))
 paint = Image.new("L", im.size, 255) if r.get("paintFromRefinedContour") else polygon(r["paint"])
-d = ImageDraw.Draw(paint)
-for hole in r["holes"]:
-    d.polygon([tuple(p) for p in hole], fill=0)
+protected = protected_polygons(im.size, r["holes"])
+paint = protect_details(paint, protected)
 a = np.asarray(im).astype(float)
 luma = a @ np.array([.2126,.7152,.0722])
 chroma = a.max(2)-a.min(2)
@@ -55,6 +55,10 @@ for box in r["repair"]:
     ImageDraw.Draw(repair).rectangle(tuple(box),fill=255)
 addition = (expanded>0)&(base==0)&(np.asarray(repair)>0)&(luma>r.get("repairLuminance",110))&(chroma<38)
 paint = Image.fromarray(np.where(addition,255,base).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.6))
+# Reapply hard exclusions after repair and feathering: neither operation may
+# introduce paint into explicitly protected glazing, tyres, grilles or trim.
+paint = protect_details(paint, protected)
+check_protected_details(paint, protected)
 w,h = r["outputSize"]
 x,y = r["offset"]
 bg = np.empty((h,w,3), np.uint8)
@@ -75,6 +79,9 @@ regions = [[(l+x)/w,(t+y)/h,(right+x)/w,(b+y)/h] for l,t,right,b in r["headlight
 # Remove even partially covered lamp pixels after all repairs and feathering.
 fullmask = protect_headlights(fullmask, regions)
 check_paint_mask(fullmask, (w,h), regions)
+full_protected = Image.new("L",(w,h))
+full_protected.paste(protected,(x,y))
+check_protected_details(fullmask, full_protected)
 args.output.mkdir(parents=True,exist_ok=True)
 background.save(args.output/"white.webp",quality=86)
 fullmask.save(args.output/"paint-mask.png",optimize=True)
@@ -92,6 +99,6 @@ for name,color in colors.items():
     Image.fromarray(output).save(args.output/(name+".webp"),quality=86)
 assert fullmask.getextrema() == (0,255)
 report = {"id":r["id"],"reviewed":False,"rightsVerified":False,"headlightRegions":regions,
-          "sourceSha256":r["sourceSha256"],"files":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in args.output.iterdir() if p.suffix in (".webp",".png")}}
+          "sourceSha256":r["sourceSha256"],"protectedDetailPixels":int(np.count_nonzero(np.asarray(full_protected))),"files":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in args.output.iterdir() if p.suffix in (".webp",".png")}}
 (args.output/"review.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
 print("Unapproved review assets rendered; no APK files modified.")
