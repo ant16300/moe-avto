@@ -67,11 +67,15 @@ def main():
     parser.add_argument("existing",type=Path)
     parser.add_argument("out",type=Path)
     parser.add_argument("--limit",type=int,default=40)
+    parser.add_argument("--exclusions",type=Path,default=Path(__file__).resolve().parents[1]/"docs/artwork-source-exclusions.tsv")
     args=parser.parse_args()
     if not 1<=args.limit<=80: parser.error("limit must be 1–80")
     data=json.loads(args.discovery.read_text(encoding="utf-8"))
     with args.existing.open(encoding="utf-8") as f:
         existing=list(csv.DictReader(f,delimiter="\t"))
+    if args.exclusions.is_file():
+        with args.exclusions.open(encoding="utf-8") as f:
+            existing.extend(csv.DictReader(f,delimiter="\t"))
     rows=select(data["candidates"],existing,args.limit)
     args.out.mkdir(parents=True,exist_ok=True)
     with (args.out/"priority-candidates.tsv").open("w",encoding="utf-8",newline="") as f:
