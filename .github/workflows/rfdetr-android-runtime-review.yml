@@ -130,6 +130,7 @@ jobs:
                   assertTrue("Cannot create target cache: "+cache,cache.isDirectory()||cache.mkdirs());
                   assertTrue("Target application cache not writable: "+cache,cache.canWrite());
                   File model=File.createTempFile("rfdetr-review-", ".onnx",cache);
+                  int mismatches=0;
                   try {
                       MessageDigest sha=MessageDigest.getInstance("SHA-256");
                       long total=0;
@@ -161,15 +162,17 @@ jobs:
                                       long started=SystemClock.elapsedRealtime();
                                       try(OrtSession.Result result=session.run(Collections.singletonMap("input",input))){
                                           Log.i(TAG,"INFERENCE fixture="+fixture+" elapsedMs="+(SystemClock.elapsedRealtime()-started));
-                                          compare(assets,result,fixture,"dets",200*4,new long[]{1,200,4});
-                                          compare(assets,result,fixture,"labels",200*91,new long[]{1,200,91});
-                                          compare(assets,result,fixture,"masks",200*108*108,new long[]{1,200,108,108});
+                                          mismatches+=compare(assets,result,fixture,"dets",200*4,new long[]{1,200,4});
+                                          mismatches+=compare(assets,result,fixture,"labels",200*91,new long[]{1,200,91});
+                                          mismatches+=compare(assets,result,fixture,"masks",200*108*108,new long[]{1,200,108,108});
+                                          compareCarMasks(assets,result,fixture);
                                       }
                                   }
                               }
                           }
                       }
                   }finally{model.delete();}
+                  assertEquals("Total tensor values outside original tolerance",0,mismatches);
               }
               private static FloatBuffer read(AssetManager assets,String file,int count)throws IOException{
                   ByteBuffer b=ByteBuffer.allocateDirect(count*4).order(ByteOrder.LITTLE_ENDIAN);
@@ -183,7 +186,7 @@ jobs:
                   if(b.position()!=count*4)throw new IOException("Truncated tensor "+file);
                   b.flip();return b.asFloatBuffer();
               }
-              private static void compare(AssetManager assets,OrtSession.Result result,String fixture,String name,int count,long[] shape)throws Exception{
+              private static int compare(AssetManager assets,OrtSession.Result result,String fixture,String name,int count,long[] shape)throws Exception{
                   OnnxTensor output=(OnnxTensor)result.get(name).orElseThrow(()->new AssertionError(name));
                   assertArrayEquals(shape,output.getInfo().getShape());
                   FloatBuffer a=output.getFloatBuffer();
@@ -198,7 +201,29 @@ jobs:
                       if(diff>1e-3+1e-3*Math.abs((double)y))failures++;
                   }
                   Log.i(TAG,"PARITY fixture="+fixture+" tensor="+name+" count="+count+" maxAbs="+max+" outsideTolerance="+failures);
-                  assertEquals("Tensor "+fixture+"/"+name,0,failures);
+                  return failures;
+              }
+              // Diagnostic only: compare raw class-3 logits at confidence 0.5
+              // and corresponding native-resolution masks before postprocessing.
+              // This is not a replacement for the strict raw tensor gate.
+              private static void compareCarMasks(AssetManager assets,OrtSession.Result result,String fixture)throws Exception{
+                  FloatBuffer labels=((OnnxTensor)result.get("labels").get()).getFloatBuffer();
+                  FloatBuffer expectedLabels=read(assets,fixture+"-labels.bin",200*91);
+                  FloatBuffer masks=((OnnxTensor)result.get("masks").get()).getFloatBuffer();
+                  FloatBuffer expectedMasks=read(assets,fixture+"-masks.bin",200*108*108);
+                  int disagreements=0,desktopCars=0,androidCars=0;
+                  for(int q=0;q<200;q++){
+                      boolean a=labels.get(q*91+3)>0,b=expectedLabels.get(q*91+3)>0;
+                      if(a)androidCars++;if(b)desktopCars++;if(a!=b)disagreements++;
+                      if(!a&&!b)continue;
+                      int intersection=0,union=0;
+                      for(int i=0;i<108*108;i++){
+                          boolean x=masks.get(q*108*108+i)>0,y=expectedMasks.get(q*108*108+i)>0;
+                          if(x&&y)intersection++;if(x||y)union++;
+                      }
+                      Log.i(TAG,"CAR_MASK fixture="+fixture+" query="+q+" desktop="+b+" android="+a+" lowResIoU="+(union==0?1.:((double)intersection/union)));
+                  }
+                  Log.i(TAG,"CAR_LOGITS fixture="+fixture+" desktop="+desktopCars+" android="+androidCars+" disagreements="+disagreements);
               }
           }
           JAVA
