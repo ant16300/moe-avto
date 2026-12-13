@@ -144,7 +144,7 @@ public final class VehiclePhotosTest {
    activity=(MainActivity)ins.startActivitySync(new android.content.Intent(c,MainActivity.class)
     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
    ins.waitForIdleSync();
-   androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Условная иллюстрация · не фото модели"))
+   androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Фото автомобиля пока не добавлено"))
     .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
    try(GarageStore store=new GarageStore(c)){
     JSONObject car=store.load().cars.getJSONObject(0);
