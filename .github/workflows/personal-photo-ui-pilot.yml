@@ -50,6 +50,14 @@ jobs:
           source=root/name
           assert hashlib.sha256(source.read_bytes()).hexdigest()==row["previewSha256"]
           shutil.copyfile(source,"app/src/androidTest/assets/segmentation/car.webp")
+          staged=[r for r in rows if r.get("status")=="staged_unreviewed"]
+          assert len(staged)==4
+          for i,r in enumerate(staged):
+              name=r["preview"]
+              assert Path(name).name==name
+              source=root/name
+              assert hashlib.sha256(source.read_bytes()).hexdigest()==r["previewSha256"]
+              shutil.copyfile(source,f"app/src/androidTest/assets/segmentation/sample-{i}.webp")
           PY
           cat > app/src/androidTest/java/ru/ant16300/moeavto/RealSegmentationPreviewTest.java <<'JAVA'
           package ru.ant16300.moeavto;
@@ -193,6 +201,42 @@ jobs:
                       try(GarageStore store=new GarageStore(context)){store.save(previous);}
                   }
               }
+              @Test public void actualModelReviewMultiplePhotos() throws Exception {
+                  Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+                  Context context=ins.getTargetContext();
+                  PhotoSupport.BackgroundRemover processor=PhotoBackground.create(context);
+                  assertNotNull(processor);
+                  for(int i=0;i<4;i++){
+                      Bitmap source;
+                      try(InputStream in=ins.getContext().getAssets().open("segmentation/sample-"+i+".webp")){
+                          source=BitmapFactory.decodeStream(in);
+                      }
+                      assertNotNull(source);
+                      Bitmap cut=null;
+                      try{
+                          long start=SystemClock.elapsedRealtime();
+                          cut=processor.remove(source);
+                          long elapsed=SystemClock.elapsedRealtime()-start;
+                          android.util.Log.i("PhotoReview","sample="+i+" elapsedMs="+elapsed+" output="+(cut!=null));
+                          if(cut!=null){
+                              assertEquals(source.getWidth(),cut.getWidth());
+                              assertEquals(source.getHeight(),cut.getHeight());
+                              assertTrue(cut.hasAlpha());
+                          }
+                          // Preserve rejected photos for review as well, without pretending
+                          // that a rejected mask is a successful cutout.
+                          try(FileOutputStream out=new FileOutputStream(new File(context.getFilesDir(),"review-"+i+".png"))){
+                              assertTrue((cut==null?source:cut).compress(Bitmap.CompressFormat.PNG,100,out));
+                          }
+                          try(FileOutputStream out=new FileOutputStream(new File(context.getFilesDir(),"review-"+i+".txt"))){
+                              out.write(("maskReturned="+(cut!=null)+" elapsedMs="+elapsed+"\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                          }
+                      }finally{
+                          if(cut!=null&&cut!=source)cut.recycle();
+                          source.recycle();
+                      }
+                  }
+              }
               private static void press(String text){
                   onView(withText(text)).inRoot(isDialog()).perform(click());
               }
@@ -231,9 +275,15 @@ jobs:
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w -e class ru.ant16300.moeavto.RealSegmentationPreviewTest ru.ant16300.moeavto.test/androidx.test.runner.AndroidJUnitRunner | tee ui-pilot-report/instrumentation.txt
-            grep -Fq 'OK (2 tests)' ui-pilot-report/instrumentation.txt
+            grep -Fq 'OK (3 tests)' ui-pilot-report/instrumentation.txt
             adb exec-out run-as ru.ant16300.moeavto cat files/ui-pilot-cutout.png > ui-pilot-report/ui-pilot-cutout.png
             test -s ui-pilot-report/ui-pilot-cutout.png
+            for i in 0 1 2 3; do
+              adb exec-out run-as ru.ant16300.moeavto cat files/review-$i.png > ui-pilot-report/review-$i.png
+              adb exec-out run-as ru.ant16300.moeavto cat files/review-$i.txt > ui-pilot-report/review-$i.txt
+              test -s ui-pilot-report/review-$i.png
+              test -s ui-pilot-report/review-$i.txt
+            done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
