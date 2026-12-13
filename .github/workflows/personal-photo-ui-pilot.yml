@@ -6,6 +6,7 @@ on:
       - fix/artwork-source-integrity
       - fix/offline-photo-integration
       - fix/photo-native-final-test
+      - fix/conservative-mask-refinement
     paths:
       - '.github/workflows/personal-photo-ui-pilot.yml'
 permissions:
@@ -276,6 +277,8 @@ jobs:
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w -e class ru.ant16300.moeavto.RealSegmentationPreviewTest ru.ant16300.moeavto.test/androidx.test.runner.AndroidJUnitRunner | tee ui-pilot-report/instrumentation.txt
             grep -Fq 'OK (3 tests)' ui-pilot-report/instrumentation.txt
+            adb shell am instrument -w -e class ru.ant16300.moeavto.PersonalPhotoMaskTest ru.ant16300.moeavto.test/androidx.test.runner.AndroidJUnitRunner | tee ui-pilot-report/mask-tests.txt
+            grep -Fq 'OK (3 tests)' ui-pilot-report/mask-tests.txt
             adb exec-out run-as ru.ant16300.moeavto cat files/ui-pilot-cutout.png > ui-pilot-report/ui-pilot-cutout.png
             test -s ui-pilot-report/ui-pilot-cutout.png
             adb exec-out run-as ru.ant16300.moeavto cat files/review-0.png > ui-pilot-report/review-0.png
