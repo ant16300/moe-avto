@@ -104,7 +104,7 @@ src = np.array(background.convert("RGB")).astype(float)
 alpha = np.array(fullmask).astype(float)[...,None]/255
 light = (src[:,:,0]*.2126+src[:,:,1]*.7152+src[:,:,2]*.0722)/255
 shading = np.minimum(1,light/.90)[...,None]
-highlight = np.maximum(0,(light-.90)/.10)[...,None]*.65
+highlight = np.maximum(0,(light-.90)/.10)[...,None]*.28
 colors = {"black":[41,43,46],"gray":[120,125,131],"silver":[190,196,202],"red":[184,34,50],"blue":[35,86,162],"green":[56,103,75]}
 for name,color in colors.items():
     target = np.rint(np.array(color)*shading)

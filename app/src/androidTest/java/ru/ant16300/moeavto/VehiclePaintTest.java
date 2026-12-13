@@ -21,6 +21,19 @@ public final class VehiclePaintTest {
         }finally{painted.recycle();mask.recycle();base.recycle();}
     }
 
+    @Test public void brightBodyPaintRetainsSelectedHue(){
+        int red=0xffb82232;
+        int bright=VehiclePaint.paintPixel(Color.WHITE,red,255);
+        int mid=VehiclePaint.paintPixel(0xffe6e6e6,red,255);
+        int dark=VehiclePaint.paintPixel(0xff808080,red,255);
+        assertTrue(Color.red(bright)>Color.red(mid));
+        assertTrue(Color.red(mid)>Color.red(dark));
+        assertTrue(Color.red(bright)-Color.green(bright)>=100);
+        assertTrue(Color.green(bright)<110);
+        assertEquals(Color.WHITE,VehiclePaint.paintPixel(Color.WHITE,red,0));
+        assertEquals(128,Color.alpha(VehiclePaint.paintPixel(0x80ffffff,red,255)));
+    }
+
     @Test public void actualArtworkRendersAllColorsAndProtectsUnpaintedPixels() throws Exception {
         android.content.Context context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
         java.util.List<org.json.JSONObject> entries=VehiclePhotos.load(context);

@@ -93,7 +93,8 @@ final class VehiclePaint {
         float light=(.2126f*Color.red(original)+.7152f*Color.green(original)+.0722f*Color.blue(original))/255f;
         // White base provides luminance; retain dark contours and bright specular reflections.
         float shading=Math.min(1f,light/.90f);
-        float highlight=Math.max(0f,(light-.90f)/.10f)*.65f;
+        // Limit neutral mixing so bright paint remains the selected body color.
+        float highlight=Math.max(0f,(light-.90f)/.10f)*.28f;
         int r=mix(Math.round(Color.red(target)*shading),255,highlight);
         int g=mix(Math.round(Color.green(target)*shading),255,highlight);
         int b=mix(Math.round(Color.blue(target)*shading),255,highlight);
