@@ -1,0 +1,95 @@
+package ru.ant16300.moeavto;
+
+import android.app.Instrumentation;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.os.SystemClock;
+import androidx.test.platform.app.InstrumentationRegistry;
+import org.junit.Test;
+import org.json.JSONObject;
+import java.util.concurrent.atomic.AtomicReference;
+import static org.junit.Assert.*;
+import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.matcher.ViewMatchers.*;
+import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+import static androidx.test.espresso.action.ViewActions.click;
+import static androidx.test.espresso.assertion.ViewAssertions.matches;
+
+public final class PersonalPhotoPreviewTest {
+    @Test public void previewRequiresConsentAndCanReturnToOriginal() throws Exception {
+        exercise(false);
+    }
+    @Test public void failedProcessorKeepsOriginalAvailable() throws Exception {
+        exercise(true);
+    }
+
+    private void exercise(boolean fail) throws Exception {
+        Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+        Context context=ins.getTargetContext();
+        Bitmap original=Bitmap.createBitmap(120,80,Bitmap.Config.ARGB_8888);
+        original.eraseColor(Color.WHITE);
+        final String encoded;
+        try{encoded=PhotoSupport.encodeArtwork(original);}finally{original.recycle();}
+        AtomicReference<String> saved=new AtomicReference<>();
+        MainActivity activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{
+            ins.runOnMainSync(()->PhotoSupport.confirmPersonalPhoto(activity,encoded,saved::set,source->{
+                if(fail)throw new java.io.IOException("Test failure");
+                Bitmap output=Bitmap.createBitmap(source.getWidth(),source.getHeight(),Bitmap.Config.ARGB_8888);
+                output.eraseColor(Color.TRANSPARENT);
+                android.graphics.Paint paint=new android.graphics.Paint();
+                paint.setColor(Color.WHITE);
+                new android.graphics.Canvas(output).drawRect(30,20,90,60,paint);
+                return output;
+            }));
+            press("Удалить фон");
+            if(fail){
+                await("Удалить фон",true);
+                assertNull(saved.get());
+                press("Использовать фото");
+                assertEquals(encoded,saved.get());
+            }else{
+                await("К исходному фото",true);
+                assertNull(saved.get());
+                press("К исходному фото");
+                assertNull(saved.get());
+                press("Удалить фон");
+                await("Использовать результат",true);
+                assertNull(saved.get());
+                press("Использовать результат");
+                assertNotNull(saved.get());
+                assertNotEquals(encoded,saved.get());
+                Bitmap result=PhotoSupport.bitmap(new JSONObject().put(PhotoSupport.KEY,saved.get()));
+                assertNotNull(result);
+                try{
+                    assertEquals(0,Color.alpha(result.getPixel(0,0)));
+                    assertEquals(255,Color.alpha(result.getPixel(60,40)));
+                }finally{result.recycle();}
+            }
+        }finally{
+            ins.runOnMainSync(activity::finish);
+            ins.waitForIdleSync();
+        }
+    }
+
+    private static void press(String text){
+        onView(withText(text)).inRoot(isDialog()).perform(click());
+    }
+    private static void await(String text,boolean enabled){
+        long deadline=SystemClock.uptimeMillis()+10000;
+        AssertionError last=null;
+        do{
+            try{
+                onView(withText(text)).inRoot(isDialog()).check(matches(
+                    enabled?isEnabled():isDisplayed()));
+                return;
+            }catch(AssertionError e){last=e;}
+            catch(androidx.test.espresso.NoMatchingViewException ignored){}
+            SystemClock.sleep(100);
+        }while(SystemClock.uptimeMillis()<deadline);
+        throw new AssertionError("Dialog control not ready: "+text,last);
+    }
+}
