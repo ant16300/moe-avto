@@ -1,7 +1,7 @@
 name: Android build
 on:
   push:
-    branches: [main, feature/garage-headlight-greeting, fix/offline-photo-integration, fix/photo-processing-lifecycle]
+    branches: [main, feature/garage-headlight-greeting, fix/offline-photo-integration, fix/photo-processing-lifecycle, fix/garage-combined-validation]
   pull_request:
     branches: [main]
   workflow_dispatch:
