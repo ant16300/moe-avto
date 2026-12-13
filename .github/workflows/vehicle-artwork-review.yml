@@ -27,6 +27,8 @@ jobs:
       - run: python scripts/stage-cc0-vehicle-candidates.py
       - name: Reproduce hash-pinned prototype and test protected headlight pixels
         run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/camry-xv10-us.json artwork-review/rendered/camry-xv10
+      - name: Reproduce Granta Drive Active review (not approved for release)
+        run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/granta-drive-active.json artwork-review/rendered/granta-drive-active
       - uses: actions/upload-artifact@v4
         if: always()
         with:
