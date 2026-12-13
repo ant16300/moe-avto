@@ -40,7 +40,7 @@ final class PhotoSupport {
                 || options.outWidth > 32000 || options.outHeight > 32000) {
             throw new IOException("Unsupported image");
         }
-        int exifRotation = ImageOrientation.rotation(resolver, source);
+        int exifOrientation = ImageOrientation.read(resolver, source);
         options.inJustDecodeBounds = false;
         options.inSampleSize = importSampleSize(options.outWidth,options.outHeight);
         Bitmap sourceBitmap;
@@ -57,13 +57,11 @@ final class PhotoSupport {
                         Math.max(1, sourceBitmap.getWidth() * MAX_EDGE / longest),
                         Math.max(1, sourceBitmap.getHeight() * MAX_EDGE / longest), true);
             }
-            if (exifRotation != 0) {
-                android.graphics.Matrix transform = new android.graphics.Matrix();
-                transform.postRotate(exifRotation);
-                Bitmap rotated = Bitmap.createBitmap(resized, 0, 0,
-                        resized.getWidth(), resized.getHeight(), transform, true);
-                if (rotated != resized && resized != sourceBitmap) resized.recycle();
-                resized = rotated;
+            android.graphics.Matrix transform=ImageOrientation.transform(exifOrientation);
+            if (!transform.isIdentity()) {
+                Bitmap rotated=Bitmap.createBitmap(resized,0,0,resized.getWidth(),resized.getHeight(),transform,true);
+                if(rotated!=resized&&resized!=sourceBitmap)resized.recycle();
+                resized=rotated;
             }
             return encodeArtwork(resized);
         } finally {
