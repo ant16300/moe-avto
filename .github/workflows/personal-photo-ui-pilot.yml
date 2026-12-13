@@ -8,6 +8,7 @@ on:
       - fix/photo-native-final-test
       - fix/conservative-mask-refinement
       - fix/remove-stock-photo-assets
+      - fix/personal-photo-dashboard-review
     paths:
       - '.github/workflows/personal-photo-ui-pilot.yml'
 permissions:
@@ -239,6 +240,77 @@ jobs:
                       }
                   }
               }
+              @Test public void actualCutoutAppearsOnSelectedCarDashboardAndSurvivesReopen() throws Exception {
+                  Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+                  Context context=ins.getTargetContext();
+                  GarageStore.Snapshot previous;
+                  JSONObject car=new JSONObject().put("id","dashboard-review").put("name","Renault Logan")
+                      .put("type","Легковой").put("year","2021").put("km",34567);
+                  try(GarageStore store=new GarageStore(context)){
+                      previous=store.load();
+                      store.save(new GarageStore.Snapshot(new org.json.JSONArray().put(car),
+                          new org.json.JSONArray(),0,"dark",new org.json.JSONArray()));
+                  }
+                  File selected=File.createTempFile("dashboard-review-",".webp",context.getCacheDir());
+                  MainActivity activity=null;
+                  try{
+                      try(InputStream in=ins.getContext().getAssets().open("segmentation/car.webp");
+                          FileOutputStream out=new FileOutputStream(selected)){
+                          byte[] buffer=new byte[8192];
+                          for(int n;(n=in.read(buffer))!=-1;)out.write(buffer,0,n);
+                      }
+                      activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class)
+                          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                      final MainActivity current=activity;
+                      android.net.Uri uri=android.net.Uri.fromFile(selected);
+                      ins.runOnMainSync(()->current.importPhoto(uri,"car","dashboard-review"));
+                      await("Сохранить");
+                      press("Сохранить");
+                      ins.waitForIdleSync();
+                      onView(withContentDescription("Фото автомобиля")).check(matches(isDisplayed()));
+                      String saved;
+                      try(GarageStore store=new GarageStore(context)){
+                          JSONObject stored=store.load().cars.getJSONObject(0);
+                          assertEquals("dashboard-review",stored.getString("id"));
+                          assertEquals(34567,stored.getLong("km"));
+                          assertFalse(stored.has(VehiclePhotos.CREDIT));
+                          assertFalse(stored.has(HeadlightPhoto.KEY));
+                          saved=stored.getString(PhotoSupport.KEY);
+                          Bitmap image=PhotoSupport.bitmap(stored);
+                          assertNotNull(image);
+                          try{assertNotNull(HeadlightPhoto.transparentBounds(image));}
+                          finally{image.recycle();}
+                      }
+                      captureDashboard(ins,context,"dashboard-personal-dark.png");
+                      ins.runOnMainSync(current::finish);
+                      ins.waitForIdleSync();
+                      activity=null;
+                      try(GarageStore store=new GarageStore(context)){
+                          GarageStore.Snapshot snapshot=store.load();
+                          store.save(new GarageStore.Snapshot(snapshot.cars,snapshot.events,
+                              snapshot.selected,"light",snapshot.notebook));
+                      }
+                      activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class)
+                          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                      ins.waitForIdleSync();
+                      assertEquals(saved,activity.car().getString(PhotoSupport.KEY));
+                      onView(withContentDescription("Фото автомобиля")).check(matches(isDisplayed()));
+                      captureDashboard(ins,context,"dashboard-personal-light.png");
+                  }finally{
+                      if(activity!=null){final MainActivity closing=activity;ins.runOnMainSync(closing::finish);}
+                      ins.waitForIdleSync();
+                      selected.delete();
+                      try(GarageStore store=new GarageStore(context)){store.save(previous);}
+                  }
+              }
+              private static void captureDashboard(Instrumentation ins,Context context,String filename) throws Exception {
+                  ins.waitForIdleSync();
+                  Bitmap screenshot=ins.getUiAutomation().takeScreenshot();
+                  assertNotNull("Dashboard screenshot",screenshot);
+                  try(FileOutputStream out=new FileOutputStream(new File(context.getFilesDir(),filename))){
+                      assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG,100,out));
+                  }finally{screenshot.recycle();}
+              }
               private static void press(String text){
                   onView(withText(text)).inRoot(isDialog()).perform(click());
               }
@@ -277,7 +349,7 @@ jobs:
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w -e class ru.ant16300.moeavto.RealSegmentationPreviewTest ru.ant16300.moeavto.test/androidx.test.runner.AndroidJUnitRunner | tee ui-pilot-report/instrumentation.txt
-            grep -Fq 'OK (3 tests)' ui-pilot-report/instrumentation.txt
+            grep -Fq 'OK (4 tests)' ui-pilot-report/instrumentation.txt
             adb shell am instrument -w -e class ru.ant16300.moeavto.PersonalPhotoMaskTest ru.ant16300.moeavto.test/androidx.test.runner.AndroidJUnitRunner | tee ui-pilot-report/mask-tests.txt
             grep -Fq 'OK (4 tests)' ui-pilot-report/mask-tests.txt
             adb exec-out run-as ru.ant16300.moeavto cat files/ui-pilot-cutout.png > ui-pilot-report/ui-pilot-cutout.png
@@ -298,6 +370,10 @@ jobs:
             adb exec-out run-as ru.ant16300.moeavto cat files/review-3.txt > ui-pilot-report/review-3.txt
             test -s ui-pilot-report/review-3.png
             test -s ui-pilot-report/review-3.txt
+            adb exec-out run-as ru.ant16300.moeavto cat files/dashboard-personal-dark.png > ui-pilot-report/dashboard-personal-dark.png
+            test -s ui-pilot-report/dashboard-personal-dark.png
+            adb exec-out run-as ru.ant16300.moeavto cat files/dashboard-personal-light.png > ui-pilot-report/dashboard-personal-light.png
+            test -s ui-pilot-report/dashboard-personal-light.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
