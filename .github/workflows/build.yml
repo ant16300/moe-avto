@@ -23,7 +23,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install Pillow==11.3.0
-      - name: Validate generated artwork (debug only; empty catalog permitted)
+      - run: python scripts/test-packaged-artwork.py
+      - name: Validate reviewed artwork (debug only; empty catalog permitted)
         run: python scripts/prepare-vehicle-photos.py --allow-empty
       - uses: actions/upload-artifact@v4
         with:
@@ -47,8 +48,10 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest --stacktrace
-      - name: Verify APK alignment and permissions
-        run: bash ci/check-apk.sh app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify APK alignment, permissions and exact artwork resources
+        run: |
+          bash ci/check-apk.sh app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/verify-packaged-artwork.py app/build/outputs/apk/debug/app-debug.apk --allow-empty
       - uses: actions/upload-artifact@v4
         with:
           name: MoeAvto-debug

@@ -7,6 +7,9 @@ on:
       - 'docs/release-1.1.1.md'
       - 'ci/test-signed-upgrade.py'
       - 'scripts/prepare-vehicle-photos.py'
+      - 'scripts/artwork_mask_checks.py'
+      - 'scripts/verify-packaged-artwork.py'
+      - 'scripts/test-packaged-artwork.py'
       - 'app/src/main/**'
       - 'app/build.gradle'
       - '.github/workflows/signed-release.yml'
@@ -43,7 +46,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install Pillow==11.3.0
-      - name: Validate generated artwork before signing
+      - run: python scripts/test-packaged-artwork.py
+      - name: Validate reviewed artwork before signing
         run: python scripts/prepare-vehicle-photos.py
       - name: Check release sources
         run: gradle :app:lintRelease --stacktrace
@@ -83,7 +87,7 @@ jobs:
           gradle --no-daemon :app:assembleRelease --stacktrace
           apk=app/build/outputs/apk/release/app-release.apk
           bash ci/check-apk.sh "$apk"
-          python3 -c 'import json,sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); p="assets/vehicle-render-library/"; i=json.loads(z.read(p+"index.json")); assert i and all(e["sourceType"] in ("generated","cc0","public-domain") and p+e["file"] in z.namelist() for e in i); assert not any(n.startswith(("assets/vehicle-photo-seed/","assets/vehicle-photo-library/")) for n in z.namelist()); print("Packaged generated images:", len(i))' "$apk"
+          python3 scripts/verify-packaged-artwork.py "$apk"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           verified="$("$apksigner" verify --verbose --print-certs "$apk")"
           printf '%s\n' "$verified"
