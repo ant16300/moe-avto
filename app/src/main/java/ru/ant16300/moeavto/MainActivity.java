@@ -560,8 +560,10 @@ public class MainActivity extends Activity {
   summary.addView(picture, new LinearLayout.LayoutParams(-1, dp(180)));
   if (image == null) {
    text(summary, "Условная иллюстрация · не фото модели", 12, secondary, false);
-   text(summary, "Выбрать фото из каталога", 14, accent, true).setOnClickListener(v -> VehiclePhotos.choose(this,vehicle));
-   text(summary, "Добавить своё фото (необязательно)", 14, accent, true).setOnClickListener(v -> pickPhoto("car",vehicle.optString("id")));
+   Button addPhoto=new Button(this);
+   addPhoto.setText("Добавить своё фото");
+   addPhoto.setOnClickListener(v->pickPhoto("car",vehicle.optString("id")));
+   summary.addView(addPhoto);
   }
   if(greeting){
    if(picture instanceof HeadlightPhoto && !vehicle.has(VehiclePhotos.CREDIT))
@@ -796,23 +798,19 @@ public class MainActivity extends Activity {
 
  private void photoActions(JSONObject record, String kind, Runnable refresh) {
   if (!record.has(PhotoSupport.KEY)) {
-   if("car".equals(kind))new AlertDialog.Builder(this).setTitle("Фото автомобиля")
-    .setItems(new String[]{"Выбрать из каталога","Добавить своё фото"},(d,i)->{if(i==0)VehiclePhotos.choose(this,record);else pickPhoto(kind,record.optString("id"));}).show();
-   else pickPhoto(kind, record.optString("id"));
+   pickPhoto(kind, record.optString("id"));
    return;
   }
   JSONObject credit = "car".equals(kind) ? record.optJSONObject(VehiclePhotos.CREDIT) : null;
-  boolean legacyCredit = credit != null && !VehiclePhotos.approvedSource(credit);
-  String[] photoOptions = "car".equals(kind)
-    ? (legacyCredit ? new String[]{"Посмотреть", "Заменить", "Удалить", "Выбрать из каталога", "Сведения об изображении"}
-                    : new String[]{"Посмотреть", "Заменить", "Удалить", "Выбрать из каталога"})
+  boolean hasCredit = credit != null;
+  String[] photoOptions = hasCredit
+    ? new String[]{"Посмотреть", "Заменить", "Удалить", "Сведения об изображении"}
     : new String[]{"Посмотреть", "Заменить", "Удалить"};
   new AlertDialog.Builder(this).setTitle("Фото")
     .setItems(photoOptions, (dialog, option) -> {
      if (option == 0) PhotoSupport.preview(this, record);
      else if (option == 1) pickPhoto(kind, record.optString("id"));
-     else if (option == 3 && "car".equals(kind)) VehiclePhotos.choose(this,record);
-     else if (option == 4 && legacyCredit) VehiclePhotos.showCredit(this,credit);
+     else if (option == 3 && hasCredit) VehiclePhotos.showCredit(this,credit);
      else if (option == 2 && persist(() -> { record.remove(PhotoSupport.KEY); if ("car".equals(kind)) { record.remove(HeadlightPhoto.KEY); record.remove(VehiclePhotos.CREDIT); } })) refresh.run();
     }).show();
  }
@@ -1007,7 +1005,7 @@ public class MainActivity extends Activity {
       dialog.dismiss();
        greetGarage = existing == null;
        show();
-       if (identityChanged && car() != null && !car().has(PhotoSupport.KEY)) VehiclePhotos.offer(this, car());
+       // The dashboard offers a personal photo; never prompt for stock images.
       }
      }));
    dialog.show();
