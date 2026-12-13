@@ -74,7 +74,7 @@ final class PhotoSupport {
                 if(rotated!=resized&&resized!=sourceBitmap)resized.recycle();
                 resized=rotated;
             }
-            return encodeArtwork(resized);
+            return encodeImportedPhoto(resized);
         } finally {
             if (resized != sourceBitmap) resized.recycle();
             sourceBitmap.recycle();
@@ -89,6 +89,30 @@ final class PhotoSupport {
         while((long)((width+sample-1)/sample)*((height+sample-1)/sample)>MAX_IMPORT_PIXELS
                 || (Math.max(width,height)+sample-1)/sample>MAX_EDGE*2) sample*=2;
         return sample;
+    }
+
+    // Preserve the usual full-resolution encoding. Only if the existing
+    // storage limit would reject the import, retry with bounded smaller copies.
+    // This runs before segmentation, so subsequent mask coordinates remain aligned.
+    static String encodeImportedPhoto(Bitmap original) throws IOException {
+        try {
+            return encodeArtwork(original);
+        } catch (IOException tooLarge) {
+            for (int percent : new int[]{80, 64, 50}) {
+                int width = Math.max(1, original.getWidth() * percent / 100);
+                int height = Math.max(1, original.getHeight() * percent / 100);
+                if (width == original.getWidth() && height == original.getHeight()) continue;
+                Bitmap smaller = Bitmap.createScaledBitmap(original, width, height, true);
+                try {
+                    return encodeArtwork(smaller);
+                } catch (IOException stillTooLarge) {
+                    // Try the next bounded resolution; never raise the storage cap.
+                } finally {
+                    if (smaller != original) smaller.recycle();
+                }
+            }
+            throw tooLarge;
+        }
     }
 
     static String encode(Bitmap bitmap) throws IOException {
