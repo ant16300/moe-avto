@@ -25,7 +25,7 @@ jobs:
           from collections import Counter,defaultdict
           from pathlib import Path,PurePosixPath
           from zipfile import ZipFile
-          from PIL import Image
+          from PIL import Image, ImageOps
           import yaml
           Image.MAX_IMAGE_PIXELS=25000000
           archive=Path('data.zip')
@@ -47,6 +47,14 @@ jobs:
               digest_groups=defaultdict(set)
               original_groups=defaultdict(set)
               seen_labels=set()
+              perceptual=defaultdict(list)
+              def dhash(im):
+                  pixels=list(im.convert('L').resize((9,8),Image.Resampling.LANCZOS).getdata())
+                  value=0
+                  for y in range(8):
+                      for x in range(8):
+                          value=(value<<1)|int(pixels[y*9+x]>pixels[y*9+x+1])
+                  return value
               invalid=[]
               for split in ('train','val','test'):
                   images=[n for n in names if '/images/'+split+'/' in '/'+n and PurePosixPath(n).suffix.lower() in ('.jpg','.jpeg','.png','.webp')]
@@ -58,6 +66,7 @@ jobs:
                       with Image.open(io.BytesIO(z.read(n))) as im:
                           rgb=im.convert('RGB')
                           h=hashlib.sha256(str(rgb.size).encode()+rgb.tobytes()).hexdigest()
+                      perceptual[split].append((hashlib.sha256(n.encode()).hexdigest(),dhash(rgb),dhash(ImageOps.mirror(rgb))))
                       digest_groups[h].add(split)
                       stem=PurePosixPath(n).stem
                       original_groups[re.sub(r'\.rf\.[0-9a-f]+$','',stem,flags=re.I)].add(split)
@@ -79,6 +88,22 @@ jobs:
                               invalid.append({'split':split,'filenameSha256':hashlib.sha256(n.encode()).hexdigest()})
                       lamp_images+=lamps>0
                   split_report[split]={'images':len(images),'missingLabelFiles':missing,'imagesWithLamps':lamp_images,'instances':dict(counts)}
+              near_pairs={}
+              near_examples=[]
+              for left,right in (('train','val'),('train','test'),('val','test')):
+                  count=0
+                  flagged_left=set()
+                  flagged_right=set()
+                  for lid,a,_ in perceptual[left]:
+                      for rid,b,b_mirror in perceptual[right]:
+                          distance=min((a^b).bit_count(),(a^b_mirror).bit_count())
+                          if distance<=4:
+                              count+=1
+                              flagged_left.add(lid)
+                              flagged_right.add(rid)
+                              if len(near_examples)<40:
+                                  near_examples.append({'left':left,'right':right,'leftId':lid,'rightId':rid,'distance':distance})
+                  near_pairs[left+'_'+right]={'pairs':count,'leftImages':len(flagged_left),'rightImages':len(flagged_right)}
               report={'archiveSha256':hashlib.sha256(archive.read_bytes()).hexdigest(),
                       'source':'https://github.com/ultralytics/assets/releases/download/v0.0.0/carparts-seg.zip',
                       'originalPublisher':'https://universe.roboflow.com/gianmarco-russo-vt9xr/car-seg-un1pm',
@@ -87,9 +112,10 @@ jobs:
                       'lampClasses':expected,'splits':split_report,
                       'exactCrossSplitGroups':sum(len(v)>1 for v in digest_groups.values()),
                       'sameOriginalFilenameCrossSplitGroups':sum(len(v)>1 for v in original_groups.values()),
+                      'perceptualHashAudit':{'method':'64-bit horizontal dHash, direct and mirrored, Hamming <= 4','crossSplit':near_pairs,'examples':near_examples,'requiresManualReview':any(v['pairs'] for v in near_pairs.values())},
                       'invalidPolygons':len(invalid),'invalidExamples':invalid[:20],
                       'releaseApproved':False,
-                      'limitations':'No training in this run. Filename groups are a heuristic, not sufficient to rule out near-duplicate leakage. No source images or weights uploaded.'}
+                      'limitations':'No training in this run. Filename and perceptual hash matches are heuristics, not proof of duplicate identity or absence of leakage. Flagged images require review before using the split for quality claims. No source images or weights uploaded.'}
               Path('review/report.json').write_text(json.dumps(report,indent=2))
               print(json.dumps(report,indent=2))
               assert not invalid,'Invalid annotations require review'
