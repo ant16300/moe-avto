@@ -1,4 +1,5 @@
 name: Discover CC0 vehicle sources
+# Retired catalog research. Manual archival branch only; not part of personal-photo builds.
 on:
   workflow_dispatch:
     inputs:
@@ -10,23 +11,11 @@ on:
         description: 'Queries per batch (1–40)'
         type: number
         default: 40
-  push:
-    paths:
-      - 'docs/artwork-discovery-priority.tsv'
-      - 'scripts/discover-cc0-vehicle-sources.py'
-      - 'scripts/report-artwork-coverage.py'
-      - 'scripts/prioritize-artwork-candidates.py'
-      - 'scripts/artwork_source_hash.py'
-      - 'scripts/stage-cc0-vehicle-candidates.py'
-      - 'scripts/artwork_recipe_sources.py'
-      - 'scripts/test-artwork-recipe-sources.py'
-      - 'docs/artwork-source-exclusions.tsv'
-      - 'scripts/test-prioritize-artwork.py'
-      - '.github/workflows/vehicle-artwork-discovery.yml'
 permissions:
   contents: read
 jobs:
   discover:
+    if: github.ref == 'refs/heads/fix/artwork-source-integrity'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
