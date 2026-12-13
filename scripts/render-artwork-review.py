@@ -45,7 +45,7 @@ expanded = np.asarray(paint.filter(ImageFilter.MaxFilter(13)))
 repair = Image.new("L",im.size)
 for box in r["repair"]:
     ImageDraw.Draw(repair).rectangle(tuple(box),fill=255)
-addition = (expanded>0)&(base==0)&(np.asarray(repair)>0)&(luma>110)&(chroma<38)
+addition = (expanded>0)&(base==0)&(np.asarray(repair)>0)&(luma>r.get("repairLuminance",110))&(chroma<38)
 paint = Image.fromarray(np.where(addition,255,base).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.6))
 w,h = r["outputSize"]
 x,y = r["offset"]
