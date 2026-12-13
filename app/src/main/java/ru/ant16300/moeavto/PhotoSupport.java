@@ -224,7 +224,7 @@ final class PhotoSupport {
         final Bitmap source=original;
         final Bitmap[] displayed={source};
         final String[] chosen={encoded};
-        final boolean[] rejected={false};
+        final boolean[] retryRequired={false};
         android.widget.LinearLayout form=activity.fields();
         android.widget.TextView status=activity.text(form,"Подготавливаем фото…",14,activity.secondaryColor(),false);
         ImageView view=new ImageView(activity);
@@ -235,9 +235,9 @@ final class PhotoSupport {
         form.addView(view,new android.widget.LinearLayout.LayoutParams(-1,activity.dp(240)));
         AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Фото автомобиля").setView(form)
             .setNegativeButton("Отмена",null)
-            .setNeutralButton("Исходное фото",(d,w)->{if(!rejected[0])save.accept(encoded);})
+            .setNeutralButton("Исходное фото",(d,w)->{if(!retryRequired[0])save.accept(encoded);})
             .setPositiveButton("Сохранить",(d,w)->{
-                if(rejected[0]){
+                if(retryRequired[0]){
                     if(retry!=null)activity.getWindow().getDecorView().post(()->{
                         if(!activity.isFinishing()&&!activity.isDestroyed())retry.run();
                     });
@@ -270,11 +270,8 @@ final class PhotoSupport {
             activity.runOnUiThread(()->{
                 if(closed.get()||activity.isFinishing()||activity.isDestroyed()||!dialog.isShowing())return;
                 if(failure!=null){
-                    rejected[0]=true;
-                    status.setText(failure.message);
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Другое фото");
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(retry!=null);
+                    retryRequired[0]=true;
+                    offerDifferentPhoto(dialog,status,failure.message,retry!=null);
                     return;
                 }
                 Bitmap cut=decodeStored(ready);
@@ -285,6 +282,11 @@ final class PhotoSupport {
                     status.setText("Фото готово");
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(true);
                 }else{
+                    if(retry!=null){
+                        retryRequired[0]=true;
+                        offerDifferentPhoto(dialog,status,"Не удалось обработать фото. Попробуйте ещё раз или выберите другое.",true);
+                        return;
+                    }
                     status.setText("Используем исходное фото");
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
                 }
@@ -309,10 +311,23 @@ final class PhotoSupport {
         if(retry!=null)dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
         try{PHOTO_TASKS.execute(task);}
         catch(java.util.concurrent.RejectedExecutionException busy){
-            status.setText("Используем исходное фото");
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
+            if(retry!=null){
+                retryRequired[0]=true;
+                offerDifferentPhoto(dialog,status,"Обработка ещё не завершена. Попробуйте чуть позже.",true);
+            }else{
+                status.setText("Используем исходное фото");
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
+            }
         }
+    }
+
+    private static void offerDifferentPhoto(AlertDialog dialog,android.widget.TextView status,
+            String message,boolean canRetry){
+        status.setText(message);
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Другое фото");
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(canRetry);
     }
 
     static void preview(MainActivity activity, JSONObject record) {
