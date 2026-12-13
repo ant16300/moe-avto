@@ -10,6 +10,10 @@ on:
       - 'scripts/prepare-artwork-integration-fixture.py'
       - 'scripts/artwork_mask_checks.py'
       - 'scripts/test-artwork-mask-checks.py'
+      - 'app/src/androidTest/java/ru/ant16300/moeavto/VehiclePhotosTest.java'
+      - 'app/src/androidTest/java/ru/ant16300/moeavto/VehiclePaintTest.java'
+      - 'app/src/main/java/ru/ant16300/moeavto/VehiclePhotos.java'
+      - 'app/src/main/java/ru/ant16300/moeavto/VehiclePaint.java'
       - 'docs/artwork-recipes/**'
       - '.github/workflows/vehicle-artwork-review.yml'
 permissions:
@@ -36,6 +40,8 @@ jobs:
         run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/lada-2110-2002.json artwork-review/rendered/lada-2110
       - name: Reproduce Kia K5 paint review (not approved for release)
         run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/kia-k5-2021.json artwork-review/rendered/kia-k5
+      - name: Reproduce Lada 2114 paint review (not approved for release)
+        run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/lada-2114-2007.json artwork-review/rendered/lada-2114
       - name: Evaluate seeded contour refinement separately from production artwork
         run: |
           python scripts/refine-artwork-contour.py artwork-review docs/artwork-recipes/granta-drive-active.json artwork-review/contours/granta
@@ -81,7 +87,7 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          script: gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ru.ant16300.moeavto.VehiclePhotosTest,ru.ant16300.moeavto.VehiclePaintTest -Pandroid.testInstrumentationRunnerArguments.requireArtworkFixture=true -Pandroid.testInstrumentationRunnerArguments.expectedArtworkFixtures=5 --stacktrace
+          script: gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ru.ant16300.moeavto.VehiclePhotosTest,ru.ant16300.moeavto.VehiclePaintTest -Pandroid.testInstrumentationRunnerArguments.requireArtworkFixture=true -Pandroid.testInstrumentationRunnerArguments.expectedArtworkFixtures=6 --stacktrace
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -15,6 +15,7 @@ cases = (
     ("vesta-2022-sedan", "vesta-2022"),
     ("lada-2110-2002", "lada-2110"),
     ("kia-k5-2021", "kia-k5"),
+    ("lada-2114-2007", "lada-2114"),
 )
 target = base / "app/src/debug/assets/vehicle-render-library"
 assert not target.exists(), "Refusing to overwrite an existing debug asset directory"
