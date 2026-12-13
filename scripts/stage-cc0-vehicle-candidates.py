@@ -87,7 +87,7 @@ for n, row in enumerate(rows, 1):
             raise ValueError("unsupported candidate URL")
         title = urllib.parse.unquote(page_url.path.removeprefix("/wiki/"))
         info, meta = metadata(title)
-        pinned_sha1 = row.get("sourceSha1", "").strip()
+        pinned_sha1 = (row.get("sourceSha1") or "").strip()
         expected_sha1 = require_source_revision(info["sha1"], pinned_sha1)
         if pinned_sha1 and meta["Credit"] != "Own work":
             raise ValueError("source credit changed since discovery")
