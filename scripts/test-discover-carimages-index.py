@@ -15,4 +15,12 @@ class Tests(unittest.TestCase):
         self.assertIsNone(m.candidate(dict(row,license_url="https://creativecommons.org/licenses/by-nc/4.0/"),v,"black",set()))
         self.assertIsNone(m.candidate(dict(row,source_filename="Nissan Juke black rear.jpg"),v,"black",set()))
         self.assertIsNone(m.candidate(dict(row,source_filename="Nissan Juke black front.jpg",width="400",height="300"),v,"black",set()))
+    def test_white_multilingual_front_and_make_filter(self):
+        row=dict(source_page_url="https://commons.wikimedia.org/wiki/File:Ford_Focus_weiss_vorne.jpg",source_filename="Ford Focus weiss vorne.jpg",license_url=m.CC0,creator_name="Author",width="1600",height="1000")
+        v=dict(brand="Ford",model="Focus",generationHint="",modelOnly=True)
+        self.assertIsNotNone(m.candidate(row,v,"white",set()))
+        self.assertIsNone(m.candidate(row,v,"black",set()))
+        self.assertIsNone(m.candidate(row,dict(v,brand="Toyota"),"white",set()))
+        self.assertIsNone(m.candidate(dict(row,source_filename="Ford Focus white rear.jpg"),v,"white",set()))
+        self.assertIsNone(m.candidate(dict(row,source_filename="Ford Focus white black front.jpg"),v,"white",set()))
 if __name__=="__main__":unittest.main()
