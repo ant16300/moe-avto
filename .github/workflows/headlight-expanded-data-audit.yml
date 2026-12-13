@@ -1,0 +1,102 @@
+name: Expanded lamp data audit (research only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/headlight-dataset-expansion]
+    paths: ['.github/workflows/headlight-expanded-data-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.3.0 PyYAML==6.0.2
+      - name: Audit publisher-linked archive and independent split quality
+        run: |
+          set -euo pipefail
+          mkdir -p review
+          curl --fail --location --proto '=https' --proto-redir '=https' --max-filesize 250000000 --max-time 180 --retry 2 -o data.zip https://github.com/ultralytics/assets/releases/download/v0.0.0/carparts-seg.zip
+          python - <<'PY'
+          import hashlib,io,json,math,re
+          from collections import Counter,defaultdict
+          from pathlib import Path,PurePosixPath
+          from zipfile import ZipFile
+          from PIL import Image
+          import yaml
+          Image.MAX_IMAGE_PIXELS=25000000
+          archive=Path('data.zip')
+          with ZipFile(archive) as z:
+              members=[x for x in z.infolist() if not x.is_dir()]
+              assert len(members)<20000 and sum(x.file_size for x in members)<1500000000
+              names=[x.filename for x in members]
+              assert len(set(names))==len(names)
+              assert all(not PurePosixPath(n).is_absolute() and '..' not in PurePosixPath(n).parts for n in names)
+              configs=[n for n in names if n.endswith(('.yaml','.yml')) and len(z.read(n))<100000]
+              configs_data=[yaml.safe_load(z.read(n)) for n in configs]
+              config=next((x for x in configs_data if isinstance(x,dict) and 'names' in x),None)
+              expected={4:'back_left_light',5:'back_light',7:'back_right_light',12:'front_left_light',13:'front_light',15:'front_right_light'}
+              if config is not None:
+                  labels=config['names']
+                  labels={i:v for i,v in enumerate(labels)} if isinstance(labels,list) else {int(k):v for k,v in labels.items()}
+                  assert all(labels[k]==v for k,v in expected.items()),labels
+              split_report={}
+              digest_groups=defaultdict(set)
+              original_groups=defaultdict(set)
+              seen_labels=set()
+              invalid=[]
+              for split in ('train','val','test'):
+                  images=[n for n in names if '/images/'+split+'/' in '/'+n and PurePosixPath(n).suffix.lower() in ('.jpg','.jpeg','.png','.webp')]
+                  assert images,split
+                  counts=Counter()
+                  lamp_images=0
+                  missing=0
+                  for n in images:
+                      with Image.open(io.BytesIO(z.read(n))) as im:
+                          rgb=im.convert('RGB')
+                          h=hashlib.sha256(str(rgb.size).encode()+rgb.tobytes()).hexdigest()
+                      digest_groups[h].add(split)
+                      stem=PurePosixPath(n).stem
+                      original_groups[re.sub(r'\.rf\.[0-9a-f]+$','',stem,flags=re.I)].add(split)
+                      label=str(PurePosixPath(n.replace('/images/','/labels/').replace('images/'+split+'/', 'labels/'+split+'/',1)).with_suffix('.txt'))
+                      if label not in names:
+                          missing+=1
+                          continue
+                      seen_labels.add(label)
+                      lamps=0
+                      for line in z.read(label).decode('utf-8').splitlines():
+                          if not line.strip():continue
+                          fields=line.split()
+                          try:
+                              k=int(fields[0]);points=list(map(float,fields[1:]))
+                              assert 0<=k<=22 and len(points)>=6 and len(points)%2==0 and all(math.isfinite(v) and 0<=v<=1 for v in points)
+                              counts[k]+=1
+                              lamps+=k in expected
+                          except (ValueError,AssertionError,IndexError):
+                              invalid.append({'split':split,'filenameSha256':hashlib.sha256(n.encode()).hexdigest()})
+                      lamp_images+=lamps>0
+                  split_report[split]={'images':len(images),'missingLabelFiles':missing,'imagesWithLamps':lamp_images,'instances':dict(counts)}
+              report={'archiveSha256':hashlib.sha256(archive.read_bytes()).hexdigest(),
+                      'source':'https://github.com/ultralytics/assets/releases/download/v0.0.0/carparts-seg.zip',
+                      'originalPublisher':'https://universe.roboflow.com/gianmarco-russo-vt9xr/car-seg-un1pm',
+                      'declaredDatasetLicense':'CC BY 4.0 (publisher page; underlying image rights still to review)',
+                      'classMappingVerifiedInArchive':config is not None,
+                      'lampClasses':expected,'splits':split_report,
+                      'exactCrossSplitGroups':sum(len(v)>1 for v in digest_groups.values()),
+                      'sameOriginalFilenameCrossSplitGroups':sum(len(v)>1 for v in original_groups.values()),
+                      'invalidPolygons':len(invalid),'invalidExamples':invalid[:20],
+                      'releaseApproved':False,
+                      'limitations':'No training in this run. Filename groups are a heuristic, not sufficient to rule out near-duplicate leakage. No source images or weights uploaded.'}
+              Path('review/report.json').write_text(json.dumps(report,indent=2))
+              print(json.dumps(report,indent=2))
+              assert not invalid,'Invalid annotations require review'
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: expanded-lamp-data-metrics-only
+          path: review/
+          retention-days: 7
