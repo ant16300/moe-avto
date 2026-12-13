@@ -33,6 +33,46 @@ public final class PersonalPhotoPreviewTest {
         }finally{image.recycle();}
     }
 
+    @Test public void unsuitablePhotosAndProcessingErrorsOfferRetryWithoutSaving() throws Exception {
+        Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+        Context context=ins.getTargetContext();
+        Bitmap bitmap=Bitmap.createBitmap(120,80,Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(Color.WHITE);
+        final String original;
+        try{original=PhotoSupport.encodeArtwork(bitmap);}finally{bitmap.recycle();}
+        AtomicReference<String> saved=new AtomicReference<>();
+        java.util.concurrent.atomic.AtomicInteger retries=new java.util.concurrent.atomic.AtomicInteger();
+        MainActivity activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{
+            int expectedRetries=0;
+            for(PhotoSupport.Rejection reason:PhotoSupport.Rejection.values()){
+                ins.runOnMainSync(()->PhotoSupport.confirmPersonalPhoto(activity,original,saved::set,
+                    source->{throw new PhotoSupport.UnsuitablePhoto(reason);},retries::incrementAndGet));
+                await("Другое фото",true);
+                onView(withText(reason.message)).inRoot(isDialog()).check(matches(isDisplayed()));
+                onView(withText("Сохранить")).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist());
+                assertNull(saved.get());
+                press("Другое фото");
+                ins.waitForIdleSync();
+                assertEquals(++expectedRetries,retries.get());
+                assertNull(saved.get());
+            }
+            ins.runOnMainSync(()->PhotoSupport.confirmPersonalPhoto(activity,original,saved::set,
+                source->{throw new java.io.IOException("Test failure");},retries::incrementAndGet));
+            await("Другое фото",true);
+            onView(withText("Не удалось обработать фото. Попробуйте ещё раз или выберите другое."))
+                .inRoot(isDialog()).check(matches(isDisplayed()));
+            press("Отмена");
+            ins.waitForIdleSync();
+            assertEquals(expectedRetries,retries.get());
+            assertNull(saved.get());
+        }finally{
+            ins.runOnMainSync(activity::finish);
+            ins.waitForIdleSync();
+        }
+    }
+
     @Test public void previewRequiresConsentAndCanReturnToOriginal() throws Exception {
         exercise(false);
     }
