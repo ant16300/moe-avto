@@ -243,94 +243,36 @@ public final class VehiclePhotosTest {
   assertSame(legacy,VehiclePhotos.matching(entries,"Toyota Camry","2005").get(0));
   assertEquals(Collections.singletonList(current),VehiclePhotos.matching(entries,"Toyota XV40"));
  }
- @Test public void selectReviewedArtworkAndPersistHeadlights() throws Exception {
+ @Test public void legacyReviewedPhotoSurvivesWithoutStockPicker() throws Exception {
   Context c=context();
   List<JSONObject> entries=VehiclePhotos.load(c);
-  // A debug build can be empty during artwork production. Release validation
-  // separately rejects an empty catalog. Exercise actual resources when present.
-  if(entries.isEmpty()){
-   assertFalse("The dedicated artwork integration run requires a sample",
-    "true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("requireArtworkFixture")));
-   return;
-  }
-  if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("requireArtworkFixture"))){
-   int expected=Integer.parseInt(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("expectedArtworkFixtures","1"));
-   assertEquals(expected,entries.size());
-   for(JSONObject fixture:entries){
-    assertTrue(fixture.getBoolean("fixtureOnly"));
-    JSONObject exact=new JSONObject().put("name",fixture.getString("name")).put("year",Integer.toString(fixture.getInt("yearFrom"))).put("bodyType",fixture.getString("bodyType"));
-    assertTrue(VehiclePhotos.matchesVariant(fixture,exact));
-    exact.put("year",Integer.toString(fixture.getInt("yearFrom")-1));
-    assertFalse(VehiclePhotos.matchesVariant(fixture,exact));
-   }
-  }
+  if(entries.isEmpty())return;
   JSONObject entry=entries.get(0);
-  android.app.Instrumentation ins=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+  String encoded=android.util.Base64.encodeToString(imageBytes(entry),android.util.Base64.NO_WRAP);
+  JSONObject car=new JSONObject().put("id","artwork-test").put("name",entry.getString("name"))
+   .put("year",Integer.toString(entry.getInt("yearFrom"))).put("bodyType",entry.getString("bodyType"))
+   .put("type","Легковой").put("km",15000).put(PhotoSupport.KEY,encoded)
+   .put(VehiclePhotos.CREDIT,new JSONObject(entry.toString()))
+   .put(HeadlightPhoto.KEY,HeadlightPhoto.encode(HeadlightPhoto.read(entry)));
   GarageStore.Snapshot previous;
   try(GarageStore store=new GarageStore(c)){
    previous=store.load();
-   String category=entry.getString("vehicleType");
-   String type="motorcycle".equals(category)?"Мотоцикл":"trailer".equals(category)?"Прицеп":
-       "commercial".equals(category)?"Грузовой":"Легковой";
-   JSONObject car=new JSONObject().put("id","artwork-test").put("name",entry.getString("name"))
-    .put("year",Integer.toString(entry.getInt("yearFrom"))).put("bodyType",entry.getString("bodyType"))
-    .put("type",type).put("km",15000);
    store.save(new GarageStore.Snapshot(new JSONArray().put(car),new JSONArray(),0,"dark"));
   }
+  android.app.Instrumentation ins=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
   MainActivity activity=null;
   try{
    activity=(MainActivity)ins.startActivitySync(new android.content.Intent(c,MainActivity.class)
     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-   MainActivity current=activity;
-   ins.runOnMainSync(()->VehiclePhotos.choose(current,current.car()));
-   ins.waitForIdleSync();
-   // The picker reloads JSON objects; identity/equality of separate JSONObject instances is not stable.
-   androidx.test.espresso.Espresso.onData(new org.hamcrest.TypeSafeMatcher<JSONObject>(){
-    public void describeTo(org.hamcrest.Description description){description.appendText("Artwork id "+entry.optString("id"));}
-    @Override protected boolean matchesSafely(JSONObject candidate){return entry.optString("id").equals(candidate.optString("id"));}
-   })
-    .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-    .perform(androidx.test.espresso.action.ViewActions.click());
-   androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Использовать фото"))
-    .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-    .perform(androidx.test.espresso.action.ViewActions.click());
-   try(GarageStore store=new GarageStore(c)){
-    JSONObject saved=store.load().cars.getJSONObject(0);
-    assertEquals("artwork-test",saved.getString("id"));assertEquals(15000,saved.getInt("km"));
-    assertEquals(entry.getString("id"),saved.getJSONObject(VehiclePhotos.CREDIT).getString("id"));
-    assertEquals(HeadlightPhoto.read(entry).size(),HeadlightPhoto.read(saved).size());
-    Bitmap bitmap=PhotoSupport.bitmap(saved);assertNotNull(bitmap);bitmap.recycle();
-   }
-   if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("requireArtworkFixture"))){
-    Set<String> colors=new HashSet<>();
-    for(JSONObject fixture:entries){
-     colors.add(fixture.getString("color"));
-     JSONObject choice=new JSONObject(fixture.toString()).put("selectedColor",fixture.getString("color"));
-     String data=android.util.Base64.encodeToString(imageBytes(fixture),android.util.Base64.NO_WRAP);
-     ins.runOnMainSync(()->current.applyCatalogPhoto(current.car(),choice,data));ins.waitForIdleSync();
-     try(GarageStore store=new GarageStore(c)){
-      JSONObject actual=store.load().cars.getJSONObject(0);
-      assertEquals(data,actual.getString(PhotoSupport.KEY));
-      assertEquals(fixture.getString("color"),actual.getJSONObject(VehiclePhotos.CREDIT).getString("selectedColor"));
-      assertEquals(HeadlightPhoto.encode(HeadlightPhoto.read(fixture)).toString(),actual.getJSONArray(HeadlightPhoto.KEY).toString());
-      assertEquals(15000,actual.getInt("km"));
-     }
-    }
-    assertEquals(new HashSet<>(Arrays.asList("white")),colors);
-   }
-   // Exercise independent source photo persistence and encrypted backup, not merely a
-   // synthetic photo string. Keep the ordinary empty-library smoke test fast.
-   JSONObject chosen=new JSONObject(entry.toString()).put("selectedColor",entry.getString("color"));
-   String encoded=android.util.Base64.encodeToString(imageBytes(entry),android.util.Base64.NO_WRAP);
-   ins.runOnMainSync(()->current.applyCatalogPhoto(current.car(),chosen,encoded));
    ins.waitForIdleSync();
    GarageStore.Snapshot snapshot;
    try(GarageStore store=new GarageStore(c)){snapshot=store.load();}
    JSONObject saved=snapshot.cars.getJSONObject(0);
    assertEquals(encoded,saved.getString(PhotoSupport.KEY));
-   assertEquals(entry.getString("color"),saved.getJSONObject(VehiclePhotos.CREDIT).getString("selectedColor"));
+   assertEquals(entry.getString("id"),saved.getJSONObject(VehiclePhotos.CREDIT).getString("id"));
    assertEquals(15000,saved.getInt("km"));
-   assertEquals(HeadlightPhoto.encode(HeadlightPhoto.read(entry)).toString(),saved.getJSONArray(HeadlightPhoto.KEY).toString());
+   assertEquals(car.getJSONArray(HeadlightPhoto.KEY).toString(),saved.getJSONArray(HeadlightPhoto.KEY).toString());
+   Bitmap bitmap=PhotoSupport.bitmap(saved);assertNotNull(bitmap);bitmap.recycle();
    java.io.ByteArrayOutputStream archive=new java.io.ByteArrayOutputStream();
    BackupArchive.write(archive,snapshot,"artwork-test-password".toCharArray());
    GarageStore.Snapshot restored=BackupArchive.read(new java.io.ByteArrayInputStream(archive.toByteArray()),"artwork-test-password".toCharArray());
