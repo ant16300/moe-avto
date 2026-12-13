@@ -26,8 +26,11 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / "app/src/main/assets/vehicle-photo-library"
 PIN = "491917deada70d809d89113af165b0a1e9127ddc"
 BASE = "https://raw.githubusercontent.com/pujiverse/Vehicle-Universe/" + PIN + "/"
-# Passenger vehicles first, followed by vans, pickups, motorcycles and trucks.
+# Road vehicles only: passenger cars, vans, pickups, motorcycles, trucks and buses.
+# Never import rail (VT27–VT30), water, air or space categories.
 TYPES = ("VT08","VT09","VT10","VT11","VT12","VT05","VT13","VT14","VT15","VT16")
+ROAD_TYPES = frozenset(TYPES)
+RAIL_NAME = re.compile(r"\b(?:locomotive|railcar|railbus|steam engine|trainset|streetcar|tramcar|электровоз|тепловоз|паровоз|трамвай|поезд)\b", re.IGNORECASE)
 BUDGET = 48 * 1024 * 1024
 MAX_PHOTO = 160 * 1024
 LICENSE = re.compile(r"CC BY(?:-SA)? (?:2\.0|2\.5|3\.0|4\.0)$")
@@ -152,6 +155,9 @@ REJECTED_PHOTO_IDS.update({id: "Rail or maritime vehicle; outside garage categor
     for id in ["Q1648680","Q891794","Q16986671","Q5011973","Q458933","Q5903351","Q22328892","Q837016","Q3332996","Q2033291","Q961538","Q687696","Q1326211","Q10874156","Q10874163","Q2618190","Q10874174","Q1490004","Q1816018","Q46204","Q75732387","Q83571696","Q117022943","Q83631135","Q83638550","Q83631234","Q117020723","Q751742","Q20828944","Q135914764","Q140634783","Q110446271","Q56859242","Q95139790","Q52341023"]})
 
 def eligible(record, include_cc0=False):
+    # Check individual records too, not only the requested source category.
+    if record.get("type_id") not in ROAD_TYPES or RAIL_NAME.search(str(record.get("name") or "")):
+        return False
     if record.get("id") in REJECTED_PHOTO_IDS:
         return False
     c=record.get("image_credit") or {}
