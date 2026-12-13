@@ -54,6 +54,23 @@ class PriorityTests(unittest.TestCase):
                    "reason":"wrong_identity","note":"not the requested model"}
         self.assertEqual(m.select([row("Wrong_front.jpg")],[exclusion],40),[])
 
+    def test_existing_hash_rejects_renamed_source(self):
+        existing = [row("Previous_front.jpg",sha="z")]
+        self.assertEqual(m.select([row("Renamed_front.jpg",sha="0"*38+"23")],existing,10),[])
+    def test_frontal_priority_and_duplicate_order(self):
+        direct = row("A_white_front_view.jpg",sha="a"*40)
+        angle = row("A_white_front_left.jpg",sha="b"*40)
+        race = row("A_white_WRC_front_view.jpg",sha="c"*40)
+        lit = row("A_white_front_view_night.jpg",sha="d"*40)
+        self.assertGreater(m.score(direct),m.score(angle))
+        self.assertGreater(m.score(direct),m.score(race))
+        self.assertGreater(m.score(direct),m.score(lit))
+        duplicate = row("A_front_left.jpg",sha="a"*40)
+        for candidates in ([duplicate,direct],[direct,duplicate]):
+            result=m.select(candidates,[],10)
+            self.assertEqual(len(result),1)
+            self.assertEqual(result[0]["source"],direct["source"])
+
     def test_empty_batch_is_not_a_failure_unless_search_failed(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)

@@ -32,14 +32,26 @@ def score(row):
     score = 10
     if re.search(r"\bfront\b",title): score += 12
     if re.search(r"\b(white|silver|белый|серебристый)\b",combined): score += 8
-    if re.search(r"\b(front left|front right|three quarter|3/4)\b",combined): score += 5
+    # Head-on or shallow-angle images are better candidates for two visible
+    # headlights. This is a metadata hint, not an actual visibility check.
+    if re.search(r"\b(front view|front on|head on|straight on|прямо спереди)\b",title): score += 9
+    elif re.search(r"\b(front left|front right|three quarter|3/4)\b",combined): score += 3
+    if re.search(r"\b(rally|dakar|wrc|race car|racing|concept|prototype)\b",title): score -= 18
+    if re.search(r"\b(headlights on|lights on|night|illuminated headlights)\b",combined): score -= 12
     if re.search(r"\b(19\d{2}|20\d{2})\b",title): score += 2
     return score
 
 def select(rows, existing, limit):
     known = {source_key(r["source"]) for r in existing}
     seen_hashes = set()
+    for existing_row in existing:
+        if existing_row.get("sourceSha1"):
+            try:
+                seen_hashes.add(normalize_sha1(existing_row["sourceSha1"]))
+            except ValueError:
+                continue
     grouped = defaultdict(list)
+    ranked = []
     for row in rows:
         k = source_key(row.get("source",""))
         s = score(row)
@@ -51,6 +63,13 @@ def select(rows, existing, limit):
             continue
         model = row.get("model","").strip()
         if not model: continue
+        ranked.append((s, k, digest, model, row))
+    # Prefer the highest-scoring metadata record of duplicate bytes, not
+    # whichever Wikimedia query happened to return first.
+    ranked.sort(key=lambda t:(-t[0],t[1],t[3].casefold(),t[3],t[2]))
+    for s,k,digest,model,row in ranked:
+        if k in known or digest in seen_hashes:
+            continue
         known.add(k); seen_hashes.add(digest)
         grouped[model].append((s, dict(row, sourceSha1=digest)))
     for group in grouped.values():
