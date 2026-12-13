@@ -1,0 +1,427 @@
+name: Direct original U2Netp Android review (debug only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/personal-photo-release-gate]
+    paths: ['.github/workflows/u2netp-direct-android-review.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install onnx==1.17.0 onnxruntime==1.22.0 numpy==2.2.6 Pillow==11.3.0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-cutout-pilot-unapproved
+          run-id: 49111521869
+          github-token: ${{ github.token }}
+          path: photo-samples
+      - name: Prepare checked model and test image
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/debug/assets/segmentation app/src/androidTest/assets/segmentation
+          git init -q upstream
+          git -C upstream fetch --depth 1 https://github.com/xuebinqin/U-2-Net.git ac7e1c817ecab7c7dff5ce6b1abba61cd213ff29
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = ac7e1c817ecab7c7dff5ce6b1abba61cd213ff29
+          curl --fail --location --proto '=https' --proto-redir '=https' --max-filesize 6000000 --max-time 120 -o original.pth 'https://drive.usercontent.google.com/download?id=1rbSTGKAE-MTxBYHd-51l2hMOQPT_7EPy&export=download&confirm=t'
+          echo 'e7567cde013fb64813973ce6e1ecc25a80c05c3ca7adbc5a54f3c3d90991b854  original.pth' | sha256sum --check
+          python - <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          import numpy as np
+          import torch
+          import onnx
+          import onnxruntime as ort
+          from PIL import Image
+          sys.path.insert(0,str(Path('upstream').resolve()))
+          from model import U2NETP
+          torch.set_num_threads(2)
+          network=U2NETP(3,1)
+          # Never fall back to unrestricted pickle deserialization.
+          network.load_state_dict(torch.load('original.pth',map_location='cpu',weights_only=True),strict=True)
+          network.eval()
+          class Foreground(torch.nn.Module):
+              def __init__(self, base):
+                  super().__init__()
+                  self.base=base
+              def forward(self,x):
+                  return self.base(x)[0]
+          wrapper=Foreground(network).eval()
+          with torch.no_grad():
+              torch.onnx.export(wrapper,torch.zeros(1,3,320,320),'direct.onnx',
+                  input_names=['image'],output_names=['mask'],opset_version=17,
+                  dynamo=False,do_constant_folding=True)
+          model=onnx.load('direct.onnx',load_external_data=False)
+          onnx.checker.check_model(model,full_check=True)
+          assert not any(t.data_location==onnx.TensorProto.EXTERNAL for t in model.graph.initializer)
+          assert Path('direct.onnx').stat().st_size<=6000000
+          PY
+          echo 'd01db6790c563c9c550cb1946eaab2f5775212432f97d723110d7a615a3fcfbd  direct.onnx' | sha256sum --check
+          mv direct.onnx app/src/debug/assets/segmentation/u2netp.onnx
+          # Runner-only hash substitution. The release guard and committed code remain unchanged.
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('app/src/segmentation/java/ru/ant16300/moeavto/PilotBackgroundRemover.java')
+          old='309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8'
+          s=p.read_text()
+          assert s.count(old)==1
+          p.write_text(s.replace(old,'d01db6790c563c9c550cb1946eaab2f5775212432f97d723110d7a615a3fcfbd'))
+          PY
+          python - <<'PY'
+          import hashlib,json,shutil
+          from pathlib import Path
+          root=Path("photo-samples/sources")
+          rows=json.loads((root/"review.json").read_text())
+          matches=[r for r in rows if r.get("sourceSha256")=="be91c22f8dcff706cfc952c6360383ec0c197f747470f02a16fd3073b6d260ad" and r.get("status")=="staged_unreviewed"]
+          assert len(matches)==1
+          row=matches[0]
+          name=row["preview"]
+          assert Path(name).name==name
+          source=root/name
+          assert hashlib.sha256(source.read_bytes()).hexdigest()==row["previewSha256"]
+          shutil.copyfile(source,"app/src/androidTest/assets/segmentation/car.webp")
+          staged=[r for r in rows if r.get("status")=="staged_unreviewed"]
+          assert len(staged)==4
+          for i,r in enumerate(staged):
+              name=r["preview"]
+              assert Path(name).name==name
+              source=root/name
+              assert hashlib.sha256(source.read_bytes()).hexdigest()==r["previewSha256"]
+              shutil.copyfile(source,f"app/src/androidTest/assets/segmentation/sample-{i}.webp")
+          PY
+          cat > app/src/androidTest/java/ru/ant16300/moeavto/RealSegmentationPreviewTest.java <<'JAVA'
+          package ru.ant16300.moeavto;
+
+          import android.app.Instrumentation;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.graphics.Bitmap;
+          import android.graphics.BitmapFactory;
+          import android.graphics.Color;
+          import android.os.SystemClock;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import java.io.*;
+          import java.util.concurrent.atomic.AtomicReference;
+          import org.json.JSONObject;
+          import org.junit.Test;
+          import static org.junit.Assert.*;
+          import static androidx.test.espresso.Espresso.onView;
+          import static androidx.test.espresso.matcher.ViewMatchers.*;
+          import static androidx.test.espresso.matcher.RootMatchers.isDialog;
+          import static androidx.test.espresso.action.ViewActions.click;
+          import static androidx.test.espresso.assertion.ViewAssertions.matches;
+
+          public final class RealSegmentationPreviewTest {
+              @Test public void actualModelPreviewAndExplicitSave() throws Exception {
+                  Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+                  Context context=ins.getTargetContext();
+                  Bitmap bitmap;
+                  try(InputStream in=ins.getContext().getAssets().open("segmentation/car.webp")){
+                      bitmap=BitmapFactory.decodeStream(in);
+                  }
+                  assertNotNull(bitmap);
+                  final String original;
+                  try{original=PhotoSupport.encodeArtwork(bitmap);}finally{bitmap.recycle();}
+                  AtomicReference<String> saved=new AtomicReference<>();
+                  MainActivity activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                  try{
+                      ins.runOnMainSync(()->PhotoSupport.confirmPersonalPhoto(activity,original,saved::set,PhotoBackground.create(activity)));
+                      await("Сохранить");
+                      assertNull(saved.get());
+                      press("Исходное фото");
+                      assertEquals(original,saved.get());
+                      saved.set(null);
+                      ins.runOnMainSync(()->PhotoSupport.confirmPersonalPhoto(activity,original,saved::set,PhotoBackground.create(activity)));
+                      await("Сохранить");
+                      assertNull(saved.get());
+                      press("Сохранить");
+                      assertNotNull(saved.get());
+                      assertNotEquals(original,saved.get());
+                      Bitmap cut=PhotoSupport.bitmap(new JSONObject().put(PhotoSupport.KEY,saved.get()));
+                      assertNotNull(cut);
+                      try{
+                          int clear=0,opaque=0,w=cut.getWidth(),h=cut.getHeight();
+                          int[] row=new int[w];
+                          for(int y=0;y<h;y++){
+                              cut.getPixels(row,0,w,0,y,w,1);
+                              for(int p:row){if(Color.alpha(p)<=15)clear++;if(Color.alpha(p)>=240)opaque++;}
+                          }
+                          assertTrue(clear>w*h/10);assertTrue(opaque>w*h/10);
+                          File dir=context.getFilesDir();
+                          assertTrue(dir.isDirectory()||dir.mkdirs());
+                          try(FileOutputStream out=new FileOutputStream(new File(dir,"ui-pilot-cutout.png"))){
+                              assertTrue(cut.compress(Bitmap.CompressFormat.PNG,100,out));
+                          }
+                      }finally{cut.recycle();}
+                  }finally{
+                      ins.runOnMainSync(activity::finish);
+                      ins.waitForIdleSync();
+                  }
+              }
+              @Test public void actualImportPersistsOnlyConfirmedPhotoToTargetCar() throws Exception {
+                  Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+                  Context context=ins.getTargetContext();
+                  GarageStore.Snapshot previous;
+                  JSONObject first=new JSONObject().put("id","first").put("name","Test A").put("type","Легковой").put("km",15000);
+                  JSONObject second=new JSONObject().put("id","second").put("name","Test B").put("type","Легковой").put("km",25000)
+                      .put(HeadlightPhoto.KEY,new org.json.JSONArray().put(new org.json.JSONArray().put(.1).put(.2).put(.3).put(.4)));
+                  try(GarageStore store=new GarageStore(context)){
+                      previous=store.load();
+                      store.save(new GarageStore.Snapshot(new org.json.JSONArray().put(first).put(second),
+                          new org.json.JSONArray(),0,"dark",new org.json.JSONArray()));
+                  }
+                  File selected=new File(context.getCacheDir(),"segmentation-import-test.webp");
+                  MainActivity activity=null;
+                  try{
+                      try(InputStream in=ins.getContext().getAssets().open("segmentation/car.webp");
+                          FileOutputStream out=new FileOutputStream(selected)){
+                          byte[] buffer=new byte[8192];
+                          for(int n;(n=in.read(buffer))!=-1;)out.write(buffer,0,n);
+                      }
+                      activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                      final MainActivity current=activity;
+                      android.net.Uri uri=android.net.Uri.fromFile(selected);
+                      ins.runOnMainSync(()->current.importPhoto(uri,"car","second"));
+                      await("Сохранить");
+                      press("Отмена");
+                      ins.waitForIdleSync();
+                      try(GarageStore store=new GarageStore(context)){
+                          assertFalse(store.load().cars.getJSONObject(1).has(PhotoSupport.KEY));
+                      }
+                      ins.runOnMainSync(()->current.importPhoto(uri,"car","second"));
+                      await("Сохранить");
+                      press("Сохранить");
+                      ins.waitForIdleSync();
+                      String saved;
+                      try(GarageStore store=new GarageStore(context)){
+                          GarageStore.Snapshot snapshot=store.load();
+                          assertEquals(0,snapshot.selected);
+                          assertFalse(snapshot.cars.getJSONObject(0).has(PhotoSupport.KEY));
+                          JSONObject car=snapshot.cars.getJSONObject(1);
+                          assertEquals("second",car.getString("id"));
+                          assertEquals(25000,car.getLong("km"));
+                          assertFalse(car.has(HeadlightPhoto.KEY));
+                          saved=car.getString(PhotoSupport.KEY);
+                          Bitmap cut=PhotoSupport.bitmap(car);
+                          assertNotNull(cut);
+                          try{
+                              int clear=0,opaque=0,w=cut.getWidth(),h=cut.getHeight();
+                              int[] row=new int[w];
+                              for(int y=0;y<h;y++){
+                                  cut.getPixels(row,0,w,0,y,w,1);
+                                  for(int pixel:row){
+                                      if(Color.alpha(pixel)<=15)clear++;
+                                      if(Color.alpha(pixel)>=240)opaque++;
+                                  }
+                              }
+                              assertTrue(clear>w*h/10);
+                              assertTrue(opaque>w*h/10);
+                          }finally{cut.recycle();}
+                      }
+                      ins.runOnMainSync(current::finish);
+                      ins.waitForIdleSync();
+                      activity=null;
+                      activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                      assertEquals(saved,activity.cars.getJSONObject(1).getString(PhotoSupport.KEY));
+                      assertEquals(0,activity.selected);
+                  }finally{
+                      if(activity!=null){final MainActivity current=activity;ins.runOnMainSync(current::finish);}
+                      ins.waitForIdleSync();
+                      selected.delete();
+                      try(GarageStore store=new GarageStore(context)){store.save(previous);}
+                  }
+              }
+              @Test public void actualModelReviewMultiplePhotos() throws Exception {
+                  Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+                  Context context=ins.getTargetContext();
+                  PhotoSupport.BackgroundRemover processor=PhotoBackground.create(context);
+                  assertNotNull(processor);
+                  for(int i=0;i<4;i++){
+                      Bitmap source;
+                      try(InputStream in=ins.getContext().getAssets().open("segmentation/sample-"+i+".webp")){
+                          source=BitmapFactory.decodeStream(in);
+                      }
+                      assertNotNull(source);
+                      Bitmap cut=null;
+                      try{
+                          long start=SystemClock.elapsedRealtime();
+                          cut=processor.remove(source);
+                          long elapsed=SystemClock.elapsedRealtime()-start;
+                          android.util.Log.i("PhotoReview","sample="+i+" elapsedMs="+elapsed+" output="+(cut!=null));
+                          if(cut!=null){
+                              assertEquals(source.getWidth(),cut.getWidth());
+                              assertEquals(source.getHeight(),cut.getHeight());
+                              assertTrue(cut.hasAlpha());
+                          }
+                          // Preserve rejected photos for review as well, without pretending
+                          // that a rejected mask is a successful cutout.
+                          try(FileOutputStream out=new FileOutputStream(new File(context.getFilesDir(),"review-"+i+".png"))){
+                              assertTrue((cut==null?source:cut).compress(Bitmap.CompressFormat.PNG,100,out));
+                          }
+                          try(FileOutputStream out=new FileOutputStream(new File(context.getFilesDir(),"review-"+i+".txt"))){
+                              out.write(("maskReturned="+(cut!=null)+" elapsedMs="+elapsed+"\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                          }
+                      }finally{
+                          if(cut!=null&&cut!=source)cut.recycle();
+                          source.recycle();
+                      }
+                  }
+              }
+              @Test public void actualCutoutAppearsOnSelectedCarDashboardAndSurvivesReopen() throws Exception {
+                  Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+                  Context context=ins.getTargetContext();
+                  GarageStore.Snapshot previous;
+                  JSONObject car=new JSONObject().put("id","dashboard-review").put("name","Renault Logan")
+                      .put("type","Легковой").put("year","2021").put("km",34567);
+                  try(GarageStore store=new GarageStore(context)){
+                      previous=store.load();
+                      store.save(new GarageStore.Snapshot(new org.json.JSONArray().put(car),
+                          new org.json.JSONArray(),0,"dark",new org.json.JSONArray()));
+                  }
+                  File selected=File.createTempFile("dashboard-review-",".webp",context.getCacheDir());
+                  MainActivity activity=null;
+                  try{
+                      try(InputStream in=ins.getContext().getAssets().open("segmentation/car.webp");
+                          FileOutputStream out=new FileOutputStream(selected)){
+                          byte[] buffer=new byte[8192];
+                          for(int n;(n=in.read(buffer))!=-1;)out.write(buffer,0,n);
+                      }
+                      activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class)
+                          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                      final MainActivity current=activity;
+                      android.net.Uri uri=android.net.Uri.fromFile(selected);
+                      ins.runOnMainSync(()->current.importPhoto(uri,"car","dashboard-review"));
+                      await("Сохранить");
+                      press("Сохранить");
+                      ins.waitForIdleSync();
+                      onView(withContentDescription("Фото автомобиля")).check(matches(isDisplayed()));
+                      String saved;
+                      try(GarageStore store=new GarageStore(context)){
+                          JSONObject stored=store.load().cars.getJSONObject(0);
+                          assertEquals("dashboard-review",stored.getString("id"));
+                          assertEquals(34567,stored.getLong("km"));
+                          assertFalse(stored.has(VehiclePhotos.CREDIT));
+                          assertFalse(stored.has(HeadlightPhoto.KEY));
+                          saved=stored.getString(PhotoSupport.KEY);
+                          Bitmap image=PhotoSupport.bitmap(stored);
+                          assertNotNull(image);
+                          try{assertNotNull(HeadlightPhoto.transparentBounds(image));}
+                          finally{image.recycle();}
+                      }
+                      captureDashboard(ins,context,"dashboard-personal-dark.png");
+                      ins.runOnMainSync(current::finish);
+                      ins.waitForIdleSync();
+                      activity=null;
+                      try(GarageStore store=new GarageStore(context)){
+                          GarageStore.Snapshot snapshot=store.load();
+                          store.save(new GarageStore.Snapshot(snapshot.cars,snapshot.events,
+                              snapshot.selected,"light",snapshot.notebook));
+                      }
+                      activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class)
+                          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                      ins.waitForIdleSync();
+                      assertEquals(saved,activity.car().getString(PhotoSupport.KEY));
+                      onView(withContentDescription("Фото автомобиля")).check(matches(isDisplayed()));
+                      captureDashboard(ins,context,"dashboard-personal-light.png");
+                  }finally{
+                      if(activity!=null){final MainActivity closing=activity;ins.runOnMainSync(closing::finish);}
+                      ins.waitForIdleSync();
+                      selected.delete();
+                      try(GarageStore store=new GarageStore(context)){store.save(previous);}
+                  }
+              }
+              private static void captureDashboard(Instrumentation ins,Context context,String filename) throws Exception {
+                  ins.waitForIdleSync();
+                  Bitmap screenshot=ins.getUiAutomation().takeScreenshot();
+                  assertNotNull("Dashboard screenshot",screenshot);
+                  try(FileOutputStream out=new FileOutputStream(new File(context.getFilesDir(),filename))){
+                      assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG,100,out));
+                  }finally{screenshot.recycle();}
+              }
+              private static void press(String text){
+                  onView(withText(text)).inRoot(isDialog()).perform(click());
+              }
+              private static void await(String text){
+                  long deadline=SystemClock.uptimeMillis()+30000;
+                  do{
+                      try{
+                          onView(withText(text)).inRoot(isDialog()).check(matches(isEnabled()));
+                          return;
+                      }catch(AssertionError|androidx.test.espresso.NoMatchingViewException ignored){}
+                      SystemClock.sleep(100);
+                  }while(SystemClock.uptimeMillis()<deadline);
+                  fail("Dialog control not ready: "+text);
+              }
+          }
+          JAVA
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb shell cmd connectivity airplane-mode enable
+            adb shell svc wifi disable
+            adb shell svc data disable
+            gradle -PphotoSegmentationPilot=true :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+            mkdir -p ui-pilot-report
+            stat -c '%s' app/build/outputs/apk/debug/app-debug.apk > ui-pilot-report/debug-apk-size-bytes.txt
+            bash ci/check-apk.sh app/build/outputs/apk/debug/app-debug.apk > ui-pilot-report/apk-check.txt
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -e class ru.ant16300.moeavto.RealSegmentationPreviewTest ru.ant16300.moeavto.test/androidx.test.runner.AndroidJUnitRunner | tee ui-pilot-report/instrumentation.txt
+            grep -Fq 'OK (4 tests)' ui-pilot-report/instrumentation.txt
+            adb shell am instrument -w -e class ru.ant16300.moeavto.PersonalPhotoMaskTest ru.ant16300.moeavto.test/androidx.test.runner.AndroidJUnitRunner | tee ui-pilot-report/mask-tests.txt
+            grep -Fq 'OK (4 tests)' ui-pilot-report/mask-tests.txt
+            adb exec-out run-as ru.ant16300.moeavto cat files/ui-pilot-cutout.png > ui-pilot-report/ui-pilot-cutout.png
+            test -s ui-pilot-report/ui-pilot-cutout.png
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-0.png > ui-pilot-report/review-0.png
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-0.txt > ui-pilot-report/review-0.txt
+            test -s ui-pilot-report/review-0.png
+            test -s ui-pilot-report/review-0.txt
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-1.png > ui-pilot-report/review-1.png
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-1.txt > ui-pilot-report/review-1.txt
+            test -s ui-pilot-report/review-1.png
+            test -s ui-pilot-report/review-1.txt
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-2.png > ui-pilot-report/review-2.png
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-2.txt > ui-pilot-report/review-2.txt
+            test -s ui-pilot-report/review-2.png
+            test -s ui-pilot-report/review-2.txt
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-3.png > ui-pilot-report/review-3.png
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-3.txt > ui-pilot-report/review-3.txt
+            test -s ui-pilot-report/review-3.png
+            test -s ui-pilot-report/review-3.txt
+            adb exec-out run-as ru.ant16300.moeavto cat files/dashboard-personal-dark.png > ui-pilot-report/dashboard-personal-dark.png
+            test -s ui-pilot-report/dashboard-personal-dark.png
+            adb exec-out run-as ru.ant16300.moeavto cat files/dashboard-personal-light.png > ui-pilot-report/dashboard-personal-light.png
+            test -s ui-pilot-report/dashboard-personal-light.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: direct-u2netp-android-metrics-only
+          path: ui-pilot-report/*.txt
+          if-no-files-found: warn
+          retention-days: 7
