@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
   backup = new BackupController(this);
   try {
    reload();
+   restoreCatalogHeadlights();
    applyTheme();
    screen = state == null ? 0 : state.getInt("screen");
    if (state != null) {
@@ -95,6 +96,52 @@ public class MainActivity extends Activity {
   events = snapshot.events;
   notebook = snapshot.notebook;
   selected = Math.max(0, Math.min(snapshot.selected, cars.length() - 1));
+ }
+
+ // Only exact saved catalog images can inherit newly reviewed geometry.
+ // Personal photos and user-edited (including cleared) regions are untouched.
+ static boolean migrateCatalogHeadlights(android.content.Context context, JSONArray cars) throws JSONException {
+  java.util.Map<String,JSONObject> byId = null;
+  boolean changed=false;
+  for(int i=0;i<cars.length();i++){
+   JSONObject vehicle=cars.optJSONObject(i);
+   if(vehicle==null || vehicle.has(HeadlightPhoto.KEY))continue;
+   JSONObject credit=vehicle.optJSONObject(VehiclePhotos.CREDIT);
+   if(credit==null || credit.optBoolean("manualHeadlights") || !HeadlightPhoto.read(credit).isEmpty())continue;
+   String saved=vehicle.optString(PhotoSupport.KEY);
+   String id=credit.optString("id");
+   if(saved.isEmpty() || saved.length()>360*1024*4/3+4 || id.isEmpty())continue;
+   if(byId==null){
+    byId=new java.util.HashMap<>();
+    for(JSONObject entry:VehiclePhotos.load(context))byId.put(entry.optString("id"),entry);
+   }
+   JSONObject entry=byId.get(id);
+   if(entry==null || HeadlightPhoto.read(entry).isEmpty())continue;
+   try(java.io.InputStream in=context.getAssets().open(entry.optString("root")+"/"+entry.optString("file"));
+       java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
+    byte[] buffer=new byte[8192];int count;
+    while((count=in.read(buffer))!=-1){
+     if(out.size()+count>360*1024)break;
+     out.write(buffer,0,count);
+    }
+    if(count!=-1 || !saved.equals(android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP)))continue;
+    vehicle.put(HeadlightPhoto.KEY,HeadlightPhoto.encode(HeadlightPhoto.read(entry)));
+    changed=true;
+   }catch(java.io.IOException error){
+    android.util.Log.d("MoeAvto","Catalog lamp geometry not migrated",error);
+   }
+  }
+  return changed;
+ }
+
+ private void restoreCatalogHeadlights(){
+  try{
+   if(migrateCatalogHeadlights(this,cars))
+    store.save(new GarageStore.Snapshot(cars,events,selected,theme,notebook));
+  }catch(JSONException|RuntimeException error){
+   android.util.Log.e("MoeAvto","Could not migrate catalog headlights",error);
+   reload();
+  }
  }
 
  void restore(GarageStore.Snapshot snapshot) {
@@ -605,7 +652,7 @@ public class MainActivity extends Activity {
   preview.setOnClickListener(v -> editor.preview()); fields.addView(preview);
   new AlertDialog.Builder(this).setTitle("Расположение фар").setView(fields)
     .setNegativeButton("Отмена", null).setPositiveButton("Сохранить", (dialog, which) -> {
-     if (persist(() -> { JSONArray regions = editor.encode(); if (regions.length() == 0) record.remove(HeadlightPhoto.KEY); else record.put(HeadlightPhoto.KEY, regions); })) { greetGarage = true; show(); }
+     if (persist(() -> { JSONArray regions = editor.encode(); if (regions.length() == 0) record.remove(HeadlightPhoto.KEY); else record.put(HeadlightPhoto.KEY, regions); JSONObject credit=record.optJSONObject(VehiclePhotos.CREDIT); if(credit!=null)credit.put("manualHeadlights",true); })) { greetGarage = true; show(); }
     }).show();
  }
 
