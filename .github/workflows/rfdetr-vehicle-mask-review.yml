@@ -1,0 +1,135 @@
+name: RF-DETR Medium vehicle mask feasibility (research only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/headlight-dataset-expansion]
+    paths: ['.github/workflows/rfdetr-vehicle-mask-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install rfdetr==1.13.1 pycocotools==2.0.10
+          python -m pip freeze > dependency-versions.txt
+      - name: Fetch verified evaluation annotations
+        run: |
+          set -euo pipefail
+          curl --fail --location --proto '=https' --proto-redir '=https' --max-filesize 300000000 --max-time 240 --retry 2 -o annotations.zip https://s3.amazonaws.com/images.cocodataset.org/annotations/annotations_trainval2017.zip
+          echo '113a836d90195ee1f884e704da6304dfaaecff1f023f49b6ca93c4aaae470268  annotations.zip' | sha256sum --check
+      - name: Evaluate official checkpoint on COCO validation only
+        run: |
+          python - <<'PY'
+          import hashlib,io,json,random,time,urllib.request
+          from collections import defaultdict
+          from pathlib import Path
+          from zipfile import ZipFile
+          from importlib.metadata import version
+          import numpy as np
+          import torch
+          from PIL import Image
+          from pycocotools import mask as mask_utils
+          from rfdetr import RFDETRSegMedium
+          torch.set_num_threads(2)
+          torch.set_num_interop_threads(1)
+          model=RFDETRSegMedium(device='cpu')
+          with ZipFile('annotations.zip') as archive:
+              item=archive.getinfo('annotations/instances_val2017.json')
+              assert item.file_size<50000000
+              data=json.loads(archive.read(item))
+          categories={a['name']:a['id'] for a in data['categories']}
+          car=categories['car']
+          vehicle={categories[k] for k in ('car','truck','bus','motorcycle','bicycle','train','boat','airplane')}
+          annotations=defaultdict(list)
+          for a in data['annotations']: annotations[a['image_id']].append(a)
+          allowed={l['id'] for l in data['licenses'] if any(s in l['name'].lower() for s in ('attribution license','attribution-sharealike','public domain','no known copyright'))}
+          groups={'single_car':[],'multiple_cars':[],'no_annotated_vehicle':[]}
+          for im in data['images']:
+              if im['license'] not in allowed: continue
+              anns=annotations[im['id']]
+              cars=[a for a in anns if a['category_id']==car and not a['iscrowd']]
+              if any(a['category_id']==car and a['iscrowd'] for a in anns):continue
+              area=im['width']*im['height']
+              if len(cars)==1 and cars[0]['area']>=area*.10: groups['single_car'].append(im)
+              elif len(cars)>1 and sum(a['area'] for a in cars)>=area*.10: groups['multiple_cars'].append(im)
+              elif anns and not any(a['category_id'] in vehicle for a in anns): groups['no_annotated_vehicle'].append(im)
+          rng=random.Random(831)
+          for g,rows in groups.items():
+              rows.sort(key=lambda im:im['id'])
+              rng.shuffle(rows)
+              groups[g]=rows[:20]
+          assert len(groups['single_car'])==3 and len(groups['multiple_cars'])==12 and len(groups['no_annotated_vehicle'])==20
+          records=[]
+          for group,images in groups.items():
+              for im in images:
+                  name=im['file_name']
+                  assert name==f"{im['id']:012d}.jpg"
+                  with urllib.request.urlopen('https://s3.amazonaws.com/images.cocodataset.org/val2017/'+name,timeout=25) as response:
+                      raw=response.read(5000001)
+                  assert len(raw)<=5000000
+                  with Image.open(io.BytesIO(raw)) as src:
+                      image=src.convert('RGB')
+                  assert image.size==(im['width'],im['height'])
+                  start=time.monotonic()
+                  with torch.inference_mode():
+                      det=model.predict(image,threshold=0.5)
+                  elapsed=time.monotonic()-start
+                  cls=np.asarray(det.class_id)
+                  scores=np.asarray(det.confidence)
+                  assert len(cls)==len(scores) and np.isfinite(scores).all()
+                  selected=np.flatnonzero(cls==car)
+                  preds=[]
+                  if len(selected):
+                      masks=np.asarray(det.mask)
+                      assert masks.shape==(len(cls),im['height'],im['width'])
+                      for j in selected: preds.append(np.asarray(masks[j],dtype=bool))
+                  gt=[]
+                  for a in annotations[im['id']]:
+                      if a['category_id']!=car or a['iscrowd']:continue
+                      seg=a['segmentation']
+                      rle=mask_utils.merge(mask_utils.frPyObjects(seg,im['height'],im['width'])) if isinstance(seg,list) else seg
+                      gt.append(mask_utils.decode(rle).astype(bool))
+                  def iou(a,b):return float(np.logical_and(a,b).sum()/max(1,np.logical_or(a,b).sum()))
+                  chosen=preds[0] if len(preds)==1 else None
+                  best=max((iou(p,g) for p in preds for g in gt),default=0.) if gt else None
+                  picked=max((iou(chosen,g) for g in gt),default=0.) if gt and chosen is not None else (0. if gt else None)
+                  records.append({'group':group,'id':im['id'],'license':im['license'],
+                      'sha256':hashlib.sha256(raw).hexdigest(),'carDetections':len(preds),
+                      'acceptedUnambiguous':chosen is not None,'bestInstanceIoU':best,
+                      'chosenIoU':picked,'secondsCPU':elapsed})
+          assert len(records)==35
+          summary={}
+          for group in groups:
+              rows=[r for r in records if r['group']==group]
+              values=[r['bestInstanceIoU'] for r in rows if r['bestInstanceIoU'] is not None]
+              chosen=[r['chosenIoU'] for r in rows if r['chosenIoU'] is not None]
+              summary[group]={'count':len(rows),'unambiguous':sum(r['acceptedUnambiguous'] for r in rows),
+                  'anyCarDetection':sum(r['carDetections']>0 for r in rows),
+                  'medianBestIoU':float(np.median(values)) if values else None,
+                  'medianChosenIoU':float(np.median(chosen)) if chosen else None,
+                  'medianCPUSeconds':float(np.median([r['secondsCPU'] for r in rows]))}
+          files=[{'name':p.name,'bytes':p.stat().st_size,'sha256':hashlib.file_digest(p.open('rb'),'sha256').hexdigest()}
+                 for p in Path('.').rglob('*.pth') if p.is_file()]
+          report={'model':'RFDETRSegMedium','rfdetrVersion':version('rfdetr'),'torchVersion':torch.__version__,
+              'checkpointFiles':files,'summary':summary,'samples':records,'releaseApproved':False,
+              'limitations':['COCO val2017 is the publisher benchmark, not an independent holdout; train2017 deliberately excluded',
+                  'Only 3 eligible single-car images, 12 multiple-car images and 20 controls; larger external evaluation required',
+                  'CPU runner only; ONNX export parity, Android runtime, memory and rights remain unverified',
+                  'No model weights or source photos uploaded']}
+          Path('report.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rfdetr-medium-vehicle-metrics-only
+          path: |
+            report.json
+            dependency-versions.txt
+          retention-days: 7
