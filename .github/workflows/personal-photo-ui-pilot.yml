@@ -156,15 +156,15 @@ jobs:
                   MainActivity activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                   try{
                       ins.runOnMainSync(()->PhotoSupport.confirmPersonalPhoto(activity,original,saved::set,new PilotBackgroundRemover(activity)));
-                      press("Удалить фон");
-                      await("К исходному фото");
+                      await("Сохранить");
                       assertNull(saved.get());
-                      press("К исходному фото");
+                      press("Исходное фото");
+                      assertEquals(original,saved.get());
+                      saved.set(null);
+                      ins.runOnMainSync(()->PhotoSupport.confirmPersonalPhoto(activity,original,saved::set,new PilotBackgroundRemover(activity)));
+                      await("Сохранить");
                       assertNull(saved.get());
-                      press("Удалить фон");
-                      await("Использовать результат");
-                      assertNull(saved.get());
-                      press("Использовать результат");
+                      press("Сохранить");
                       assertNotNull(saved.get());
                       assertNotEquals(original,saved.get());
                       Bitmap cut=PhotoSupport.bitmap(new JSONObject().put(PhotoSupport.KEY,saved.get()));
