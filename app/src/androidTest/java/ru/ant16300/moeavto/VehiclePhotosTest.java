@@ -99,10 +99,13 @@ public final class VehiclePhotosTest {
   assertTrue(VehiclePhotos.matching(p,"Лада Калина 3").isEmpty());
  }
  @Test public void suggestionsSupportPrefixesAndTyposButNotDifferentModelNumbers(){
-  List<String> names=Arrays.asList("Lada Kalina 2","Lada Vesta","Toyota Camry","Lada 2107","Lada 21074");
+  List<String> names=Arrays.asList("Lada Kalina 2","Lada Vesta","Toyota Camry","Lada 2107","Lada 21074","Skoda Octavia","Volkswagen Golf","Nissan Qashqai");
   assertTrue(VehiclePhotos.suggestNames(names,"Лада Кал").contains("Lada Kalina 2"));
   assertTrue(VehiclePhotos.suggestNames(names,"Lada Kalna").contains("Lada Kalina 2"));
   assertTrue(VehiclePhotos.suggestNames(names,"тойота кам").contains("Toyota Camry"));
+  assertTrue(VehiclePhotos.suggestNames(names,"Шко Ок").contains("Skoda Octavia"));
+  assertTrue(VehiclePhotos.suggestNames(names,"Фольк Гол").contains("Volkswagen Golf"));
+  assertTrue(VehiclePhotos.suggestNames(names,"Ниссан Каш").contains("Nissan Qashqai"));
   assertFalse(VehiclePhotos.suggestNames(names,"Lada 2108").contains("Lada 2107"));
  }
  @Test public void selectReviewedArtworkAndPersistHeadlights() throws Exception {

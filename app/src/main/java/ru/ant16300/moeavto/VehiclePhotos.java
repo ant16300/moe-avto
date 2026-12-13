@@ -19,6 +19,12 @@ final class VehiclePhotos {
     static final String CREDIT="photoCredit";
     private static final String[] ROOTS={"vehicle-render-library"};
     private VehiclePhotos(){}
+    private static final String[][] ALIASES={{"фольксваген","volkswagen"},{"фольцваген","volkswagen"},{"бмв","bmw"},{"мерседес бенц","mercedes benz"},{"мерседес","mercedes"},{"ауди","audi"},{"шкода","skoda"},{"киа","kia"},{"хендай","hyundai"},{"хёндай","hyundai"},{"хундай","hyundai"},{"хавал","haval"},{"рено","renault"},{"ниссан","nissan"},{"митсубиси","mitsubishi"},{"митсубиши","mitsubishi"},{"шевроле","chevrolet"},{"форд","ford"},{"мазда","mazda"},{"хонда","honda"},{"субару","subaru"},{"сузуки","suzuki"},{"опель","opel"},{"пежо","peugeot"},{"ситроен","citroen"},{"ситроэн","citroen"},{"вольво","volvo"},{"лексус","lexus"},{"чери тигго","chery tiggo"},{"чери","chery"},{"гольф","golf"},{"тигуан","tiguan"},{"поло","polo"},{"солярис","solaris"},{"рио","rio"},{"дастер","duster"},{"логан","logan"},{"октавия","octavia"},{"фокус","focus"},{"мондео","mondeo"},{"фиеста","fiesta"},{"транзит","transit"},{"сивик","civic"},{"цивик","civic"},{"аккорд","accord"},{"кашкай","qashqai"},{"джук","juke"},{"аутлендер","outlander"},{"лансер","lancer"},{"рапид","rapid"},{"суперб","superb"},{"круз","cruze"},{"авео","aveo"},{"лачетти","lacetti"},{"каптива","captiva"},{"сид","ceed"},{"церато","cerato"},{"серато","cerato"},{"спортейдж","sportage"},{"соренто","sorento"},{"селтос","seltos"},{"эльантра","elantra"},{"элантра","elantra"},{"соната","sonata"},{"туссан","tucson"},{"туcсан","tucson"},{"гетц","getz"},{"санта фе","santa fe"},{"рав4","rav4"},{"ленд крузер","land cruiser"},{"ланд крузер","land cruiser"},{"хайлюкс","hilux"},{"пассат","passat"},{"джетта","jetta"},{"туарег","touareg"},{"дачия","dacia"},{"бид","byd"},{"джип","jeep"},{"ленд ровер","land rover"}};
+    private static final String[][] BASE_ALIASES={
+        {"лада","lada"},{"ваз","lada"},{"калина","kalina"},{"веста","vesta"},{"гранта","granta"},
+        {"джили","geely"},{"монджаро","monjaro"},{"монжаро","monjaro"},{"тойота","toyota"},
+        {"камри","camry"},{"королла","corolla"}
+    };
 
     static List<JSONObject> load(Context context){
         Map<String,JSONObject> entries=new LinkedHashMap<>();
@@ -65,18 +71,19 @@ final class VehiclePhotos {
         n=n.replaceAll("[^\\p{L}\\p{N}]+"," ").trim().replaceAll(" +"," ");
         n=n.replaceAll("\\bvaz\\b","lada").replaceAll("\\bkalina ii\\b","kalina 2");
         // Common Russian make names, matched as complete words (never model-number substrings).
-        String[][] aliases={{"фольксваген","volkswagen"},{"фольцваген","volkswagen"},{"бмв","bmw"},{"мерседес бенц","mercedes benz"},{"мерседес","mercedes"},{"ауди","audi"},{"шкода","skoda"},{"киа","kia"},{"хендай","hyundai"},{"хёндай","hyundai"},{"хундай","hyundai"},{"хавал","haval"},{"рено","renault"},{"ниссан","nissan"},{"митсубиси","mitsubishi"},{"митсубиши","mitsubishi"},{"шевроле","chevrolet"},{"форд","ford"},{"мазда","mazda"},{"хонда","honda"},{"субару","subaru"},{"сузуки","suzuki"},{"опель","opel"},{"пежо","peugeot"},{"ситроен","citroen"},{"ситроэн","citroen"},{"вольво","volvo"},{"лексус","lexus"},{"чери тигго","chery tiggo"},{"чери","chery"},{"гольф","golf"},{"тигуан","tiguan"},{"поло","polo"},{"солярис","solaris"},{"рио","rio"},{"дастер","duster"},{"логан","logan"},{"октавия","octavia"},{"фокус","focus"},{"мондео","mondeo"},{"фиеста","fiesta"},{"транзит","transit"},{"сивик","civic"},{"цивик","civic"},{"аккорд","accord"},{"кашкай","qashqai"},{"джук","juke"},{"аутлендер","outlander"},{"лансер","lancer"},{"рапид","rapid"},{"суперб","superb"},{"круз","cruze"},{"авео","aveo"},{"лачетти","lacetti"},{"каптива","captiva"},{"сид","ceed"},{"церато","cerato"},{"серато","cerato"},{"спортейдж","sportage"},{"соренто","sorento"},{"селтос","seltos"},{"эльантра","elantra"},{"элантра","elantra"},{"соната","sonata"},{"туссан","tucson"},{"туcсан","tucson"},{"гетц","getz"},{"санта фе","santa fe"},{"рав4","rav4"},{"ленд крузер","land cruiser"},{"ланд крузер","land cruiser"},{"хайлюкс","hilux"},{"пассат","passat"},{"джетта","jetta"},{"туарег","touareg"},{"дачия","dacia"},{"бид","byd"},{"джип","jeep"},{"ленд ровер","land rover"}};
         String padded=" "+n+" ";
-        for(String[] pair:aliases)padded=padded.replace(" "+pair[0]+" "," "+pair[1]+" ");
+        for(String[] pair:ALIASES)padded=padded.replace(" "+pair[0]+" "," "+pair[1]+" ");
         return padded.trim();
     }
 
     // Fuzzy suggestions are separate from exact vehicle matching and saving.
-    private static String phonetic(String text){
+    private static String phonetic(String text){return transliterate(normalize(text));}
+
+    private static String transliterate(String text){
         StringBuilder out=new StringBuilder();
         String russian="абвгдежзийклмнопрстуфхцчшщъыьэюяё";
         String[] latin={"a","b","v","g","d","e","zh","z","i","i","k","l","m","n","o","p","r","s","t","u","f","h","ts","ch","sh","shch","","y","","e","yu","ya","e"};
-        for(char c:normalize(text).toCharArray()){
+        for(char c:text.toCharArray()){
             int i=russian.indexOf(c);
             if(i>=0)out.append(latin[i]);else out.append(c);
         }
@@ -96,6 +103,25 @@ final class VehiclePhotos {
         return edits+(a.length()-i)+(b.length()-j)<=1;
     }
 
+    private static String[] suggestionWords(String label){
+        String canonical=" "+normalize(label)+" ";
+        Set<String> words=new LinkedHashSet<>(Arrays.asList(transliterate(canonical.trim()).split(" +")));
+        // Index common Russian spellings alongside official Latin names.
+        // Partial input ("кам", "шко") is then matched without guessing.
+        for(String[][] aliases:new String[][][]{BASE_ALIASES,ALIASES})
+            for(String[] pair:aliases)
+                if(canonical.contains(" "+pair[1]+" "))
+                    Collections.addAll(words,transliterate(pair[0]).split(" +"));
+        return words.toArray(new String[0]);
+    }
+
+    private static boolean lettersOnly(String word){
+        if(word.isEmpty())return false;
+        for(int i=0;i<word.length();i++)
+            if(word.charAt(i)<'a'||word.charAt(i)>'z')return false;
+        return true;
+    }
+
     private static int suggestionScore(String[] query,String[] words){
         int score=0;
         for(String q:query){
@@ -103,7 +129,7 @@ final class VehiclePhotos {
             for(String w:words){
                 if(w.equals(q))best=0;
                 else if(w.startsWith(q))best=Math.min(best,1);
-                else if(q.length()>=4 && q.matches("[a-z]+") && w.matches("[a-z]+") &&
+                else if(q.length()>=4 && lettersOnly(q) && lettersOnly(w) &&
                         oneEdit(q,w))best=Math.min(best,4);
             }
             if(best==100)return -1;
@@ -117,7 +143,7 @@ final class VehiclePhotos {
         private final List<String[]> words=new ArrayList<>();
         SuggestionIndex(List<T> items,java.util.function.Function<T,String> label){
             this.items=new ArrayList<>(items);
-            for(T item:items)words.add(phonetic(label.apply(item)).split(" +"));
+            for(T item:items)words.add(suggestionWords(label.apply(item)));
         }
         List<T> find(String query,int limit){
             String normalized=phonetic(query).trim();

@@ -755,6 +755,7 @@ public class MainActivity extends Activity {
   LinearLayout fields = fields();
   AutoCompleteTextView name = new AutoCompleteTextView(this);
   name.setHint("Марка и модель"); name.setSingleLine(true); name.setThreshold(2);
+  name.setDropDownHeight(dp(120));
   name.setAdapter(VehicleCatalog.suggestionAdapter(this));
   fields.addView(name);
   Button brands = new Button(this); brands.setText("Каталог марок");
