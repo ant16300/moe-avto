@@ -65,7 +65,14 @@ jobs:
               assert len(weights.keys())>0
           print("Pinned SafeTensors checkpoint available")
           PY
-      - run: python scripts/stage-cc0-vehicle-candidates.py --input docs/photo-pair-candidates/granta-drive-active-pair.tsv --out ai-review/sources
+      - uses: actions/cache@v4
+        with:
+          path: .review-source-cache
+          key: photo-originals-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            photo-originals-v1-
+      - run: python scripts/test-photo-source-cache.py
+      - run: python scripts/stage-cc0-vehicle-candidates.py --input docs/photo-pair-candidates/granta-drive-active-pair.tsv --out ai-review/sources --source-cache .review-source-cache
       - run: python scripts/batch-photo-cutouts.py ai-review/sources ai-review/cutouts --object-screen --plate-screen --mask-cache .review-mask-cache
       - uses: actions/upload-artifact@v4
         if: always()

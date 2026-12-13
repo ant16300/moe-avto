@@ -21,11 +21,18 @@ jobs:
           python-version: '3.12'
       - run: python scripts/test-discover-photo-pairs.py
       - run: python scripts/discover-photo-pairs.py docs/photo-pair-candidates/priority-batch-02.tsv pair-review --per-color 2
+      - uses: actions/cache@v4
+        with:
+          path: .review-source-cache
+          key: photo-originals-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            photo-originals-v1-
+      - run: python scripts/test-photo-source-cache.py
       - name: Stage distinct candidate sources
         run: |
           if [ "$(wc -l < pair-review/candidates.tsv)" -gt 1 ]; then
             python -m pip install Pillow==11.3.0
-            python scripts/stage-cc0-vehicle-candidates.py --input pair-review/candidates.tsv --out pair-review/sources
+            python scripts/stage-cc0-vehicle-candidates.py --input pair-review/candidates.tsv --out pair-review/sources --source-cache .review-source-cache
           fi
       - uses: actions/upload-artifact@v4
         if: always()

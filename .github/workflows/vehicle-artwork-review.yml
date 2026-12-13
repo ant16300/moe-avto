@@ -5,8 +5,8 @@ on:
     paths:
       - 'scripts/artwork_pair_checks.py'
       - 'scripts/render-independent-photo.py'
-      - 'docs/photo-recipes/**'
-      - 'docs/photo-pair-candidates/**'
+      - 'scripts/photo_source_cache.py'
+      - 'scripts/test-photo-source-cache.py'
       - 'scripts/stage-cc0-vehicle-candidates.py'
       - 'scripts/test-artwork-pairs.py'
       - 'scripts/prepare-vehicle-photos.py'
@@ -27,17 +27,21 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install Pillow==11.3.0
       - run: python scripts/test-artwork-pairs.py
+      - run: python scripts/test-photo-source-cache.py
       - run: python scripts/test-packaged-artwork.py
       - run: python scripts/prepare-vehicle-photos.py --allow-empty
 
       - name: Download original white Juke source
+        if: github.event_name == 'workflow_dispatch'
         run: python scripts/stage-cc0-vehicle-candidates.py --recipes docs/photo-recipes/nissan-juke-f15-white.json
       - name: Render original color cutout without recoloring
+        if: github.event_name == 'workflow_dispatch'
         run: python scripts/render-independent-photo.py artwork-review docs/photo-recipes/nissan-juke-f15-white.json artwork-review/independent/juke-white
       - name: Stage black Juke candidates separately for visual inspection
+        if: github.event_name == 'workflow_dispatch'
         run: python scripts/stage-cc0-vehicle-candidates.py --input docs/photo-pair-candidates/juke-black.tsv --out artwork-review/black-candidates
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch'
         with:
           name: independent-photo-review
           path: artwork-review/

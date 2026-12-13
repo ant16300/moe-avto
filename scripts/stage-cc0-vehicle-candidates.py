@@ -15,12 +15,14 @@ from pathlib import Path
 from PIL import Image, ImageOps, ImageDraw
 from artwork_source_hash import require_source_revision
 from artwork_recipe_sources import select_recipe_rows, load_recipes
+from photo_source_cache import load as load_source, save as save_source
 
 BASE = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("--input", type=Path, default=BASE/"docs/vehicle-image-candidates.tsv")
 parser.add_argument("--out", type=Path, default=BASE/"artwork-review")
 parser.add_argument("--recipes", type=Path, nargs="+", help="Download only exact sources required by these review recipes")
+parser.add_argument("--source-cache", type=Path, help="Reuse exact original bytes; always check current source metadata")
 args = parser.parse_args()
 OUT = args.out
 if "assets" in OUT.resolve().parts:
@@ -97,7 +99,15 @@ for n, row in enumerate(rows, 1):
         expected_sha1 = require_source_revision(info["sha1"], pinned_sha1)
         if pinned_sha1 and meta["Credit"] != "Own work":
             raise ValueError("source credit changed since discovery")
-        data = download(info["url"], "upload.wikimedia.org", 16 * 1024 * 1024)
+        # Revalidate metadata and source revision above even on a cache hit.
+        original_url=urllib.parse.urlparse(info["url"])
+        if original_url.scheme!="https" or original_url.hostname!="upload.wikimedia.org":
+            raise ValueError("unexpected source host")
+        data=load_source(args.source_cache,expected_sha1) if args.source_cache else None
+        record["sourceCacheHit"]=data is not None
+        if data is None:
+            data=download(info["url"],"upload.wikimedia.org",16*1024*1024)
+            if args.source_cache:save_source(args.source_cache,expected_sha1,data)
         digest = hashlib.sha1(data).hexdigest()
         if digest != expected_sha1:
             raise ValueError("source SHA-1 mismatch")
