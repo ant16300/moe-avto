@@ -34,7 +34,7 @@ public final class VehiclePhotosTest {
   }
   assertEquals(new JSONArray(new String(manifest,java.nio.charset.StandardCharsets.UTF_8)).length(),images.size());
   for(JSONObject entry:images){
-   assertEquals("generated",entry.getString("sourceType"));
+   assertTrue(VehiclePhotos.approvedSource(entry));
    assertTrue(entry.getBoolean("reviewed"));
    assertTrue(VehiclePhotos.validVariant(entry));
    byte[] data=imageBytes(entry);
@@ -65,6 +65,24 @@ public final class VehiclePhotosTest {
   assertEquals(20000,personal.getInt("km"));assertTrue(personal.has(HeadlightPhoto.KEY));
   assertEquals("generated",own.getString(PhotoSupport.KEY));
   assertFalse(MainActivity.migrateCatalogHeadlights(context(),cars));
+ }
+ @Test public void sourcePolicyRejectsUnverifiedOrAttributionRequiredImages() throws Exception {
+  JSONObject cc0=new JSONObject().put("sourceType","cc0")
+   .put("rightsVerified",true).put("rightsEvidence","Test fixture only")
+   .put("sourceSha256",String.join("",Collections.nCopies(64,"a")))
+   .put("sourceUrl","https://example.org/test")
+   .put("licenseUrl","https://creativecommons.org/publicdomain/zero/1.0/");
+  assertTrue(VehiclePhotos.approvedSource(cc0));
+  assertFalse(VehiclePhotos.approvedSource(new JSONObject(cc0.toString()).put("rightsVerified",false)));
+  assertFalse(VehiclePhotos.approvedSource(new JSONObject(cc0.toString()).put("sourceType","cc-by")));
+  assertFalse(VehiclePhotos.approvedSource(new JSONObject(cc0.toString()).put("licenseUrl","https://creativecommons.org/licenses/by/4.0/")));
+  assertFalse(VehiclePhotos.approvedSource(new JSONObject(cc0.toString()).put("sourceSha256","")));
+  JSONObject pd=new JSONObject(cc0.toString()).put("sourceType","public-domain")
+   .put("licenseUrl","https://creativecommons.org/publicdomain/mark/1.0/");
+  assertTrue(VehiclePhotos.approvedSource(pd));
+  JSONObject car=new JSONObject().put(PhotoSupport.KEY,"retained").put(VehiclePhotos.CREDIT,cc0);
+  assertFalse(MainActivity.migrateCatalogHeadlights(context(),new JSONArray().put(car)));
+  assertEquals("retained",car.getString(PhotoSupport.KEY));
  }
  @Test public void modelNumbersAreNotSubstringMatches() throws Exception {
   List<JSONObject> p=Arrays.asList(new JSONObject().put("name","Lada 2107").put("brand","Lada"),

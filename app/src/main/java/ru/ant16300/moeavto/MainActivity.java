@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
    if(vehicle==null)continue;
    JSONObject credit=vehicle.optJSONObject(VehiclePhotos.CREDIT);
    // Remove only catalog-supplied legacy images, never a user's own photo.
-   if(credit!=null && !"generated".equals(credit.optString("sourceType"))){
+   if(credit!=null && !VehiclePhotos.approvedSource(credit)){
     vehicle.remove(PhotoSupport.KEY);
     vehicle.remove(HeadlightPhoto.KEY);
     vehicle.remove(VehiclePhotos.CREDIT);
@@ -674,7 +674,7 @@ public class MainActivity extends Activity {
    return;
   }
   JSONObject credit = "car".equals(kind) ? record.optJSONObject(VehiclePhotos.CREDIT) : null;
-  boolean legacyCredit = credit != null && !"generated".equals(credit.optString("sourceType"));
+  boolean legacyCredit = credit != null && !VehiclePhotos.approvedSource(credit);
   String[] photoOptions = "car".equals(kind)
     ? (legacyCredit ? new String[]{"Посмотреть", "Заменить", "Удалить", "Настроить фары", "Выбрать из каталога", "Сведения об изображении"}
                     : new String[]{"Посмотреть", "Заменить", "Удалить", "Настроить фары", "Выбрать из каталога"})

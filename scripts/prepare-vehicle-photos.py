@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Validate project-generated vehicle images. Never downloads third-party images."""
+"""Validate reviewed generated, CC0 and documented public-domain vehicle images."""
 import argparse
 import hashlib
 import json
+import re
+from urllib.parse import urlparse
 from datetime import date
 from pathlib import Path
 from PIL import Image
@@ -21,7 +23,15 @@ if not entries and not args.allow_empty:
 ids = set()
 files = set()
 for e in entries:
-    assert e["sourceType"] == "generated" and e["reviewed"] is True
+    assert e["sourceType"] in ("generated", "cc0", "public-domain") and e["reviewed"] is True
+    if e["sourceType"] != "generated":
+        assert e["rightsVerified"] is True
+        assert isinstance(e["rightsEvidence"], str) and e["rightsEvidence"].strip()
+        assert re.fullmatch(r"[a-f0-9]{64}", e["sourceSha256"])
+        source = urlparse(e["sourceUrl"])
+        assert source.scheme == "https" and source.hostname
+        expected = "zero" if e["sourceType"] == "cc0" else "mark"
+        assert e["licenseUrl"] == f"https://creativecommons.org/publicdomain/{expected}/1.0/"
     assert e["id"] and e["brand"] and e["name"] and e["generationMethod"]
     assert e["color"] == "white"
     assert all(isinstance(e[k], str) and e[k].strip() for k in ("model", "generation", "phase", "market"))
@@ -44,4 +54,4 @@ for e in entries:
     for l,t,r,b in e["headlightRegions"]:
         assert 0 <= l < r <= 1 and 0 <= t < b <= 1
 assert set(p.name for p in root.iterdir() if p.suffix in (".webp", ".jpg", ".jpeg", ".png")) == files
-print("Reviewed generated images:", len(entries))
+print("Reviewed permitted images:", len(entries))

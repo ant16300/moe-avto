@@ -29,7 +29,7 @@ final class VehiclePhotos {
                     JSONObject e=list.optJSONObject(i);
                     if(e==null||!e.optString("file").matches("[A-Za-z0-9_-]+\\.(webp|jpg)")
                         ||e.optString("name").isEmpty())continue;
-                    if(!"generated".equals(e.optString("sourceType"))
+                    if(!approvedSource(e)
                         ||!e.optBoolean("reviewed")||e.optString("generationMethod").isEmpty()
                         ||e.optString("id").isEmpty()||e.optString("brand").isEmpty()
                         ||!validVariant(e)||HeadlightPhoto.read(e).isEmpty())continue;
@@ -145,6 +145,21 @@ final class VehiclePhotos {
     // Year ranges describe the actual body/facelift production period, not the
     // first year of the model name. Overlapping ranges remain separate choices.
     static final String[] BODY_TYPES={"Не указан","Седан","Хэтчбек","Лифтбек","Универсал","Купе","Кабриолет","Кроссовер","Внедорожник","Минивэн","Пикап","Фургон","Грузовик","Автобус","Мотоцикл","Прицеп","Другой"};
+
+    static boolean approvedSource(JSONObject entry){
+        if(entry==null)return false;
+        String source=entry.optString("sourceType");
+        if("generated".equals(source))return true;
+        if(!"cc0".equals(source)&&!"public-domain".equals(source))return false;
+        if(!entry.optBoolean("rightsVerified") ||
+            !entry.optString("sourceSha256").matches("[a-f0-9]{64}") ||
+            !entry.optString("sourceUrl").startsWith("https://") ||
+            entry.optString("rightsEvidence").trim().isEmpty())return false;
+        String license=entry.optString("licenseUrl");
+        return "cc0".equals(source)
+            ? "https://creativecommons.org/publicdomain/zero/1.0/".equals(license)
+            : "https://creativecommons.org/publicdomain/mark/1.0/".equals(license);
+    }
 
     static boolean validVariant(JSONObject entry){
         int from=entry.optInt("yearFrom",-1),to=entry.optInt("yearTo",-1);
@@ -271,7 +286,7 @@ final class VehiclePhotos {
         }
         activity.text(form,variantLabel(entry),14,activity.secondaryColor(),false);
         activity.text(form,"Подтвердите соответствие кузова, поколения и рестайлинга.",15,activity.foregroundColor(),true);
-        if(!"generated".equals(entry.optString("sourceType"))){
+        if(!approvedSource(entry)){
             TextView credit=activity.text(form,"Сведения об изображении",12,activity.secondaryColor(),false);
             credit.setOnClickListener(v->showCredit(activity,entry));
         }
