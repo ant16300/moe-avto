@@ -4,6 +4,17 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class ModelArtworkGeometryTest {
+    @Test public void selectedRussianBodyAndModelAliasesResolveConservatively(){
+        assertEquals("hatch",GarageArtwork.selectedBodyId("Хэтчбек"));
+        assertEquals("estate",GarageArtwork.selectedBodyId("Универсал"));
+        assertEquals("crossover",GarageArtwork.selectedBodyId("Кроссовер"));
+        assertEquals("",GarageArtwork.selectedBodyId("Не указан"));
+        assertEquals(1,GarageArtwork.modelGeometry("Лада Калина 2",2015,GarageArtwork.selectedBodyId("Хэтчбек")));
+        assertEquals(0,GarageArtwork.modelGeometry("Лада Калина 2",2015,GarageArtwork.selectedBodyId("Универсал")));
+        assertEquals(2,GarageArtwork.modelGeometry("Джили Монжаро",2023,GarageArtwork.selectedBodyId("Кроссовер")));
+        assertEquals(0,GarageArtwork.modelGeometry("Джили Монжаро",2023,GarageArtwork.selectedBodyId("Седан")));
+    }
+
     @Test public void onlyKnownBodyAndGenerationUseSpecificGeometry(){
         assertEquals(1,GarageArtwork.modelGeometry("Lada Kalina 2",2015,"hatch"));
         assertEquals(1,GarageArtwork.modelGeometry("Lada Kalina 2192",2015,""));
