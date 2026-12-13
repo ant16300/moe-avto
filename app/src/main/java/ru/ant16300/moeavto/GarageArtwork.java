@@ -122,7 +122,7 @@ final class GarageArtwork extends View {
         c.scale(scale, scale);
         paint.setColor(dark ? 0xff172732 : 0xffbfd4d5);
         c.drawOval(9, 87, 275, 101, paint);
-        int color = profile == 0 ? 0xff668689 : 0xff8ea9ba;
+        int color = 0xffc1cbd2;
         Path body = new Path();
         Path glass = new Path();
         if (profile == 7) {
@@ -164,7 +164,7 @@ final class GarageArtwork extends View {
                 else glass.quadTo(back+8,roof+4,rear-8,45);
             }
             body.lineTo(19, 82); body.close(); glass.close();
-            paint.setShader(new LinearGradient(0, 20, 0, 85, 0xffbfd0dc, color, Shader.TileMode.CLAMP));
+            paint.setShader(new LinearGradient(0, 20, 0, 85, new int[]{0xfff9fcff,0xffedf2f5,color,0xff83949f}, new float[]{0f,.42f,.77f,1f}, Shader.TileMode.CLAMP));
             c.drawPath(body, paint);
             paint.setShader(null);
             paint.setColor(0xff263c49);
@@ -173,11 +173,11 @@ final class GarageArtwork extends View {
                 paint.setColor(0xffb8ccd4); paint.setStrokeWidth(3);
                 c.drawLine(139, profile == 11 || profile == 18 ? 13 : profile == 13 ? 17 : profile == 10 || profile == 16 ? 21 : profile == 3 ? 24 : 34, 136, 45, paint);
                 // Body crease, handles and rocker give the outline a more car-like appearance.
-                paint.setColor(0xff637b89);paint.setStrokeWidth(1.3f);
+                paint.setColor(0xff9aaab4);paint.setStrokeWidth(1.0f);
                 c.drawLine(48,65,247,65,paint);
                 c.drawLine(139,46,139,73,paint);
                 if(profile!=14&&profile!=12)c.drawLine(194,46,194,73,paint);
-                paint.setColor(0xffc7d7e0);paint.setStrokeWidth(2.2f);
+                paint.setColor(0xff8799a6);paint.setStrokeWidth(2.0f);
                 c.drawLine(126,54,137,54,paint);
                 if(profile!=14)c.drawLine(181,54,192,54,paint);
                 paint.setColor(0xff293c47);
