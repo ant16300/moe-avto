@@ -60,11 +60,16 @@ def contact_sheet(items,out):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("staged",type=Path);parser.add_argument("output",type=Path)
+    parser.add_argument("--object-screen",action="store_true")
     args=parser.parse_args()
     if "assets" in args.output.resolve().parts:raise SystemExit("Review only, never APK assets")
     args.output.mkdir(parents=True,exist_ok=True)
     from rembg import new_session,remove
-    session=new_session("birefnet-general",providers=["CPUExecutionProvider"])
+    detector=None
+    if args.object_screen:
+        from photo_object_screen import Detector,screen
+        detector=Detector()
+    session=None
     records=[];items=[];seen=set()
     for row in json.loads((args.staged/"review.json").read_text(encoding="utf-8")):
         report={"source":row.get("source"),"model":row.get("model"),"sourceSha256":row.get("sourceSha256"),
@@ -83,6 +88,17 @@ def main():
             with Image.open(io.BytesIO(data)) as original:
                 src=original.convert("RGB")
             src.thumbnail((1200,1200),Image.Resampling.LANCZOS)
+            if detector is not None:
+                source_detections=detector.detect(src)
+                source_flags=screen(source_detections)
+                report["sourceDetections"]=source_detections
+                report["sourceObjectFlags"]=source_flags
+                if source_flags:
+                    report.update(status="held_for_visual_review",flags=source_flags,seconds=round(time.monotonic()-start,2))
+                    records.append(report)
+                    print(json.dumps(report,ensure_ascii=False),flush=True)
+                    continue
+            if session is None:session=new_session("birefnet-general",providers=["CPUExecutionProvider"])
             mask=remove(src,session=session,only_mask=True,post_process_mask=False)
             result,flags,area=cutout(src,mask)
             result, framing=normalize_frame(result)
@@ -93,8 +109,14 @@ def main():
             with Image.open(path) as decoded:
                 if decoded.getchannel("A").tobytes()!=result.getchannel("A").tobytes():
                     raise ValueError("Encoded alpha changed")
+            if detector is not None:
+                final_detections=detector.detect(composite(result,"#f4f4f4"))
+                final_flags=screen(final_detections,final=True)
+                report["finalDetections"]=final_detections
+                report["finalObjectFlags"]=final_flags
+                flags.extend(final_flags)
             if path.stat().st_size>360*1024:flags.append("File exceeds size limit")
-            report.update(status="needs_visual_review",file=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+            report.update(status="held_for_visual_review" if report.get("finalObjectFlags") else "needs_visual_review",file=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                           sizeBytes=path.stat().st_size,foregroundFraction=round(area,3),flags=flags,
                           headlightRegions=[],color="unverified",dimensions=list(result.size),framing=framing)
             items.append((key,src,result))
@@ -106,5 +128,5 @@ def main():
     (args.output/"batch-review.json").write_text(json.dumps(records,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     for start in range(0,len(items),6):
         contact_sheet(items[start:start+6],args.output/f"comparison-{start//6+1}.jpg")
-    if not items:raise SystemExit("No successful cutouts")
+    if not items and not any(r.get("status")=="held_for_visual_review" for r in records):raise SystemExit("No successful cutouts or screened candidates")
 if __name__=="__main__":main()
