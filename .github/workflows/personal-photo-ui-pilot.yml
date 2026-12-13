@@ -278,12 +278,22 @@ jobs:
             grep -Fq 'OK (3 tests)' ui-pilot-report/instrumentation.txt
             adb exec-out run-as ru.ant16300.moeavto cat files/ui-pilot-cutout.png > ui-pilot-report/ui-pilot-cutout.png
             test -s ui-pilot-report/ui-pilot-cutout.png
-            for i in 0 1 2 3; do
-              adb exec-out run-as ru.ant16300.moeavto cat files/review-$i.png > ui-pilot-report/review-$i.png
-              adb exec-out run-as ru.ant16300.moeavto cat files/review-$i.txt > ui-pilot-report/review-$i.txt
-              test -s ui-pilot-report/review-$i.png
-              test -s ui-pilot-report/review-$i.txt
-            done
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-0.png > ui-pilot-report/review-0.png
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-0.txt > ui-pilot-report/review-0.txt
+            test -s ui-pilot-report/review-0.png
+            test -s ui-pilot-report/review-0.txt
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-1.png > ui-pilot-report/review-1.png
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-1.txt > ui-pilot-report/review-1.txt
+            test -s ui-pilot-report/review-1.png
+            test -s ui-pilot-report/review-1.txt
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-2.png > ui-pilot-report/review-2.png
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-2.txt > ui-pilot-report/review-2.txt
+            test -s ui-pilot-report/review-2.png
+            test -s ui-pilot-report/review-2.txt
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-3.png > ui-pilot-report/review-3.png
+            adb exec-out run-as ru.ant16300.moeavto cat files/review-3.txt > ui-pilot-report/review-3.txt
+            test -s ui-pilot-report/review-3.png
+            test -s ui-pilot-report/review-3.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
