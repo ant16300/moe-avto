@@ -203,7 +203,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Build test-only APKs
-        run: gradle -Dorg.gradle.jvmargs='-Xmx3g -Dfile.encoding=UTF-8' --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g
+        run: gradle -Dorg.gradle.jvmargs='-Xmx3g -Dfile.encoding=UTF-8' :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace --max-workers=2 -Dorg.gradle.jvmargs=-Xmx3g
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
