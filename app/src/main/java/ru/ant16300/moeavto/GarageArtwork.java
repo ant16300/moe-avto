@@ -120,8 +120,11 @@ final class GarageArtwork extends View {
         c.save();
         c.translate((getWidth() - 284f * scale) / 2f, (getHeight() - 106f * scale) / 2f);
         c.scale(scale, scale);
-        paint.setColor(dark ? 0xff172732 : 0xffbfd4d5);
-        c.drawOval(9, 87, 275, 101, paint);
+        paint.setShader(new android.graphics.RadialGradient(142,94,1f,
+            new int[]{dark?0x99101820:0x66526970,0x00000000},
+            null,Shader.TileMode.CLAMP));
+        c.save();c.translate(142,94);c.scale(137,9);c.translate(-142,-94);
+        c.drawCircle(142,94,1f,paint);c.restore();paint.setShader(null);
         int color = 0xffc1cbd2;
         Path body = new Path();
         Path glass = new Path();
@@ -164,14 +167,36 @@ final class GarageArtwork extends View {
                 else glass.quadTo(back+8,roof+4,rear-8,45);
             }
             body.lineTo(19, 82); body.close(); glass.close();
-            paint.setShader(new LinearGradient(0, 20, 0, 85, new int[]{0xfff9fcff,0xffedf2f5,color,0xff83949f}, new float[]{0f,.42f,.77f,1f}, Shader.TileMode.CLAMP));
+            paint.setShader(new LinearGradient(0, 12, 0, 85,
+                new int[]{0xffffffff,0xfff1f5f7,0xffdce4e9,0xffaebdc6,0xff778b97},
+                new float[]{0f,.35f,.59f,.83f,1f}, Shader.TileMode.CLAMP));
             c.drawPath(body, paint);
             paint.setShader(null);
-            paint.setColor(0xff263c49);
+            c.save();c.clipPath(body);
+            // Lower body shading and the reflected shoulder line belong to
+            // the original drawing; they do not represent a particular make.
+            paint.setShader(new LinearGradient(0,60,0,84,
+                new int[]{0x00ffffff,0x3394a8b5,0x66485e6a},null,Shader.TileMode.CLAMP));
+            c.drawRect(10,60,278,85,paint);
+            paint.setShader(null);
+            paint.setColor(0x99ffffff);paint.setStrokeWidth(1.25f);
+            c.drawLine(18,55,269,55,paint);
+            c.restore();
+            paint.setShader(new LinearGradient(0,12,0,47,
+                new int[]{0xff829da9,0xff46616e,0xff203742},
+                null,Shader.TileMode.CLAMP));
             c.drawPath(glass, paint);
+            paint.setShader(null);
             if (profile != 6) {
-                paint.setColor(0xffb8ccd4); paint.setStrokeWidth(3);
-                c.drawLine(139, profile == 11 || profile == 18 ? 13 : profile == 13 ? 17 : profile == 10 || profile == 16 ? 21 : profile == 3 ? 24 : 34, 136, 45, paint);
+                c.save();c.clipPath(glass);
+                paint.setColor(0xff263b46);paint.setStrokeWidth(4);
+                c.drawLine(139,8,136,47,paint);
+                if(profile!=14&&profile!=12){
+                    paint.setStrokeWidth(2.5f);c.drawLine(201,8,197,47,paint);
+                }
+                paint.setColor(0x35ffffff);paint.setStrokeWidth(2);
+                c.drawLine(62,43,123,12,paint);
+                c.restore();
                 // Body crease, handles and rocker give the outline a more car-like appearance.
                 paint.setColor(0xff9aaab4);paint.setStrokeWidth(1.0f);
                 c.drawLine(48,65,247,65,paint);
@@ -195,6 +220,10 @@ final class GarageArtwork extends View {
                 paint.setColor(0xffb33e3d);
                 c.drawRoundRect(250, 56, 270, 61, 2, 2, paint);
             }
+            c.save();c.clipPath(body);
+            paint.setColor(0xff536873);
+            c.drawCircle(60,79,20,paint);c.drawCircle(223,79,20,paint);
+            c.restore();
             wheel(c, 60, 79); wheel(c, 223, 79);
         }
         // Illustrative lights on the drawing, not claimed as the real model geometry.
@@ -241,11 +270,19 @@ final class GarageArtwork extends View {
     }
 
     private void wheel(Canvas canvas, float x, float y) {
-        paint.setColor(0xff152027);
-        canvas.drawCircle(x, y, 17, paint);
-        paint.setColor(0xff9eafb9);
-        canvas.drawCircle(x, y, 10, paint);
-        paint.setColor(0xff405966);
-        canvas.drawCircle(x, y, 6, paint);
+        paint.setShader(new LinearGradient(x,y-17,x,y+17,
+            new int[]{0xff41525d,0xff152027,0xff0a131a},null,Shader.TileMode.CLAMP));
+        canvas.drawCircle(x,y,17,paint);
+        paint.setShader(null);
+        paint.setColor(0xff6d818d);canvas.drawCircle(x,y,12,paint);
+        paint.setColor(0xff263942);canvas.drawCircle(x,y,10.5f,paint);
+        paint.setColor(0xffc7d4da);paint.setStrokeWidth(2.1f);
+        for(int i=0;i<5;i++){
+            double angle=i*Math.PI*2/5-Math.PI/2;
+            canvas.drawLine(x+(float)Math.cos(angle)*3,y+(float)Math.sin(angle)*3,
+                x+(float)Math.cos(angle)*9,y+(float)Math.sin(angle)*9,paint);
+        }
+        paint.setColor(0xff9fb0b9);canvas.drawCircle(x,y,3.8f,paint);
+        paint.setColor(0xff3e5560);canvas.drawCircle(x,y,1.9f,paint);
     }
 }
