@@ -21,6 +21,39 @@ public final class PhotoDecodeBoundsTest {
         }catch(IllegalArgumentException expected){}
     }
 
+    @Test public void importFallbackPreservesNormalPhotosAndAcceptsDenseImages() throws Exception {
+        Bitmap normal=Bitmap.createBitmap(120,80,Bitmap.Config.ARGB_8888);
+        try {
+            normal.eraseColor(Color.WHITE);
+            assertEquals(PhotoSupport.encodeArtwork(normal),PhotoSupport.encodeImportedPhoto(normal));
+            assertFalse(normal.isRecycled());
+        } finally { normal.recycle(); }
+
+        Bitmap dense=Bitmap.createBitmap(1440,1440,Bitmap.Config.ARGB_8888);
+        dense.setHasAlpha(false);
+        Bitmap decoded=null;
+        try {
+            java.util.Random random=new java.util.Random(831L);
+            int[] row=new int[1440];
+            for(int y=0;y<1440;y++){
+                for(int x=0;x<row.length;x++)row[x]=0xff000000|random.nextInt(0x1000000);
+                dense.setPixels(row,0,row.length,0,y,row.length,1);
+            }
+            int sample=dense.getPixel(800,800);
+            String encoded=PhotoSupport.encodeImportedPhoto(dense);
+            assertTrue(Base64.decode(encoded,Base64.NO_WRAP).length<=360*1024);
+            decoded=PhotoSupport.bitmap(new JSONObject().put(PhotoSupport.KEY,encoded));
+            assertNotNull(decoded);
+            assertEquals(decoded.getWidth(),decoded.getHeight());
+            assertTrue(decoded.getWidth()>=720&&decoded.getWidth()<=1440);
+            assertFalse(dense.isRecycled());
+            assertEquals(sample,dense.getPixel(800,800));
+        } finally {
+            if(decoded!=null)decoded.recycle();
+            dense.recycle();
+        }
+    }
+
     @Test public void storedDecoderRejectsMalformedAndOversizedImages() throws Exception {
         assertNull(PhotoSupport.bitmap(new JSONObject().put(PhotoSupport.KEY,"not an image")));
         assertNull(PhotoSupport.bitmap(new JSONObject().put(PhotoSupport.KEY,
