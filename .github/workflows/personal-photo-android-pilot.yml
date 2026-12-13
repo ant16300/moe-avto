@@ -52,7 +52,7 @@ jobs:
           cat >> app/build.gradle <<'EOF'
 
           dependencies {
-              androidTestImplementation 'com.microsoft.onnxruntime:onnxruntime-android:1.22.1'
+              androidTestImplementation 'com.microsoft.onnxruntime:onnxruntime-android:1.22.0'
           }
           EOF
           cat > app/src/androidTest/java/ru/ant16300/moeavto/PersonalPhotoInferencePilotTest.java <<'JAVA'
