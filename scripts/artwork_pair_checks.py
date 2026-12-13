@@ -44,8 +44,8 @@ def check_photo(image, regions, vehicle_type):
     boxes=[]
     for region in regions:
         box=pixel_box(region,image.size)
-        if alpha.crop(box).getextrema()[1]!=255:
-            raise ValueError("Headlight outside vehicle")
+        if alpha.crop(box).getextrema()[0]<250:
+            raise ValueError("Headlight rectangle extends outside nearly opaque vehicle pixels")
         if any(max(l,box[0])<min(r,box[2]) and max(t,box[1])<min(b,box[3]) for l,t,r,b in boxes):
             raise ValueError("Overlapping headlights")
         boxes.append(box)

@@ -29,4 +29,16 @@ class PairTests(unittest.TestCase):
         with Image.open(buf) as photo:
             check_photo(photo,[[.2,.3,.3,.4],[.7,.3,.8,.4]],"passenger")
             with self.assertRaises(ValueError):check_photo(photo,[[.2,.3,.3,.4]],"passenger")
+    def test_headlight_requires_nearly_opaque_entire_region(self):
+        im=Image.new("RGBA",(100,100))
+        draw=ImageDraw.Draw(im)
+        draw.rectangle((10,10,90,90),fill=(160,160,160,255))
+        draw.rectangle((20,30,29,39),fill=(160,160,160,254))
+        regions=[[.2,.3,.3,.4],[.7,.3,.8,.4]]
+        def validate():
+            buf=BytesIO();im.save(buf,"WEBP",lossless=True);buf.seek(0)
+            with Image.open(buf) as photo:check_photo(photo,regions,"passenger")
+        validate()
+        im.putpixel((22,32),(160,160,160,100))
+        with self.assertRaises(ValueError):validate()
 if __name__=="__main__":unittest.main()
