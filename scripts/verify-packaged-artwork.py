@@ -3,6 +3,8 @@
 import argparse
 import hashlib
 import json
+import re
+from urllib.parse import urlparse
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -16,8 +18,24 @@ def verify(apk, root, allow_empty=False):
         raise ValueError("No approved artwork for release")
     expected = {"index.json": hashlib.sha256(index).hexdigest()}
     for entry in entries:
+        if entry.get("fixtureOnly"):
+            raise ValueError("Debug fixture in production artwork")
         if entry.get("reviewed") is not True:
             raise ValueError("Unreviewed artwork")
+        source_type = entry.get("sourceType")
+        if source_type not in ("generated", "cc0", "public-domain"):
+            raise ValueError("Unapproved artwork source type")
+        if source_type != "generated":
+            expected_license = ("https://creativecommons.org/publicdomain/zero/1.0/"
+                                if source_type == "cc0" else
+                                "https://creativecommons.org/publicdomain/mark/1.0/")
+            source = urlparse(entry.get("sourceUrl") or "")
+            if (entry.get("rightsVerified") is not True or
+                not str(entry.get("rightsEvidence") or "").strip() or
+                not re.fullmatch(r"[a-f0-9]{64}", entry.get("sourceSha256") or "") or
+                source.scheme != "https" or not source.hostname or
+                entry.get("licenseUrl") != expected_license):
+                raise ValueError("Unverified artwork rights")
         resources = [entry]
         if "paintMask" in entry:
             if entry["paintMask"].get("reviewed") is not True:
