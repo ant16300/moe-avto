@@ -1,6 +1,15 @@
 name: Discover CC0 vehicle sources
 on:
   workflow_dispatch:
+    inputs:
+      offset:
+        description: 'First query index (0 or 40 for current list)'
+        type: number
+        default: 40
+      limit:
+        description: 'Queries per batch (1–40)'
+        type: number
+        default: 40
   push:
     paths:
       - 'docs/artwork-discovery-priority.tsv'
@@ -25,11 +34,19 @@ jobs:
           python-version: '3.12'
       - run: python scripts/test-prioritize-artwork.py
       - run: python scripts/report-artwork-coverage.py
-      - run: python scripts/discover-cc0-vehicle-sources.py --limit 40
+      - name: Discover next batch of vehicle variants
+        env:
+          QUERY_OFFSET: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.offset) || '40' }}
+          QUERY_LIMIT: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.limit) || '40' }}
+        run: python scripts/discover-cc0-vehicle-sources.py --offset "$QUERY_OFFSET" --limit "$QUERY_LIMIT"
       - name: Rank new sources and prepare a balanced review batch
         run: python scripts/prioritize-artwork-candidates.py artwork-discovery/discovery.json docs/vehicle-image-candidates.tsv artwork-discovery --limit 40
       - name: Download prioritized candidates for visual review only
         run: |
+          if [ "$(wc -l < artwork-discovery/priority-candidates.tsv)" -le 1 ]; then
+            echo 'No additional review candidates in this batch.'
+            exit 0
+          fi
           python -m pip install Pillow==11.3.0
           python scripts/stage-cc0-vehicle-candidates.py --input artwork-discovery/priority-candidates.tsv --out artwork-priority-review
       - uses: actions/upload-artifact@v4

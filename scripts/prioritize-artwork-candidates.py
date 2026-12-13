@@ -89,6 +89,7 @@ def main():
     (args.out/"priority-review.json").write_text(json.dumps(rows,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps({"selected":len(rows),"models":len(set(r["model"] for r in rows)),
         "by_model":dict(Counter(r["model"] for r in rows)),"approved":0},ensure_ascii=False))
-    if not rows: raise SystemExit("No new front-view metadata candidates")
+    if not rows and data.get("errors"):
+        raise SystemExit("No new front-view metadata candidates; search errors occurred")
 
 if __name__=="__main__": main()

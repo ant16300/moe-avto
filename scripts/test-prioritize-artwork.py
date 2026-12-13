@@ -1,5 +1,9 @@
 import importlib.util
 import unittest
+import json
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 from artwork_source_hash import normalize_sha1, require_source_revision
 
@@ -49,5 +53,18 @@ class PriorityTests(unittest.TestCase):
         exclusion={"source":"https://commons.wikimedia.org/wiki/File:Wrong%20front.jpg",
                    "reason":"wrong_identity","note":"not the requested model"}
         self.assertEqual(m.select([row("Wrong_front.jpg")],[exclusion],40),[])
+
+    def test_empty_batch_is_not_a_failure_unless_search_failed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            discovery=root/"discovery.json"
+            existing=root/"existing.tsv"
+            existing.write_text("source\n",encoding="utf-8")
+            cmd=[sys.executable,str(Path(m.__file__)),str(discovery),str(existing),str(root/"out")]
+            discovery.write_text(json.dumps({"candidates":[],"errors":[]}),encoding="utf-8")
+            self.assertEqual(subprocess.run(cmd,capture_output=True).returncode,0)
+            self.assertEqual(len((root/"out"/"priority-candidates.tsv").read_text().splitlines()),1)
+            discovery.write_text(json.dumps({"candidates":[],"errors":[{"error":"timeout"}]}),encoding="utf-8")
+            self.assertNotEqual(subprocess.run(cmd,capture_output=True).returncode,0)
 
 if __name__=="__main__": unittest.main()
