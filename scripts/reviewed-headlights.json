@@ -1945,5 +1945,208 @@
         0.65
       ]
     ]
+  },
+  "Q14517244": {
+    "sha256": "cccbb2e06297cdace4fd440d3f7693dceabc8137356c821c8398937a7ee3f017",
+    "name": "Toyota Corolla Axio (E160)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.4032,
+        0.5333,
+        0.5839,
+        0.6444
+      ],
+      [
+        0.071,
+        0.5278,
+        0.1258,
+        0.6
+      ]
+    ]
+  },
+  "Q914069": {
+    "sha256": "e966544a4ba6e8fbb0245a85da91d1d2b2ca9c0fa045539537e0cc6c48cef98e",
+    "name": "Toyota Land Cruiser 300 GR Sport",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.3484,
+        0.4278,
+        0.4806,
+        0.5111
+      ],
+      [
+        0.0258,
+        0.4333,
+        0.0806,
+        0.4944
+      ]
+    ]
+  },
+  "Q2594060": {
+    "sha256": "0de830afd3f57057f959ea6346b7d42789ac07d020c928f6cfce1c4013e73cd4",
+    "name": "Toyota Land Cruiser Prado (J250)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5871,
+        0.4778,
+        0.7258,
+        0.5889
+      ],
+      [
+        0.8806,
+        0.4667,
+        0.9323,
+        0.55
+      ]
+    ]
+  },
+  "Q56306224": {
+    "sha256": "c2d42dc9ed9ea29ff8a9bdc5a5aab18ac479def9c61b0dce85ca7d74ab997439",
+    "name": "Toyota Prius (XW50)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.2613,
+        0.4667,
+        0.4,
+        0.6278
+      ]
+    ]
+  },
+  "Q1421661": {
+    "sha256": "eb18c633e140174fb082a8e4eeff8dc11a1d3c894b57e19070704833f318eb51",
+    "name": "Toyota Highlander (XU70)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.2387,
+        0.3556,
+        0.4258,
+        0.4778
+      ],
+      [
+        0.0226,
+        0.3778,
+        0.0839,
+        0.4556
+      ]
+    ]
+  },
+  "Q820031": {
+    "sha256": "2a883c08b936de752750f3027ce01cf1d8ed077b7c30479bf37411004c5fa54f",
+    "name": "Toyota Avensis (T27 facelift 2015)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5065,
+        0.4389,
+        0.7194,
+        0.5944
+      ],
+      [
+        0.9226,
+        0.4722,
+        0.9871,
+        0.5722
+      ]
+    ]
+  },
+  "Q1626473": {
+    "sha256": "b003eceb1926caaa5664c0f735a1562a58650e0b413bd9de6584feb6340f5e19",
+    "name": "Honda Accord (CL3)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5871,
+        0.5889,
+        0.7129,
+        0.6722
+      ],
+      [
+        0.871,
+        0.5778,
+        0.9323,
+        0.6556
+      ]
+    ]
+  },
+  "Q27576500": {
+    "sha256": "ec45ada7cf6366b2b9aaa7fc94e11d3bd40440659dbe59f4fb27ec0ce5fb2733",
+    "name": "Honda Accord (ninth generation)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.2097,
+        0.4222,
+        0.3968,
+        0.5667
+      ],
+      [
+        0.0387,
+        0.4333,
+        0.0903,
+        0.5278
+      ]
+    ]
+  },
+  "Q127433070": {
+    "sha256": "de446cc358cfb1b594e09bf904a43757d34446f66591fc4ef7506c4ceef0dc33",
+    "name": "Honda CR-V (sixth generation)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5065,
+        0.4389,
+        0.7129,
+        0.5389
+      ],
+      [
+        0.8806,
+        0.4444,
+        0.9581,
+        0.5278
+      ]
+    ]
+  },
+  "Q1135125": {
+    "sha256": "b01b92555a9453eb817debc6aaaeed907977a248875f5b8dbe20a41575be56a4",
+    "name": "Honda Fit (third generation)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5323,
+        0.4833,
+        0.6839,
+        0.6
+      ],
+      [
+        0.8419,
+        0.5,
+        0.9,
+        0.6
+      ]
+    ]
+  },
+  "Q1426415": {
+    "sha256": "d62e1fc57be2e12a6cdc4edcae11456466e5b11f850136d2e6068b767ef3e20f",
+    "name": "Honda HR-V (North America, 2023)",
+    "year": "",
+    "headlightRegions": [
+      [
+        0.5871,
+        0.4444,
+        0.8,
+        0.5556
+      ],
+      [
+        0.9387,
+        0.4778,
+        0.9903,
+        0.5389
+      ]
+    ]
   }
 }
