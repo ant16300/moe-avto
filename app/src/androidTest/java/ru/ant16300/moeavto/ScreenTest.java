@@ -96,7 +96,7 @@ public final class ScreenTest {
                 activity=launch(instrumentation,context);
                 assertVisible(instrumentation,activity,"Geely Monjaro");
                 assertVisible(instrumentation,activity,"Условная иллюстрация · не фото модели");
-                assertVisible(instrumentation,activity,"Добавить своё фото");
+                assertVisible(instrumentation,activity,"Добавить фото авто");
                 MainActivity current=activity;
                 instrumentation.runOnMainSync(()->{
                     assertNull(find(current.getWindow().getDecorView(),"Выбрать фото из каталога"));
