@@ -108,6 +108,26 @@ public final class VehiclePhotosTest {
   assertTrue(VehiclePhotos.suggestNames(names,"Ниссан Каш").contains("Nissan Qashqai"));
   assertFalse(VehiclePhotos.suggestNames(names,"Lada 2108").contains("Lada 2107"));
  }
+ @Test public void russianNamesAndNewModelAliasesMatch() throws Exception {
+  List<String> names=Arrays.asList("Skoda Kodiaq","Nissan Almera","Mitsubishi Pajero","Kia Optima","Lada Niva Travel","Toyota Avensis");
+  assertTrue(VehiclePhotos.suggestNames(names,"Шко Код").contains("Skoda Kodiaq"));
+  assertTrue(VehiclePhotos.suggestNames(names,"Ниссан Альмера").contains("Nissan Almera"));
+  assertTrue(VehiclePhotos.suggestNames(names,"Митсубиси Паджеро").contains("Mitsubishi Pajero"));
+  assertTrue(VehiclePhotos.suggestNames(names,"Киа Оптима").contains("Kia Optima"));
+  assertTrue(VehiclePhotos.suggestNames(names,"Лада Нива").contains("Lada Niva Travel"));
+  assertFalse(VehiclePhotos.suggestNames(names,"Тойота Аурис").contains("Toyota Avensis"));
+ }
+ @Test public void searchRanksActualYearRangesAndModelAliases() throws Exception {
+  JSONObject old=new JSONObject().put("name","Toyota Camry").put("yearFrom",1996).put("yearTo",2001);
+  JSONObject current=new JSONObject().put("name","Toyota Camry").put("yearFrom",2006).put("yearTo",2011)
+    .put("modelAliases",new JSONArray().put("Toyota XV40"));
+  JSONObject legacy=new JSONObject().put("name","Toyota Camry").put("year","2005");
+  List<JSONObject> entries=Arrays.asList(old,legacy,current);
+  assertSame(current,VehiclePhotos.matching(entries,"Toyota Camry","2008").get(0));
+  assertSame(old,VehiclePhotos.matching(entries,"Toyota Camry","1999").get(0));
+  assertSame(legacy,VehiclePhotos.matching(entries,"Toyota Camry","2005").get(0));
+  assertEquals(Collections.singletonList(current),VehiclePhotos.matching(entries,"Toyota XV40"));
+ }
  @Test public void selectReviewedArtworkAndPersistHeadlights() throws Exception {
   Context c=context();
   List<JSONObject> entries=VehiclePhotos.load(c);

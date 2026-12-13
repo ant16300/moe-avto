@@ -19,7 +19,7 @@ final class VehiclePhotos {
     static final String CREDIT="photoCredit";
     private static final String[] ROOTS={"vehicle-render-library"};
     private VehiclePhotos(){}
-    private static final String[][] ALIASES={{"фольксваген","volkswagen"},{"фольцваген","volkswagen"},{"бмв","bmw"},{"мерседес бенц","mercedes benz"},{"мерседес","mercedes"},{"ауди","audi"},{"шкода","skoda"},{"киа","kia"},{"хендай","hyundai"},{"хёндай","hyundai"},{"хундай","hyundai"},{"хавал","haval"},{"рено","renault"},{"ниссан","nissan"},{"митсубиси","mitsubishi"},{"митсубиши","mitsubishi"},{"шевроле","chevrolet"},{"форд","ford"},{"мазда","mazda"},{"хонда","honda"},{"субару","subaru"},{"сузуки","suzuki"},{"опель","opel"},{"пежо","peugeot"},{"ситроен","citroen"},{"ситроэн","citroen"},{"вольво","volvo"},{"лексус","lexus"},{"чери тигго","chery tiggo"},{"чери","chery"},{"гольф","golf"},{"тигуан","tiguan"},{"поло","polo"},{"солярис","solaris"},{"рио","rio"},{"дастер","duster"},{"логан","logan"},{"октавия","octavia"},{"фокус","focus"},{"мондео","mondeo"},{"фиеста","fiesta"},{"транзит","transit"},{"сивик","civic"},{"цивик","civic"},{"аккорд","accord"},{"кашкай","qashqai"},{"джук","juke"},{"аутлендер","outlander"},{"лансер","lancer"},{"рапид","rapid"},{"суперб","superb"},{"круз","cruze"},{"авео","aveo"},{"лачетти","lacetti"},{"каптива","captiva"},{"сид","ceed"},{"церато","cerato"},{"серато","cerato"},{"спортейдж","sportage"},{"соренто","sorento"},{"селтос","seltos"},{"эльантра","elantra"},{"элантра","elantra"},{"соната","sonata"},{"туссан","tucson"},{"туcсан","tucson"},{"гетц","getz"},{"санта фе","santa fe"},{"рав4","rav4"},{"ленд крузер","land cruiser"},{"ланд крузер","land cruiser"},{"хайлюкс","hilux"},{"пассат","passat"},{"джетта","jetta"},{"туарег","touareg"},{"дачия","dacia"},{"бид","byd"},{"джип","jeep"},{"ленд ровер","land rover"}};
+    private static final String[][] ALIASES={{"фольксваген","volkswagen"},{"фольцваген","volkswagen"},{"бмв","bmw"},{"мерседес бенц","mercedes benz"},{"мерседес","mercedes"},{"ауди","audi"},{"шкода","skoda"},{"киа","kia"},{"хендай","hyundai"},{"хёндай","hyundai"},{"хундай","hyundai"},{"хавал","haval"},{"рено","renault"},{"ниссан","nissan"},{"митсубиси","mitsubishi"},{"митсубиши","mitsubishi"},{"шевроле","chevrolet"},{"форд","ford"},{"мазда","mazda"},{"хонда","honda"},{"субару","subaru"},{"сузуки","suzuki"},{"опель","opel"},{"пежо","peugeot"},{"ситроен","citroen"},{"ситроэн","citroen"},{"вольво","volvo"},{"лексус","lexus"},{"чери тигго","chery tiggo"},{"чери","chery"},{"гольф","golf"},{"тигуан","tiguan"},{"поло","polo"},{"солярис","solaris"},{"рио","rio"},{"дастер","duster"},{"логан","logan"},{"октавия","octavia"},{"фокус","focus"},{"мондео","mondeo"},{"фиеста","fiesta"},{"транзит","transit"},{"сивик","civic"},{"цивик","civic"},{"аккорд","accord"},{"кашкай","qashqai"},{"джук","juke"},{"аутлендер","outlander"},{"лансер","lancer"},{"рапид","rapid"},{"суперб","superb"},{"круз","cruze"},{"авео","aveo"},{"лачетти","lacetti"},{"каптива","captiva"},{"сид","ceed"},{"церато","cerato"},{"серато","cerato"},{"спортейдж","sportage"},{"соренто","sorento"},{"селтос","seltos"},{"эльантра","elantra"},{"элантра","elantra"},{"соната","sonata"},{"туссан","tucson"},{"туcсан","tucson"},{"гетц","getz"},{"санта фе","santa fe"},{"рав4","rav4"},{"ленд крузер","land cruiser"},{"ланд крузер","land cruiser"},{"хайлюкс","hilux"},{"пассат","passat"},{"джетта","jetta"},{"туарег","touareg"},{"дачия","dacia"},{"бид","byd"},{"джип","jeep"},{"ленд ровер","land rover"},{"кодиак","kodiaq"},{"фабия","fabia"},{"альмера","almera"},{"паджеро","pajero"},{"аурис","auris"},{"авенсис","avensis"},{"ярис","yaris"},{"оптима","optima"},{"кулрей","coolray"},{"кулрэй","coolray"},{"каптур","kaptur"},{"аркана","arkana"},{"меган","megane"},{"нива","niva"},{"приора","priora"},{"ларгус","largus"},{"самара","samara"},{"икс рей","xray"},{"икс трейл","x trail"},{"крета","creta"},{"к5","k5"},{"кросс","cross"}};
     private static final String[][] BASE_ALIASES={
         {"лада","lada"},{"ваз","lada"},{"калина","kalina"},{"веста","vesta"},{"гранта","granta"},
         {"джили","geely"},{"монджаро","monjaro"},{"монжаро","monjaro"},{"тойота","toyota"},
@@ -171,13 +171,16 @@ final class VehiclePhotos {
     private static final class IndexedPhoto {
         final JSONObject entry;
         final String label,name;
-        final int year;
+        final int yearFrom,yearTo;
         IndexedPhoto(JSONObject entry){
             this.entry=entry;
             name=normalize(entry.optString("name"));
-            label=" "+normalize(entry.optString("name")+" "+entry.optString("brand")+" "+entry.optString("aliases")+" "+entry.optString("generation")+" "+entry.optString("bodyType")+" "+entry.optString("phase")+" "+entry.optString("market"))+" ";
+            label=" "+normalize(entry.optString("name")+" "+entry.optString("brand")+" "+entry.optString("model")+" "+entry.optString("aliases")+" "+entry.optString("modelAliases")+" "+entry.optString("generation")+" "+entry.optString("bodyType")+" "+entry.optString("phase")+" "+entry.optString("market"))+" ";
             String y=entry.optString("year");
-            year=y.matches("[0-9]{4}")?Integer.parseInt(y):-1;
+            int legacy=y.matches("[0-9]{4}")?Integer.parseInt(y):-1;
+            int from=entry.optInt("yearFrom",legacy),to=entry.optInt("yearTo",legacy);
+            yearFrom=from>=1886&&to>=from?from:-1;
+            yearTo=yearFrom>=0?to:-1;
         }
     }
 
@@ -202,9 +205,9 @@ final class VehiclePhotos {
             found.sort(Comparator.comparingInt((IndexedPhoto row)->row.name.equals(q)?0:1)
                 .thenComparingInt(row->{
                     if(target<0)return 0;
-                    if(row.year<0)return 10000;
-                    int delta=target-row.year;
-                    return delta>=0?delta:5000-delta;
+                    if(row.yearFrom<0)return 10000;
+                    if(target>=row.yearFrom&&target<=row.yearTo)return 0;
+                    return 1+(target<row.yearFrom?row.yearFrom-target:target-row.yearTo);
                 }));
             for(IndexedPhoto row:found)result.add(row.entry);
             return result;
