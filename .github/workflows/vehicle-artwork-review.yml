@@ -1,24 +1,12 @@
 name: Independent vehicle photo validation
+# Retired catalog research. Manual archival branch only; not part of personal-photo builds.
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'scripts/artwork_pair_checks.py'
-      - 'scripts/render-independent-photo.py'
-      - 'scripts/photo_source_cache.py'
-      - 'scripts/test-photo-source-cache.py'
-      - 'scripts/stage-cc0-vehicle-candidates.py'
-      - 'scripts/test-artwork-pairs.py'
-      - 'scripts/prepare-vehicle-photos.py'
-      - 'scripts/verify-packaged-artwork.py'
-      - 'scripts/test-packaged-artwork.py'
-      - 'app/src/main/assets/vehicle-render-library/**'
-      - 'app/src/main/java/ru/ant16300/moeavto/VehiclePhotos.java'
-      - '.github/workflows/vehicle-artwork-review.yml'
 permissions:
   contents: read
 jobs:
   validate:
+    if: github.ref == 'refs/heads/fix/artwork-source-integrity'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
