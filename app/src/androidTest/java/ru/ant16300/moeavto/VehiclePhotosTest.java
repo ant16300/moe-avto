@@ -50,6 +50,31 @@ public final class VehiclePhotosTest {
    try(GarageStore store=new GarageStore(context)){store.save(previous);}
   }
  }
+ @Test public void newGeometryOnlyMigratesToIdenticalUneditedCatalogPhoto() throws Exception {
+  Context c=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+  JSONObject entry=VehiclePhotos.matching(VehiclePhotos.load(c),"Toyota Camry XV70").get(0);
+  java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
+  try(java.io.InputStream in=c.getAssets().open(entry.optString("root")+"/"+entry.optString("file"))){
+   byte[] buffer=new byte[8192];int count;
+   while((count=in.read(buffer))!=-1)data.write(buffer,0,count);
+  }
+  String photo=android.util.Base64.encodeToString(data.toByteArray(),android.util.Base64.NO_WRAP);
+  JSONObject credit=new JSONObject(entry.toString());credit.remove(HeadlightPhoto.KEY);
+  JSONObject base=new JSONObject().put(PhotoSupport.KEY,photo).put(VehiclePhotos.CREDIT,credit).put("km",15000);
+  JSONObject eligible=new JSONObject(base.toString());
+  JSONObject edited=new JSONObject(base.toString());edited.getJSONObject(VehiclePhotos.CREDIT).put("manualHeadlights",true);
+  JSONObject different=new JSONObject(base.toString()).put(PhotoSupport.KEY,"different photo");
+  JSONObject personal=new JSONObject().put(PhotoSupport.KEY,photo);
+  JSONObject clearedLegacy=new JSONObject(base.toString()).put(VehiclePhotos.CREDIT,entry);
+  org.json.JSONArray cars=new org.json.JSONArray().put(eligible).put(edited).put(different).put(personal).put(clearedLegacy);
+  assertTrue(MainActivity.migrateCatalogHeadlights(c,cars));
+  assertEquals(2,HeadlightPhoto.read(eligible).size());
+  assertEquals(15000,eligible.getInt("km"));
+  assertEquals(photo,eligible.getString(PhotoSupport.KEY));
+  for(JSONObject unchanged:Arrays.asList(edited,different,personal,clearedLegacy))
+   assertFalse(unchanged.has(HeadlightPhoto.KEY));
+  assertFalse(MainActivity.migrateCatalogHeadlights(c,cars));
+ }
  @Test public void bundledPhotosHaveModelAndCredit(){
   Context c=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
   List<JSONObject> photos=VehiclePhotos.load(c);
