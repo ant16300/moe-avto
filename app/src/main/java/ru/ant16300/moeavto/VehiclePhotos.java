@@ -71,6 +71,74 @@ final class VehiclePhotos {
         return padded.trim();
     }
 
+    // Fuzzy suggestions are separate from exact vehicle matching and saving.
+    private static String phonetic(String text){
+        StringBuilder out=new StringBuilder();
+        String russian="абвгдежзийклмнопрстуфхцчшщъыьэюяё";
+        String[] latin={"a","b","v","g","d","e","zh","z","i","i","k","l","m","n","o","p","r","s","t","u","f","h","ts","ch","sh","shch","","y","","e","yu","ya","e"};
+        for(char c:normalize(text).toCharArray()){
+            int i=russian.indexOf(c);
+            if(i>=0)out.append(latin[i]);else out.append(c);
+        }
+        return out.toString();
+    }
+
+    private static boolean oneEdit(String a,String b){
+        if(Math.abs(a.length()-b.length())>1)return false;
+        int i=0,j=0,edits=0;
+        while(i<a.length()&&j<b.length()){
+            if(a.charAt(i)==b.charAt(j)){i++;j++;continue;}
+            if(++edits>1)return false;
+            if(a.length()>b.length())i++;
+            else if(a.length()<b.length())j++;
+            else {i++;j++;}
+        }
+        return edits+(a.length()-i)+(b.length()-j)<=1;
+    }
+
+    private static int suggestionScore(String[] query,String[] words){
+        int score=0;
+        for(String q:query){
+            int best=100;
+            for(String w:words){
+                if(w.equals(q))best=0;
+                else if(w.startsWith(q))best=Math.min(best,1);
+                else if(q.length()>=4 && q.matches("[a-z]+") && w.matches("[a-z]+") &&
+                        oneEdit(q,w))best=Math.min(best,4);
+            }
+            if(best==100)return -1;
+            score+=best;
+        }
+        return score;
+    }
+
+    static final class SuggestionIndex<T> {
+        private final List<T> items;
+        private final List<String[]> words=new ArrayList<>();
+        SuggestionIndex(List<T> items,java.util.function.Function<T,String> label){
+            this.items=new ArrayList<>(items);
+            for(T item:items)words.add(phonetic(label.apply(item)).split(" +"));
+        }
+        List<T> find(String query,int limit){
+            String normalized=phonetic(query).trim();
+            List<T> result=new ArrayList<>();
+            if(normalized.isEmpty()||limit<=0)return result;
+            String[] parts=normalized.split(" +");
+            List<int[]> ranked=new ArrayList<>();
+            for(int i=0;i<items.size();i++){
+                int score=suggestionScore(parts,words.get(i));
+                if(score>=0)ranked.add(new int[]{i,score});
+            }
+            ranked.sort(Comparator.comparingInt(a->a[1]));
+            for(int i=0;i<Math.min(limit,ranked.size());i++)result.add(items.get(ranked.get(i)[0]));
+            return result;
+        }
+    }
+
+    static List<String> suggestNames(List<String> names,String query){
+        return new SuggestionIndex<String>(names,n->n).find(query,40);
+    }
+
     // Normalize the immutable catalog once per open picker, not on every keystroke.
     private static final class IndexedPhoto {
         final JSONObject entry;
@@ -221,27 +289,27 @@ final class VehiclePhotos {
 
     static void choose(MainActivity activity,JSONObject car){
         List<JSONObject> candidates=variantsFor(load(activity),car);
-        SearchIndex index=new SearchIndex(candidates);
+        SuggestionIndex<JSONObject> index=new SuggestionIndex<>(candidates,e->
+            e.optString("brand")+" "+e.optString("model")+" "+e.optString("name")+" "+
+            e.optString("generation")+" "+e.optString("bodyType")+" "+e.optString("phase")+" "+
+            e.optString("market")+" "+e.optString("modelAliases"));
         LinearLayout form=activity.fields();
         activity.text(form,"Подходящие варианты: "+car.optString("name")+" · "+
             (car.optString("year").isEmpty()?"год не указан":car.optString("year"))+
             (car.optString("bodyType").isEmpty()?"":" · "+car.optString("bodyType")),14,activity.secondaryColor(),false);
         EditText search=activity.field(form,"Уточнить поколение или кузов",false);
         ListView list=new ListView(activity);
-        ArrayAdapter<String> adapter=new ArrayAdapter<>(activity,android.R.layout.simple_list_item_1,new ArrayList<>());
+        List<JSONObject> visible=new ArrayList<>();
+        ArtworkAdapter adapter=new ArtworkAdapter(activity,visible);
         list.setAdapter(adapter);
         form.addView(list,new LinearLayout.LayoutParams(-1,activity.dp(250)));
         TextView status=activity.text(form,"",13,activity.secondaryColor(),false);
-        List<JSONObject> visible=new ArrayList<>();
+        Button ownPhoto=new Button(activity);
+        ownPhoto.setText("Добавить своё фото");
+        form.addView(ownPhoto);
         Runnable filter=()->{
             String query=search.getText().toString().trim();
-            visible.clear();visible.addAll(query.isEmpty()?candidates:index.find(query,car.optString("year")));
-            // Update the list in one batch, not once for every matching photo.
-            adapter.setNotifyOnChange(false);
-            adapter.clear();
-            for(JSONObject e:visible){
-                adapter.add(variantLabel(e));
-            }
+            visible.clear();visible.addAll(query.isEmpty()?candidates:index.find(query,80));
             adapter.notifyDataSetChanged();
             status.setText(visible.isEmpty()?(car.optString("year").isEmpty()?
                 "Укажите год выпуска в карточке автомобиля или добавьте своё фото.":
@@ -254,12 +322,63 @@ final class VehiclePhotos {
             public void afterTextChanged(Editable s){}
         });
         AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Фотографии автомобилей")
-            .setView(form).setNegativeButton("Отмена",null)
-            .setNeutralButton("Своё фото",(d,i)->activity.pickPhoto("car",car.optString("id"))).create();
+            .setView(form).setNegativeButton("Отмена",null).create();
+        ownPhoto.setOnClickListener(v->{dialog.dismiss();activity.pickPhoto("car",car.optString("id"));});
         list.setOnItemClickListener((parent,v,pos,id)->{
             if(pos<visible.size()){JSONObject entry=visible.get(pos);dialog.dismiss();preview(activity,car,entry);}
         });
         filter.run();dialog.show();
+    }
+
+    private static final class ArtworkAdapter extends BaseAdapter {
+        private final MainActivity activity;
+        private final List<JSONObject> entries;
+        private final android.util.LruCache<String,Bitmap> thumbnails=new android.util.LruCache<String,Bitmap>(4*1024*1024){
+            @Override protected int sizeOf(String key,Bitmap image){return image.getAllocationByteCount();}
+        };
+        ArtworkAdapter(MainActivity activity,List<JSONObject> entries){this.activity=activity;this.entries=entries;}
+        public int getCount(){return entries.size();}
+        public JSONObject getItem(int position){return entries.get(position);}
+        public long getItemId(int position){return position;}
+        private Bitmap thumbnail(JSONObject e){
+            String key=e.optString("id");
+            Bitmap cached=thumbnails.get(key);
+            if(cached!=null)return cached;
+            try{
+                byte[] bytes=read(activity,e.optString("root")+"/"+e.optString("file"),360*1024);
+                BitmapFactory.Options options=new BitmapFactory.Options();
+                options.inJustDecodeBounds=true;
+                BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+                if(options.outWidth<=0||options.outHeight<=0||options.outWidth>1440||options.outHeight>1440)return null;
+                int sample=1;
+                while(Math.max(options.outWidth,options.outHeight)/sample>320)sample*=2;
+                options.inJustDecodeBounds=false;
+                options.inSampleSize=sample;
+                Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+                if(bitmap!=null)thumbnails.put(key,bitmap);
+                return bitmap;
+            }catch(IOException|RuntimeException error){return null;}
+        }
+        @Override public android.view.View getView(int position,android.view.View recycled,android.view.ViewGroup parent){
+            LinearLayout row;
+            if(recycled instanceof LinearLayout)row=(LinearLayout)recycled;
+            else{
+                row=new LinearLayout(activity);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                row.setPadding(activity.dp(4),activity.dp(6),activity.dp(4),activity.dp(6));
+                ImageView thumb=new ImageView(activity);
+                thumb.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                row.addView(thumb,new LinearLayout.LayoutParams(activity.dp(100),activity.dp(70)));
+                TextView label=new TextView(activity);
+                label.setTextColor(activity.foregroundColor());label.setTextSize(14);
+                label.setPadding(activity.dp(10),0,0,0);
+                row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+            }
+            JSONObject entry=getItem(position);
+            ((ImageView)row.getChildAt(0)).setImageBitmap(thumbnail(entry));
+            ((TextView)row.getChildAt(1)).setText(variantLabel(entry));
+            return row;
+        }
     }
 
     private static void preview(MainActivity activity,JSONObject car,JSONObject entry){

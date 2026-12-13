@@ -228,7 +228,7 @@ public class MainActivity extends Activity {
      } else if (persist(() -> { target.put(PhotoSupport.KEY, image); if ("car".equals(kind)) { target.remove(HeadlightPhoto.KEY); target.remove(VehiclePhotos.CREDIT); } })) {
       if (notebookSection != null) notebook(notebookSection);
       else openScreen(screen);
-      if ("car".equals(kind) && screen == 0 && car() != null && id.equals(car().optString("id"))) editHeadlights(target);
+      // Personal images are immediately usable; lamp calibration is optional.
      }
     });
    } catch (java.io.IOException | RuntimeException error) {
@@ -754,8 +754,8 @@ public class MainActivity extends Activity {
   JSONObject existing = cars.optJSONObject(index);
   LinearLayout fields = fields();
   AutoCompleteTextView name = new AutoCompleteTextView(this);
-  name.setHint("Марка и модель"); name.setSingleLine(true); name.setThreshold(1);
-  name.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, VehicleCatalog.entries(this)));
+  name.setHint("Марка и модель"); name.setSingleLine(true); name.setThreshold(2);
+  name.setAdapter(VehicleCatalog.suggestionAdapter(this));
   fields.addView(name);
   Button brands = new Button(this); brands.setText("Каталог марок");
   brands.setOnClickListener(v -> VehicleCatalog.choose(this, name)); fields.addView(brands);

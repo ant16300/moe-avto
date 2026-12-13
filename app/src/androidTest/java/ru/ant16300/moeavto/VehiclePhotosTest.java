@@ -98,6 +98,13 @@ public final class VehiclePhotosTest {
   assertEquals(1,VehiclePhotos.matching(p,"Джили Монджаро").size());
   assertTrue(VehiclePhotos.matching(p,"Лада Калина 3").isEmpty());
  }
+ @Test public void suggestionsSupportPrefixesAndTyposButNotDifferentModelNumbers(){
+  List<String> names=Arrays.asList("Lada Kalina 2","Lada Vesta","Toyota Camry","Lada 2107","Lada 21074");
+  assertTrue(VehiclePhotos.suggestNames(names,"Лада Кал").contains("Lada Kalina 2"));
+  assertTrue(VehiclePhotos.suggestNames(names,"Lada Kalna").contains("Lada Kalina 2"));
+  assertTrue(VehiclePhotos.suggestNames(names,"тойота кам").contains("Toyota Camry"));
+  assertFalse(VehiclePhotos.suggestNames(names,"Lada 2108").contains("Lada 2107"));
+ }
  @Test public void selectReviewedArtworkAndPersistHeadlights() throws Exception {
   Context c=context();
   List<JSONObject> entries=VehiclePhotos.load(c);
@@ -124,7 +131,7 @@ public final class VehiclePhotosTest {
    MainActivity current=activity;
    ins.runOnMainSync(()->VehiclePhotos.choose(current,current.car()));
    ins.waitForIdleSync();
-   androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.is((Object)VehiclePhotos.variantLabel(entry)))
+   androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.is((Object)entry))
     .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
     .perform(androidx.test.espresso.action.ViewActions.click());
    androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Использовать фото"))

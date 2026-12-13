@@ -47,6 +47,24 @@ final class VehicleCatalog {
    for(String model:e.getValue())names.add(e.getKey()+" "+model);
   return names.toArray(new String[0]);
  }
+ static ArrayAdapter<String> suggestionAdapter(Context context){
+  List<String> names=Arrays.asList(entries(context));
+  VehiclePhotos.SuggestionIndex<String> index=new VehiclePhotos.SuggestionIndex<>(names,n->n);
+  return new ArrayAdapter<String>(context,android.R.layout.simple_dropdown_item_1line,new ArrayList<>()){
+   private final android.widget.Filter filter=new android.widget.Filter(){
+    @Override protected FilterResults performFiltering(CharSequence constraint){
+     List<String> result=constraint==null?Collections.emptyList():index.find(constraint.toString(),40);
+     FilterResults results=new FilterResults();results.values=result;results.count=result.size();return results;
+    }
+    @Override protected void publishResults(CharSequence constraint,FilterResults results){
+     setNotifyOnChange(false);clear();
+     if(results.values instanceof List)for(Object value:(List<?>)results.values)add((String)value);
+     notifyDataSetChanged();
+    }
+   };
+   @Override public android.widget.Filter getFilter(){return filter;}
+  };
+ }
  static void choose(Context context,AutoCompleteTextView target){
   SortedMap<String,List<String>> data=load(context);
   chooseList(context,"Марки автомобилей","Поиск марки",new ArrayList<>(data.keySet()),brand->{
