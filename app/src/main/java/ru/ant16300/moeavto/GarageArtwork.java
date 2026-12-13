@@ -9,7 +9,7 @@ import android.graphics.Shader;
 import android.view.View;
 
 
-/** Original, bundled silhouettes. No pictures, names, or lookups leave the device. */
+/** Original bundled body-type illustrations, not exact manufacturer images. */
 final class GarageArtwork extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int profile;
@@ -198,8 +198,25 @@ final class GarageArtwork extends View {
                 new int[]{0x00ffffff,0x3394a8b5,0x66485e6a},null,Shader.TileMode.CLAMP));
             c.drawRect(10,60,278,85,paint);
             paint.setShader(null);
-            paint.setColor(0x99ffffff);paint.setStrokeWidth(1.25f);
-            c.drawLine(18,55,269,55,paint);
+            // Sculpted shoulder and lower door surfaces, clipped to the body.
+            if(profile!=6){
+                Path shoulder=new Path();
+                shoulder.moveTo(20,54);shoulder.cubicTo(63,49,94,49,128,50);
+                shoulder.cubicTo(174,51,219,47,270,53);
+                shoulder.lineTo(270,61);shoulder.cubicTo(214,55,174,59,126,58);
+                shoulder.cubicTo(81,58,50,59,20,60);shoulder.close();
+                paint.setShader(new LinearGradient(0,49,0,62,
+                    new int[]{0x88ffffff,0x33ffffff,0x008fa5b1,0x33738b98},
+                    null,Shader.TileMode.CLAMP));
+                c.drawPath(shoulder,paint);paint.setShader(null);
+                Path sill=new Path();
+                sill.moveTo(25,70);sill.quadTo(140,67,259,70);
+                sill.lineTo(259,78);sill.quadTo(140,76,25,78);sill.close();
+                paint.setShader(new LinearGradient(0,68,0,79,
+                    new int[]{0x00768a96,0x39768a96,0x778497a3},
+                    null,Shader.TileMode.CLAMP));
+                c.drawPath(sill,paint);paint.setShader(null);
+            }
             c.restore();
             paint.setShader(new LinearGradient(0,12,0,47,
                 new int[]{0xff829da9,0xff46616e,0xff203742},
@@ -225,13 +242,35 @@ final class GarageArtwork extends View {
                     c.drawRect(84,74,198,76,paint);
                     c.restore();
                 }
-                paint.setColor(0xff9aaab4);paint.setStrokeWidth(1.0f);
-                c.drawLine(48,65,247,65,paint);
-                c.drawLine(139,46,139,73,paint);
-                if(profile!=14&&profile!=12)c.drawLine(194,46,194,73,paint);
-                paint.setColor(0xff8799a6);paint.setStrokeWidth(2.0f);
-                c.drawLine(126,54,137,54,paint);
-                if(profile!=14)c.drawLine(181,54,192,54,paint);
+                c.save();c.clipPath(body);
+                float bottom=isTallUtility()?72:76;
+                paint.setColor(0xff8e9da6);paint.setStrokeWidth(.8f);
+                Path frontDoor=new Path();
+                frontDoor.moveTo(139,45);frontDoor.lineTo(139,bottom-3);
+                frontDoor.quadTo(138,bottom,134,bottom);frontDoor.lineTo(91,bottom);
+                frontDoor.quadTo(84,bottom-1,83,bottom-9);
+                frontDoor.lineTo(82,49);
+                paint.setStyle(Paint.Style.STROKE);c.drawPath(frontDoor,paint);
+                if(profile!=14&&profile!=12){
+                    Path rearDoor=new Path();
+                    rearDoor.moveTo(197,45);rearDoor.lineTo(202,bottom-10);
+                    rearDoor.quadTo(200,bottom,193,bottom);
+                    rearDoor.lineTo(142,bottom);
+                    c.drawPath(rearDoor,paint);
+                }
+                paint.setStyle(Paint.Style.FILL);
+                handle(c,126,54);
+                if(profile!=14&&profile!=12)handle(c,181,54);
+                // Side mirror with a white upper shell and dark support.
+                float mirrorX=(profile==13||profile==18)?60:76;
+                float mirrorY=isTallUtility()?40:45;
+                paint.setColor(0xff455762);
+                c.drawRoundRect(mirrorX,mirrorY+2,mirrorX+10,mirrorY+7,2,2,paint);
+                paint.setShader(new LinearGradient(0,mirrorY-4,0,mirrorY+5,
+                    new int[]{0xfffefefe,0xffdce5eb,0xff899da9},null,Shader.TileMode.CLAMP));
+                c.drawRoundRect(mirrorX-7,mirrorY-4,mirrorX+9,mirrorY+4,3,3,paint);
+                paint.setShader(null);
+                c.restore();
                 paint.setColor(0xff293c47);
                 c.drawRoundRect(15,lampY()+5,36,lampY()+13,3,3,paint);
                 if(fascia==3||fascia==7||fascia==13){
@@ -277,6 +316,13 @@ final class GarageArtwork extends View {
             }
         }
         c.restore();
+    }
+
+    private void handle(Canvas c,float x,float y){
+        paint.setColor(0xff778d99);
+        c.drawRoundRect(x,y-1,x+11,y+2,1.5f,1.5f,paint);
+        paint.setColor(0xffe6edf1);paint.setStrokeWidth(.9f);
+        c.drawLine(x+1,y-1,x+10,y-1,paint);
     }
 
     private boolean isTallUtility(){return profile==10||profile==11||profile==16;}
