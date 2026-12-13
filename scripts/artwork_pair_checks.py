@@ -1,6 +1,5 @@
 """Independent white and black source images; no recoloring or paint masks."""
 from collections import defaultdict
-from artwork_mask_checks import pixel_box
 
 IDENTITY=("brand","model","generation","phase","market","bodyType","yearFrom","yearTo","vehicleType")
 
@@ -22,6 +21,7 @@ def check_pairs(entries):
                 raise ValueError("Reused source in pair: "+key)
 
 def check_photo(image, regions, vehicle_type):
+    from artwork_mask_checks import pixel_box
     if image.format!="WEBP" or image.mode!="RGBA":
         raise ValueError("Transparent WebP required")
     alpha=image.getchannel("A")

@@ -11,7 +11,7 @@ public final class VehicleVariantTest {
             .put("bodyType","Седан").put("generation","II").put("phase","Рестайлинг")
             .put("market","Россия").put("color","white").put("vehicleType","passenger");
     }
-    @Test public void exactYearBodyModelAndWhiteArtwork() throws Exception {
+    @Test public void exactYearBodyModelAndIndependentWhiteBlackArtwork() throws Exception {
         JSONObject e=variant();
         JSONObject car=new JSONObject().put("name","Example Model").put("year","2020").put("bodyType","Седан").put("type","Легковой");
         assertTrue(VehiclePhotos.matchesVariant(e,car));
@@ -25,6 +25,7 @@ public final class VehicleVariantTest {
         car.put("name","Example Model").put("year","");
         assertFalse(VehiclePhotos.matchesVariant(e,car));
         car.put("year","2020");
-        assertFalse(VehiclePhotos.matchesVariant(e.put("color","black"),car));
+        assertTrue(VehiclePhotos.matchesVariant(e.put("color","black"),car));
+        assertFalse(VehiclePhotos.matchesVariant(e.put("color","red"),car));
     }
 }
