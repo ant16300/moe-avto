@@ -28,3 +28,50 @@ jobs:
           name: indexed-photo-leads-unapproved
           path: carimages-review/
           retention-days: 7
+
+  stage:
+    needs: discover
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        license: [cc0, cc-by]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.3.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: indexed-photo-leads-unapproved
+          path: carimages-review
+      - uses: actions/cache@v4
+        with:
+          path: .review-source-cache
+          key: photo-originals-v1-carimages-${{ matrix.license }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            photo-originals-v1-
+      - run: python scripts/test-photo-source-cache.py
+      - name: Stage bounded review batch from independently checked Commons originals
+        env:
+          LICENSE_QUEUE: ${{ matrix.license }}
+        run: |
+          set -euo pipefail
+          batch="carimages-review/${LICENSE_QUEUE}-batch-001.tsv"
+          out="carimages-staged-${LICENSE_QUEUE}"
+          mkdir -p "$out"
+          if [[ ! -s "$batch" ]]; then
+            printf '%s\n' '{"status":"no_candidates","releaseApproved":false}' > "$out/status.json"
+            exit 0
+          fi
+          flags=()
+          if [[ "$LICENSE_QUEUE" == cc-by ]]; then flags+=(--allow-cc-by); fi
+          python scripts/stage-cc0-vehicle-candidates.py --input "$batch" --out "$out" --source-cache .review-source-cache "${flags[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: carimages-staged-${{ matrix.license }}-unapproved
+          path: carimages-staged-${{ matrix.license }}/
+          retention-days: 7
