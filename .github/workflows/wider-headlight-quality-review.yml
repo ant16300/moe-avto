@@ -1,9 +1,6 @@
 name: Wider headlight higher-resolution quality review (research only)
 on:
   workflow_dispatch:
-  push:
-    branches: [research/compact-headlights]
-    paths: ['.github/workflows/wider-headlight-quality-review.yml']
 permissions:
   contents: read
 jobs:
@@ -11,6 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 65
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -198,6 +196,24 @@ jobs:
               return sum(scores)/len(scores)
           chosen=max(thresholds,key=lambda t:(objective(val[t]),t))
           test,timing=evaluate(test_x,test_y,[chosen])
+          # Freeze the object-level policy using ONLY validation predictions.
+          # The old pixel-calibrated result remains available for comparison.
+          import importlib.util
+          spec=importlib.util.spec_from_file_location("lamp_scorer","scripts/evaluate-lamp-instances.py")
+          scorer=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(scorer)
+          def predictions(xs,ys):
+              with torch.inference_mode():
+                  for x,y in zip(xs,ys):
+                      prob=model(x[None].float()/255).softmax(1)[0].cpu().numpy()
+                      yield y.cpu().numpy(),prob
+          object_policy,object_validation=scorer.calibrate(
+              predictions(train_x[validation],train_y[validation]),thresholds)
+          object_test=None
+          if object_policy is not None:
+              object_test=scorer.evaluate(predictions(test_x,test_y),object_policy["threshold"])
+          else:
+              print("No validation threshold meets provisional object safety and coverage criteria",flush=True)
           # Evaluate individual connected components on the existing exploratory test set.
           # Pixel overlap alone cannot establish that the correct lamp is animated.
           from scipy.ndimage import label as components, find_objects
@@ -257,6 +273,9 @@ jobs:
                   "threshold":chosen,"validationMetrics":val,"metrics":test[chosen],"medianCpuSeconds":timing,
                   "elapsedSeconds":time.monotonic()-start,"releaseApproved":False,
                   "instanceMetrics":object_counts,"instanceResults":image_results,"syntheticNegatives":negative_flags,
+                  "objectPolicy":object_policy,"objectValidation":object_validation,
+                  "objectTest":object_test,"objectPolicyReleaseApproved":False,
+                  "objectPolicyNote":"Exploratory validation selection only; no policy if provisional safety/coverage criterion fails. Final independent evaluation required.",
                   "instanceProtocol":"connected components, minimum 12 pixels, one-to-one box IoU >= 0.5",
                   "limitations":["Previously inspected test split: exploratory comparison only, not independent final evaluation",
                     "Exact duplicate groups separated, near-duplicate leakage not excluded",
