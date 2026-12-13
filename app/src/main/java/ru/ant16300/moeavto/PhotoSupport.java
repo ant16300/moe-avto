@@ -18,6 +18,12 @@ final class PhotoSupport {
     static final String KEY = "photo";
     private static final int MAX_BYTES = 360 * 1024;
     private static final int MAX_EDGE = 1440;
+    // At most one native inference at a time, even if a preview is cancelled.
+    private static final java.util.concurrent.ThreadPoolExecutor PHOTO_TASKS =
+        new java.util.concurrent.ThreadPoolExecutor(1,1,30,java.util.concurrent.TimeUnit.SECONDS,
+            new java.util.concurrent.ArrayBlockingQueue<>(1),r->new Thread(r,"prepare-car-photo"));
+    static { PHOTO_TASKS.allowCoreThreadTimeOut(true); }
+
 
     private PhotoSupport() {}
 
@@ -201,39 +207,29 @@ final class PhotoSupport {
             .setNegativeButton("Отмена",null)
             .setNeutralButton("Исходное фото",(d,w)->save.accept(encoded))
             .setPositiveButton("Сохранить",(d,w)->save.accept(chosen[0])).create();
-        dialog.setOnDismissListener(d->{
-            view.setImageDrawable(null);
-            if(displayed[0]!=source)displayed[0].recycle();
-            source.recycle();
-        });
-        dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-        Bitmap work;
-        try{work=source.copy(Bitmap.Config.ARGB_8888,false);}
-        catch(RuntimeException|OutOfMemoryError error){work=null;}
-        if(work==null){
-            status.setText("Используем исходное фото");
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
-            return;
-        }
-        final Bitmap owned=work;
-        new Thread(()->{
+        final java.util.concurrent.atomic.AtomicBoolean closed=new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable task=()->{
+            if(closed.get())return;
             String processed=null;
-            Bitmap result=null;
+            Bitmap owned=null,result=null;
             try{
-                result=remover.remove(owned);
-                if(result!=null&&result!=owned&&result.hasAlpha()
-                    &&result.getWidth()==owned.getWidth()&&result.getHeight()==owned.getHeight())
-                    processed=encodeArtwork(result);
+                byte[] bytes=Base64.decode(encoded,Base64.NO_WRAP);
+                owned=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+                if(owned!=null&&!closed.get()){
+                    result=remover.remove(owned);
+                    if(!closed.get()&&result!=null&&result!=owned&&result.hasAlpha()
+                        &&result.getWidth()==owned.getWidth()&&result.getHeight()==owned.getHeight())
+                        processed=encodeArtwork(result);
+                }
             }catch(Exception|LinkageError|OutOfMemoryError ignored){}
             finally{
                 if(result!=null&&result!=owned&&!result.isRecycled())result.recycle();
-                if(!owned.isRecycled())owned.recycle();
+                if(owned!=null&&!owned.isRecycled())owned.recycle();
             }
+            if(closed.get())return;
             final String ready=processed;
             activity.runOnUiThread(()->{
-                if(activity.isFinishing()||activity.isDestroyed()||!dialog.isShowing())return;
+                if(closed.get()||activity.isFinishing()||activity.isDestroyed()||!dialog.isShowing())return;
                 Bitmap cut=null;
                 if(ready!=null){
                     try{
@@ -252,7 +248,22 @@ final class PhotoSupport {
                 }
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
             });
-        },"prepare-car-photo").start();
+        };
+        dialog.setOnDismissListener(d->{
+            closed.set(true);
+            PHOTO_TASKS.remove(task);
+            view.setImageDrawable(null);
+            if(displayed[0]!=source)displayed[0].recycle();
+            source.recycle();
+        });
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        try{PHOTO_TASKS.execute(task);}
+        catch(java.util.concurrent.RejectedExecutionException busy){
+            status.setText("Используем исходное фото");
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
+        }
     }
 
     static void preview(MainActivity activity, JSONObject record) {
