@@ -281,7 +281,7 @@ public class MainActivity extends Activity {
     String image = PhotoSupport.copy(getContentResolver(), source);
     runOnUiThread(() -> {
      if (isFinishing() || isDestroyed()) return;
-     if("car".equals(kind))PhotoSupport.confirmPersonalPhoto(this,image,chosen->saveImportedPhoto(kind,id,chosen));
+     if("car".equals(kind))PhotoSupport.confirmPersonalPhoto(this,image,chosen->saveImportedPhoto(kind,id,chosen),PhotoBackground.create(this));
      else saveImportedPhoto(kind,id,image);
     });
    } catch (java.io.IOException | RuntimeException error) {
