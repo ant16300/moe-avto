@@ -222,9 +222,10 @@ public class MainActivity extends Activity {
  void pickPhoto(String kind, String id) {
   if("car".equals(kind)){
    new AlertDialog.Builder(this).setTitle("Добавить фото авто")
-    .setItems(new String[]{"Выбрать из галереи","Снять камерой"},(dialog,choice)->{
-     if(choice==0)pickGalleryPhoto(kind,id);else captureCarPhoto(id);
-    }).setNegativeButton("Отмена",null).show();
+    .setMessage("Одно авто в кадре, целиком. Снимайте спереди под небольшим углом, чтобы были видны обе фары. Выберите хорошее освещение.")
+    .setNeutralButton("Галерея",(dialog,choice)->pickGalleryPhoto(kind,id))
+    .setPositiveButton("Камера",(dialog,choice)->captureCarPhoto(id))
+    .setNegativeButton("Отмена",null).show();
    return;
   }
   pickGalleryPhoto(kind,id);
