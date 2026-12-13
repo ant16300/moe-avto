@@ -29,10 +29,10 @@ def eligible(info):
         and bool(text(meta,"Artist"))
         and info.get("mime") in ("image/jpeg","image/png"))
 
-def query(brand,model):
+def query(brand,model,front=False):
     # Search results are only candidates; filenames are not proof of identity.
     params={"action":"query","format":"json","formatversion":"2","generator":"search",
-            "gsrnamespace":"6","gsrlimit":"30","gsrsearch":f'"{brand} {model}" filetype:bitmap',
+            "gsrnamespace":"6","gsrlimit":"30","gsrsearch":f'"{brand} {model}" filetype:bitmap'+(" front" if front else ""),
             "prop":"imageinfo","iiprop":"url|sha1|extmetadata|mime",
             "iiextmetadatafilter":"LicenseShortName|LicenseUrl|AttributionRequired|Artist|Credit|ImageDescription|Restrictions"}
     req=urllib.request.Request(API+"?"+urllib.parse.urlencode(params),headers={"User-Agent":UA})
@@ -77,6 +77,8 @@ if __name__=="__main__":
             continue
         try:
             pages=query(brand,model)
+            time.sleep(1)
+            pages+=query(brand,model,front=True)
             count=0
             for page in pages:
                 for info in page.get("imageinfo",[]):
