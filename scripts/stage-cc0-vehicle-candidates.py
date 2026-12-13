@@ -9,6 +9,7 @@ import re
 import time
 import urllib.parse
 import urllib.request
+import urllib.error
 from pathlib import Path
 from PIL import Image, ImageOps, ImageDraw
 
@@ -22,13 +23,24 @@ def download(url, host, limit):
     if urllib.parse.urlparse(url).scheme != "https" or urllib.parse.urlparse(url).hostname != host:
         raise ValueError("unexpected source host")
     request = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(request, timeout=40) as response:
-        if urllib.parse.urlparse(response.geturl()).hostname != host:
-            raise ValueError("unexpected redirect host")
-        data = response.read(limit + 1)
-        if len(data) > limit:
-            raise ValueError("response exceeds size limit")
-        return data
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=40) as response:
+                if urllib.parse.urlparse(response.geturl()).hostname != host:
+                    raise ValueError("unexpected redirect host")
+                data = response.read(limit + 1)
+                if len(data) > limit:
+                    raise ValueError("response exceeds size limit")
+                return data
+        except urllib.error.HTTPError as error:
+            if error.code not in (429, 500, 502, 503, 504) or attempt == 2:
+                raise
+            delay = error.headers.get("Retry-After", "")
+            time.sleep(min(60, int(delay)) if delay.isdigit() else 3 * (attempt + 1))
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == 2:
+                raise
+            time.sleep(3 * (attempt + 1))
 
 def plain(value):
     return html.unescape(re.sub(r"<[^>]*>", "", value)).strip()
@@ -42,10 +54,10 @@ def metadata(title):
     meta = info["extmetadata"]
     def value(key):
         return plain(meta.get(key, {}).get("value", ""))
-    if value("LicenseShortName").upper() != "CC0":
+    if value("LicenseShortName").upper() not in ("CC0", "CC0 1.0"):
         raise ValueError("individual file is not CC0")
-    license_url = value("LicenseUrl").replace("http://", "https://").rstrip("/")
-    if license_url != "https://creativecommons.org/publicdomain/zero/1.0":
+    license_url = urllib.parse.urlparse(value("LicenseUrl"))
+    if license_url.scheme not in ("http", "https") or license_url.hostname != "creativecommons.org" or not re.fullmatch(r"/publicdomain/zero/1\.0(?:/deed(?:\.[a-zA-Z-]+)?|/legalcode(?:\.[a-zA-Z-]+)?)?/?", license_url.path):
         raise ValueError("license URL mismatch")
     if value("AttributionRequired").lower() != "false":
         raise ValueError("attribution condition not confirmed")
@@ -69,7 +81,10 @@ for n, row in enumerate(rows, 1):
         info, meta = metadata(title)
         data = download(info["url"], "upload.wikimedia.org", 16 * 1024 * 1024)
         digest = hashlib.sha1(data).hexdigest()
-        if digest != info["sha1"].lower():
+        expected_sha1 = info["sha1"].lower()
+        if not re.fullmatch(r"[a-f0-9]{40}", expected_sha1) and re.fullmatch(r"[0-9a-z]{1,31}", expected_sha1):
+            expected_sha1 = f"{int(expected_sha1,36):040x}"
+        if digest != expected_sha1:
             raise ValueError("source SHA-1 mismatch")
         with Image.open(io.BytesIO(data)) as original:
             image = ImageOps.exif_transpose(original).convert("RGB")
@@ -82,8 +97,10 @@ for n, row in enumerate(rows, 1):
                       sourceSha256=hashlib.sha256(data).hexdigest(), sourceSha1=digest,
                       preview=name, previewSha256=hashlib.sha256((OUT / name).read_bytes()).hexdigest())
         thumbs.append((n, preview))
+        print(f"candidate-{n:03d}: staged for review", flush=True)
     except Exception as error:
         record.update(status="rejected_or_unavailable", error=str(error))
+        print(f"candidate-{n:03d}: {type(error).__name__}: {error}", flush=True)
     report.append(record)
     time.sleep(1)
 (OUT / "review.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
