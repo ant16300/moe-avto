@@ -5,6 +5,26 @@ import org.junit.Test;
 import java.util.Arrays;
 import static org.junit.Assert.*;
 public final class HeadlightPhotoTest {
+ @Test public void shadowOnlyForTransparentCutoutAndDoesNotMutateSource(){
+  android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(120,80,android.graphics.Bitmap.Config.ARGB_8888);
+  try{
+   image.eraseColor(android.graphics.Color.WHITE);
+   assertNull(HeadlightPhoto.transparentBounds(image));
+   image.eraseColor(android.graphics.Color.TRANSPARENT);
+   assertNull(HeadlightPhoto.transparentBounds(image));
+   android.graphics.Paint paint=new android.graphics.Paint();
+   paint.setColor(android.graphics.Color.WHITE);
+   new android.graphics.Canvas(image).drawRect(24,16,96,64,paint);
+   RectF bounds=HeadlightPhoto.transparentBounds(image);
+   assertNotNull(bounds);
+   assertEquals(.2f,bounds.left,.001f);
+   assertEquals(.2f,bounds.top,.001f);
+   assertEquals(.8f,bounds.right,.001f);
+   assertEquals(.8f,bounds.bottom,.001f);
+   assertEquals(android.graphics.Color.TRANSPARENT,image.getPixel(0,0));
+   assertEquals(android.graphics.Color.WHITE,image.getPixel(60,40));
+  }finally{image.recycle();}
+ }
  @Test public void regionsRoundTrip() throws Exception {
   JSONObject car=new JSONObject();
   car.put(HeadlightPhoto.KEY,HeadlightPhoto.encode(Arrays.asList(
