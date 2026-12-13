@@ -37,6 +37,22 @@ public final class VehiclePhotosTest {
    assertTrue(VehiclePhotos.approvedSource(entry));
    assertTrue(entry.getBoolean("reviewed"));
    assertTrue(VehiclePhotos.validVariant(entry));
+   // Every packaged variant must resolve only within its documented identity.
+   assertEquals("white",entry.getString("color"));
+   int from=entry.getInt("yearFrom"),to=entry.getInt("yearTo");
+   JSONObject car=new JSONObject().put("name",entry.getString("name"))
+    .put("bodyType",entry.getString("bodyType")).put("year",Integer.toString(from));
+   assertTrue(entry.getString("id"),VehiclePhotos.matchesVariant(entry,car));
+   car.put("year",Integer.toString(to));
+   assertTrue(entry.getString("id"),VehiclePhotos.matchesVariant(entry,car));
+   car.put("year",Integer.toString(from-1));
+   assertFalse(VehiclePhotos.matchesVariant(entry,car));
+   car.put("year",Integer.toString(to+1));
+   assertFalse(VehiclePhotos.matchesVariant(entry,car));
+   car.put("year",Integer.toString(from)).put("bodyType","Несовместимый кузов");
+   assertFalse(VehiclePhotos.matchesVariant(entry,car));
+   car.put("bodyType",entry.getString("bodyType")).put("name","Unrelated test vehicle 999999");
+   assertFalse(VehiclePhotos.matchesVariant(entry,car));
    byte[] data=imageBytes(entry);
    assertTrue(data.length<=360*1024);
    StringBuilder hash=new StringBuilder();
