@@ -292,7 +292,11 @@ public class MainActivity extends Activity {
     runOnUiThread(() -> {
      photoImportPending=false;
      if (isFinishing() || isDestroyed()) return;
-     if("car".equals(kind))PhotoSupport.confirmPersonalPhoto(this,image,chosen->saveImportedPhoto(kind,id,chosen),PhotoBackground.create(this));
+     if("car".equals(kind))PhotoSupport.confirmPersonalPhoto(this,image,
+      chosen->saveImportedPhoto(kind,id,chosen),PhotoBackground.create(this),()->{
+       if(findPhotoTarget(kind,id)!=null)pickPhoto(kind,id);
+       else Toast.makeText(this,"Запись уже удалена",Toast.LENGTH_LONG).show();
+      });
      else saveImportedPhoto(kind,id,image);
     });
    } catch (java.io.IOException | RuntimeException | OutOfMemoryError error) {
