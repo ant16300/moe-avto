@@ -130,6 +130,7 @@ def direct_photo(entry):
     if hashlib.sha1(data).hexdigest()!=entry["sha1"]: raise ValueError("Commons original changed")
     result=dict(entry)
     result.pop("sha1")
+    result["vehicleType"]="passenger"
     result["source"]=source_url(entry["title"])
     result["changes"]="Уменьшение размера и кодирование WebP; возможна визуальная подсветка фар."
     encoded=webp(data)
@@ -145,6 +146,10 @@ def cc0_credit(c):
 # The upstream S-Class entry is a close-up of the Mercedes emblem, not a car.
 # Exclude the exact reviewed record rather than a whole make/model.
 REJECTED_PHOTO_IDS = {"Q461469": "Mercedes-Benz emblem; no vehicle visible"}
+# Individually identified rail and maritime records incorrectly included in
+# the upstream road-vehicle types. Use exact IDs, not brand-wide exclusions.
+REJECTED_PHOTO_IDS.update({id: "Rail or maritime vehicle; outside garage categories"
+    for id in ["Q1648680","Q891794","Q16986671","Q5011973","Q458933","Q5903351","Q22328892","Q837016","Q3332996","Q2033291","Q961538","Q687696","Q1326211","Q10874156","Q10874163","Q2618190","Q10874174","Q1490004","Q1816018","Q46204","Q75732387","Q83571696","Q117022943","Q83631135","Q83638550","Q83631234","Q117020723","Q751742","Q20828944","Q135914764","Q140634783","Q110446271","Q56859242","Q95139790","Q52341023"]})
 
 def eligible(record, include_cc0=False):
     if record.get("id") in REJECTED_PHOTO_IDS:
@@ -161,7 +166,10 @@ def eligible(record, include_cc0=False):
 def metadata(record):
     c=record["image_credit"]
     title=compact(record["image"],800)
-    return dict(id=record["id"],name=compact(record["name"],180),brand=compact(record["brand"],120),
+    kind=record.get("type_id","")
+    category=("motorcycle" if kind=="VT05" else "lightCommercial" if kind in ("VT11","VT12")
+              else "commercial" if kind in ("VT13","VT14","VT15","VT16") else "passenger")
+    return dict(id=record["id"],name=compact(record["name"],180),brand=compact(record["brand"],120),vehicleType=category,
         year=compact(record.get("first_launched"),20),title=title,author=compact(c["artist"],800),
         license="CC0 1.0" if cc0_credit(c) else c["license"],
         licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/" if cc0_credit(c) else c["license_url"].replace("http:","https:",1),
@@ -268,12 +276,13 @@ def main():
     if missing_reviewed:
         raise RuntimeError('Reviewed photo bytes unavailable or changed: '+', '.join(missing_reviewed))
     brand_counts=collections.Counter(e["brand"] for e in records)
-    if len(records)<2186 or len(brand_counts)<70:
-        raise RuntimeError(f"Photo library regressed: {len(records)} photos, {len(brand_counts)} brands; expected at least 2186 / 70 after explicit rejection of one non-vehicle photo")
+    if len(records)<2151 or len(brand_counts)<60:
+        raise RuntimeError(f"Photo library regressed: {len(records)} photos, {len(brand_counts)} brands; expected at least 2151 / 60 after explicit rejection of non-road photos")
     records.sort(key=lambda e:(e["brand"].casefold(),e["name"].casefold(),e["id"]))
     (tmp/"index.json").write_text(json.dumps(records,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     report={"sourceCommit":PIN,"photos":len(records),"brands":len({e["brand"] for e in records}),
         "photoBytes":total,"photosByBrand":dict(sorted(brand_counts.items())),
+        "photosByType":dict(sorted(collections.Counter(e["vehicleType"] for e in records).items())),
         "rejectedPhotos":REJECTED_PHOTO_IDS,
         "extraPhotosIncluded":[e["id"] for e in EXTRA_PHOTOS if e["id"] in used],
         "extraPhotosMissing":[e["id"] for e in EXTRA_PHOTOS if e["id"] not in used],
