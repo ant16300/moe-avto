@@ -37,11 +37,24 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .review-hf
-          key: detr-resnet50-c437d7c-v1
+          key: detr-resnet50-ebd6633-v2
       - uses: actions/cache@v4
         with:
           path: .review-models
           key: birefnet-general-rembg-2.0.67-v1
+      - name: Verify pinned detector weights before staging sources
+        run: |
+          python - <<'PY'
+          import sys
+          sys.path.insert(0,"scripts")
+          from huggingface_hub import hf_hub_download
+          from photo_object_screen import MODEL,REVISION
+          from safetensors import safe_open
+          path=hf_hub_download(MODEL,"model.safetensors",revision=REVISION)
+          with safe_open(path,framework="pt",device="cpu") as weights:
+              assert len(weights.keys())>0
+          print("Pinned SafeTensors checkpoint available")
+          PY
       - run: python scripts/stage-cc0-vehicle-candidates.py --input docs/photo-pair-candidates/pilot-followup.tsv --out ai-review/sources
       - run: python scripts/batch-photo-cutouts.py ai-review/sources ai-review/cutouts --object-screen --plate-screen
       - uses: actions/upload-artifact@v4

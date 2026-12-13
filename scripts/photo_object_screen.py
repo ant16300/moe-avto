@@ -1,6 +1,6 @@
 """Conservative review-only object screen; no automated content approval."""
 MODEL="facebook/detr-resnet-50"
-REVISION="c437d7cfa4d43b5276efc53fef63b91398c6ab3d"
+REVISION="ebd66332d81f2ee6d9fbfefd0235026b46a381d0"
 VEHICLES={"car","truck","bus","motorcycle"}
 
 def area(box):
