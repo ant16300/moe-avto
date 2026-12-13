@@ -42,6 +42,33 @@ final class GarageArtwork extends View {
     }
 
     private final int fascia;
+    private final int geometry;
+    // Only select model-specific geometry for known generation and body.
+    // Unknown or contradictory metadata keeps the honest generic illustration.
+    static int modelGeometry(String name,int year,String bodyId){
+        String n=" "+VehiclePhotos.normalize(name==null?"":name)+" ";
+        boolean automatic=bodyId==null||bodyId.isEmpty();
+        boolean kalina=words(n,"lada kalina 2","lada kalina 2192","lada kalina ii")
+            ||words(n,"lada kalina")&&year>=2013&&year<=2018;
+        boolean hatch="hatch".equals(bodyId)||automatic&&words(n,"2192","хэтчбек","hatchback");
+        if(kalina&&year>=2013&&year<=2018&&hatch&&!words(n,"2194","cross","универсал","wagon","estate"))return 1;
+        if(words(n,"geely monjaro")&&year>=2021&&year<=2024&&(automatic||"crossover".equals(bodyId)||"suv".equals(bodyId)))return 2;
+        return 0;
+    }
+    static float modelWheelbaseRatio(int geometry){
+        return geometry==1?2476f/3893f:geometry==2?2845f/4770f:0f;
+    }
+    static float modelHeightRatio(int geometry){
+        return geometry==1?1500f/3893f:geometry==2?1689f/4770f:0f;
+    }
+    private float frontAxle(){
+        // Kalina's documented front overhang is 774 mm; Monjaro's
+        // overhang distribution here is illustrative, not measured.
+        return geometry==1?12+264*774f/3893f:geometry==2?64:60;
+    }
+    private float rearAxle(){
+        return geometry==0?223:frontAxle()+264*modelWheelbaseRatio(geometry);
+    }
     GarageArtwork(Context context, String name, int year, String type, boolean dark) {
         this(context,name,year,type,dark,"");
     }
@@ -50,6 +77,7 @@ final class GarageArtwork extends View {
         this.dark=dark;
         this.profile=resolvedProfile(name,year,type,bodyId);
         this.fascia=frontStyle(name,year);
+        this.geometry=(profile==6||profile==7||profile==8)?0:modelGeometry(name,year,bodyId);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
     // A compact set of original visual motifs, not manufacturer drawings.
@@ -147,6 +175,27 @@ final class GarageArtwork extends View {
                 body.lineTo(13, 46); body.lineTo(34, 20); body.lineTo(93, 20);
                 body.lineTo(93, 9); body.lineTo(253, 9); body.lineTo(263, 79);
                 glass.moveTo(27, 47); glass.lineTo(45, 25); glass.lineTo(80, 25); glass.lineTo(80, 47);
+            } else if (geometry==1) {
+                // Kalina II 2192: short rear overhang, rounded hatch,
+                // steep rear window, rising bonnet and tall cabin.
+                body.lineTo(13,57);body.quadTo(16,49,32,45);
+                body.lineTo(64,39);body.quadTo(85,10,122,10);
+                body.lineTo(195,10);body.quadTo(220,11,232,26);
+                body.lineTo(251,43);body.quadTo(266,47,276,65);
+                body.lineTo(272,82);
+                glass.moveTo(69,39);glass.quadTo(91,15,122,15);
+                glass.lineTo(193,15);glass.quadTo(215,16,230,31);
+                glass.lineTo(235,40);
+            } else if (geometry==2) {
+                // Monjaro I: long level hood, long roof and squared tail.
+                body.lineTo(12,53);body.quadTo(15,44,30,42);
+                body.lineTo(77,39);body.quadTo(92,12,126,12);
+                body.lineTo(226,12);body.quadTo(248,13,256,32);
+                body.lineTo(268,43);body.quadTo(275,48,276,68);
+                body.lineTo(272,82);
+                glass.moveTo(82,39);glass.quadTo(100,17,127,17);
+                glass.lineTo(224,17);glass.quadTo(243,17,250,34);
+                glass.lineTo(252,39);
             } else if (profile==10||profile==11||profile==16) {
                 // Taller body, shorter overhangs, pronounced hood and larger
                 // wheel arches distinguish an original SUV illustration.
@@ -290,12 +339,12 @@ final class GarageArtwork extends View {
             paint.setColor(0xff536873);
             float wheelY=isTallUtility()?77:79;
             float archRadius=isTallUtility()?24:20;
-            c.drawCircle(60,wheelY,archRadius,paint);c.drawCircle(223,wheelY,archRadius,paint);
+            c.drawCircle(frontAxle(),wheelY,archRadius,paint);c.drawCircle(rearAxle(),wheelY,archRadius,paint);
             c.restore();
             if(isTallUtility()){
-                largeWheel(c,60,wheelY);largeWheel(c,223,wheelY);
+                largeWheel(c,frontAxle(),wheelY);largeWheel(c,rearAxle(),wheelY);
             }else{
-                wheel(c,60,wheelY);wheel(c,223,wheelY);
+                wheel(c,frontAxle(),wheelY);wheel(c,rearAxle(),wheelY);
             }
         }
         // Illustrative lights on the drawing, not claimed as the real model geometry.
@@ -325,7 +374,7 @@ final class GarageArtwork extends View {
         c.drawLine(x+1,y-1,x+10,y-1,paint);
     }
 
-    private boolean isTallUtility(){return profile==10||profile==11||profile==16;}
+    private boolean isTallUtility(){return geometry==2||profile==10||profile==11||profile==16;}
     private void largeWheel(Canvas canvas,float x,float y){
         canvas.save();
         canvas.scale(1.21f,1.21f,x,y);
@@ -333,7 +382,7 @@ final class GarageArtwork extends View {
         canvas.restore();
     }
 
-    private float lampY(){return profile==5||profile==16||profile==11||profile==12?49:profile==10?51:56;}
+    private float lampY(){if(geometry==1)return 51;if(geometry==2)return 49;return profile==5||profile==16||profile==11||profile==12?49:profile==10?51:56;}
     private float lampWidth(){
         if(fascia==14||fascia==15)return 13;
         if(fascia==2||fascia==3||fascia==4||fascia==12||fascia==16)return 30;
