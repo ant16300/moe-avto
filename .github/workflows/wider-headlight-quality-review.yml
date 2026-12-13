@@ -1,6 +1,10 @@
 name: Wider headlight higher-resolution quality review (research only)
 on:
   workflow_dispatch:
+  push:
+    branches: [research/compact-headlights]
+    paths:
+      - '.github/workflows/wider-headlight-quality-review.yml'
 permissions:
   contents: read
 jobs:
