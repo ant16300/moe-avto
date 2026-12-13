@@ -6,6 +6,7 @@ on:
       - 'scripts/artwork_pair_checks.py'
       - 'scripts/render-independent-photo.py'
       - 'docs/photo-recipes/**'
+      - 'docs/photo-pair-candidates/**'
       - 'scripts/stage-cc0-vehicle-candidates.py'
       - 'scripts/test-artwork-pairs.py'
       - 'scripts/prepare-vehicle-photos.py'
@@ -33,6 +34,8 @@ jobs:
         run: python scripts/stage-cc0-vehicle-candidates.py --recipes docs/photo-recipes/*.json
       - name: Render original color cutout without recoloring
         run: python scripts/render-independent-photo.py artwork-review docs/photo-recipes/nissan-juke-f15-white.json artwork-review/independent/juke-white
+      - name: Stage black Juke candidates separately for visual inspection
+        run: python scripts/stage-cc0-vehicle-candidates.py --input docs/photo-pair-candidates/juke-black.tsv --out artwork-review/black-candidates
       - uses: actions/upload-artifact@v4
         if: always()
         with:
