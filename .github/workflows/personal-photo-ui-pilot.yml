@@ -5,6 +5,7 @@ on:
     branches:
       - fix/artwork-source-integrity
       - fix/offline-photo-integration
+      - fix/photo-native-final-test
     paths:
       - '.github/workflows/personal-photo-ui-pilot.yml'
 permissions:
