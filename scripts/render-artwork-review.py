@@ -32,8 +32,16 @@ def polygon(points):
     ImageDraw.Draw(mask).polygon([tuple(p) for p in points], fill=255)
     return mask
 
-outline = polygon(r["outline"]).filter(ImageFilter.GaussianBlur(.6))
-paint = polygon(r["paint"])
+rough_outline = polygon(r["outline"])
+if r.get("refineContour"):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("refine_contour", Path(__file__).with_name("refine-artwork-contour.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    outline = module.refine(im, rough_outline)
+else:
+    outline = rough_outline.filter(ImageFilter.GaussianBlur(.6))
+paint = Image.new("L", im.size, 255) if r.get("paintFromRefinedContour") else polygon(r["paint"])
 d = ImageDraw.Draw(paint)
 for hole in r["holes"]:
     d.polygon([tuple(p) for p in hole], fill=0)

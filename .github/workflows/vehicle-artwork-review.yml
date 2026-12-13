@@ -23,16 +23,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install Pillow==11.3.0 numpy==2.2.6
+      - run: python -m pip install Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88
       - run: python scripts/test-artwork-mask-checks.py
       - run: python scripts/stage-cc0-vehicle-candidates.py
       - name: Reproduce hash-pinned prototype and test protected headlight pixels
         run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/camry-xv10-us.json artwork-review/rendered/camry-xv10
       - name: Reproduce Granta Drive Active review (not approved for release)
         run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/granta-drive-active.json artwork-review/rendered/granta-drive-active
+      - name: Reproduce Vesta sedan paint review (not approved for release)
+        run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/vesta-2022-sedan.json artwork-review/rendered/vesta-2022
       - name: Evaluate seeded contour refinement separately from production artwork
         run: |
-          python -m pip install opencv-python-headless==4.12.0.88
           python scripts/refine-artwork-contour.py artwork-review docs/artwork-recipes/granta-drive-active.json artwork-review/contours/granta
           python scripts/refine-artwork-contour.py artwork-review docs/artwork-recipes/vesta-2022-outline.json artwork-review/contours/vesta
       - uses: actions/upload-artifact@v4
