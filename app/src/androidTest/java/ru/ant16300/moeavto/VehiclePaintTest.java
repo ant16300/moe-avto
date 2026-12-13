@@ -33,6 +33,7 @@ public final class VehiclePaintTest {
             Bitmap base=android.graphics.BitmapFactory.decodeByteArray(original,0,original.length);
             Bitmap mask=android.graphics.BitmapFactory.decodeByteArray(maskBytes,0,maskBytes.length);
             assertNotNull(base);assertNotNull(mask);
+            if(require)assertEquals("Fixture must have transparent background",0,Color.alpha(base.getPixel(0,0)));
             try{
                 for(int color=1;color<VehiclePaint.IDS.length;color++){
                     Bitmap painted=VehiclePaint.render(original,maskBytes,color);
@@ -45,6 +46,7 @@ public final class VehiclePaintTest {
                             painted.getPixels(paintedRow,0,width,0,y,width,1);
                             mask.getPixels(maskRow,0,width,0,y,width,1);
                             for(int x=0;x<width;x++){
+                                assertEquals(Color.alpha(sourceRow[x]),Color.alpha(paintedRow[x]));
                                 if(Color.red(maskRow[x])==0){
                                     if(sourceRow[x]!=paintedRow[x])fail("Protected pixel changed");
                                     protectedCount++;
@@ -52,10 +54,19 @@ public final class VehiclePaintTest {
                             }
                         }
                         assertTrue(changed>0);assertTrue(protectedCount>0);
-                        String encoded=PhotoSupport.encode(painted);
+                        String encoded=PhotoSupport.encodeArtwork(painted);
                         Bitmap stored=PhotoSupport.bitmap(new org.json.JSONObject().put(PhotoSupport.KEY,encoded));
                         assertNotNull(stored);
-                        try{assertEquals(width,stored.getWidth());assertEquals(height,stored.getHeight());}finally{stored.recycle();}
+                        try{
+                            assertEquals(width,stored.getWidth());assertEquals(height,stored.getHeight());
+                            for(int y=0;y<height;y++){
+                                base.getPixels(sourceRow,0,width,0,y,width,1);
+                                stored.getPixels(paintedRow,0,width,0,y,width,1);
+                                for(int x=0;x<width;x++)
+                                    if(Color.alpha(sourceRow[x])!=Color.alpha(paintedRow[x]))
+                                        fail("Saved artwork transparency changed");
+                            }
+                        }finally{stored.recycle();}
                     }finally{painted.recycle();}
                 }
                 tested++;
@@ -68,6 +79,23 @@ public final class VehiclePaintTest {
             assertEquals("All debug artwork fixtures must exercise paint masks",expected,tested);
             assertEquals("Unexpected catalog entries",expected,entries.size());
         }
+    }
+
+    @Test public void transparentArtworkSurvivesEncoding() throws Exception {
+        Bitmap image=Bitmap.createBitmap(20,20,Bitmap.Config.ARGB_8888);
+        image.eraseColor(Color.TRANSPARENT);
+        image.setPixel(8,8,0x8099bbdd);
+        image.setPixel(9,8,Color.RED);
+        try{
+            String encoded=PhotoSupport.encodeArtwork(image);
+            Bitmap decoded=PhotoSupport.bitmap(new org.json.JSONObject().put(PhotoSupport.KEY,encoded));
+            assertNotNull(decoded);
+            try{
+                assertEquals(0,Color.alpha(decoded.getPixel(0,0)));
+                assertEquals(128,Color.alpha(decoded.getPixel(8,8)));
+                assertEquals(255,Color.alpha(decoded.getPixel(9,8)));
+            }finally{decoded.recycle();}
+        }finally{image.recycle();}
     }
 
     @Test public void maskDimensionsAndCoverageAreRequired() throws Exception {

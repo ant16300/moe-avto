@@ -14,6 +14,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("staged", type=Path)
 parser.add_argument("recipe", type=Path)
 parser.add_argument("output", type=Path)
+parser.add_argument("--transparent", action="store_true", help="Render without a baked studio background or shadow")
 args = parser.parse_args()
 r = json.loads(args.recipe.read_text(encoding="utf-8"))
 if "assets" in args.output.resolve().parts:
@@ -74,6 +75,11 @@ fullmask = Image.new("L",(w,h))
 fullmask.paste(paint,(x,y))
 bound = Image.new("L",(w,h))
 bound.paste(outline,(x,y))
+if args.transparent:
+    # Keep straight source RGB at feathered edges; do not blend against dark pixels.
+    background = Image.new("RGB",(w,h))
+    background.paste(im,(x,y))
+    background.putalpha(bound)
 fullmask = Image.fromarray(np.minimum(np.asarray(fullmask),np.asarray(bound)))
 regions = [[(l+x)/w,(t+y)/h,(right+x)/w,(b+y)/h] for l,t,right,b in r["headlights"]]
 # Remove even partially covered lamp pixels after all repairs and feathering.
@@ -83,9 +89,18 @@ full_protected = Image.new("L",(w,h))
 full_protected.paste(protected,(x,y))
 check_protected_details(fullmask, full_protected)
 args.output.mkdir(parents=True,exist_ok=True)
-background.save(args.output/"white.webp",quality=86)
+def save_preview(image, name):
+    if args.transparent:
+        image.putalpha(bound)
+    path = args.output / name
+    image.save(path, quality=86)
+    if args.transparent:
+        with Image.open(path) as decoded:
+            assert decoded.mode == "RGBA"
+            assert np.array_equal(np.asarray(decoded.getchannel("A")), np.asarray(bound))
+save_preview(background, "white.webp")
 fullmask.save(args.output/"paint-mask.png",optimize=True)
-src = np.array(background).astype(float)
+src = np.array(background.convert("RGB")).astype(float)
 alpha = np.array(fullmask).astype(float)[...,None]/255
 light = (src[:,:,0]*.2126+src[:,:,1]*.7152+src[:,:,2]*.0722)/255
 shading = np.minimum(1,light/.90)[...,None]
@@ -96,9 +111,9 @@ for name,color in colors.items():
     target += (255-target)*highlight
     output = np.rint(src+(target-src)*alpha).clip(0,255).astype("uint8")
     assert np.array_equal(output[alpha[:,:,0]==0],src[alpha[:,:,0]==0])
-    Image.fromarray(output).save(args.output/(name+".webp"),quality=86)
+    save_preview(Image.fromarray(output), name+".webp")
 assert fullmask.getextrema() == (0,255)
-report = {"id":r["id"],"reviewed":False,"rightsVerified":False,"headlightRegions":regions,
+report = {"id":r["id"],"transparent":args.transparent,"reviewed":False,"rightsVerified":False,"headlightRegions":regions,
           "sourceSha256":r["sourceSha256"],"protectedDetailPixels":int(np.count_nonzero(np.asarray(full_protected))),"files":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in args.output.iterdir() if p.suffix in (".webp",".png")}}
 (args.output/"review.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
 print("Unapproved review assets rendered; no APK files modified.")

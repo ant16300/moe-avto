@@ -193,7 +193,7 @@ public final class VehiclePhotosTest {
     byte[] original=imageBytes(entry);
     Bitmap painted=VehiclePaint.render(original,mask,4);
     String encoded;
-    try{encoded=PhotoSupport.encode(painted);}finally{painted.recycle();}
+    try{encoded=PhotoSupport.encodeArtwork(painted);}finally{painted.recycle();}
     JSONObject red=new JSONObject(entry.toString()).put("selectedColor","red");
     ins.runOnMainSync(()->current.applyCatalogPhoto(current.car(),red,encoded));
     ins.waitForIdleSync();

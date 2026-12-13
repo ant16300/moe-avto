@@ -67,10 +67,21 @@ final class PhotoSupport {
     }
 
     static String encode(Bitmap bitmap) throws IOException {
+        return encodeWithFormat(bitmap, Bitmap.CompressFormat.JPEG);
+    }
+
+    /** Catalog cutouts must retain transparency when stored in the garage. */
+    @SuppressWarnings("deprecation") // WEBP supports alpha on all supported API levels.
+    static String encodeArtwork(Bitmap bitmap) throws IOException {
+        return encodeWithFormat(bitmap, bitmap.hasAlpha()
+                ? Bitmap.CompressFormat.WEBP : Bitmap.CompressFormat.JPEG);
+    }
+
+    private static String encodeWithFormat(Bitmap bitmap, Bitmap.CompressFormat format) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         for (int quality = 88; quality >= 40; quality -= 12) {
             output.reset();
-            if (bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output) && output.size() <= MAX_BYTES)
+            if (bitmap.compress(format, quality, output) && output.size() <= MAX_BYTES)
                 return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP);
         }
         throw new IOException("Selected photo is too large");

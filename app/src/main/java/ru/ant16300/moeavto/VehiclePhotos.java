@@ -489,7 +489,7 @@ final class VehiclePhotos {
                         String encoded=null;
                         try{
                             painted=VehiclePaint.render(bytes,mask,pos);
-                            encoded=PhotoSupport.encode(painted);
+                            encoded=PhotoSupport.encodeArtwork(painted);
                         }catch(IOException|RuntimeException error){
                             if(painted!=null)painted.recycle();
                             painted=null;
