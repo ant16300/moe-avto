@@ -1,0 +1,101 @@
+name: RF-DETR Medium FP32 ONNX Android feasibility (research only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/headlight-dataset-expansion]
+    paths: ['.github/workflows/rfdetr-onnx-android-feasibility.yml']
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install torch==2.15.0 torchvision --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install 'rfdetr[onnx]==1.13.1'
+          python -m pip freeze > dependency-versions.txt
+      - name: Export pinned Medium checkpoint without quantization and compare decoded predictions
+        run: |
+          python - <<'PY'
+          import hashlib,io,json,time,urllib.request
+          from pathlib import Path
+          import numpy as np
+          import torch,onnx,onnxruntime as ort
+          from PIL import Image
+          from rfdetr import RFDETRSegMedium,RFDETRInference
+          torch.set_num_threads(2)
+          torch.set_num_interop_threads(1)
+          model=RFDETRSegMedium(device='cpu')
+          checkpoint=Path.home()/'.cache/roboflow/models/rf-detr-seg-medium.pt'
+          with checkpoint.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
+          assert digest=='3ad325094735f431aee9962a8d204d68eb5bfc393d53e7e836e70998fef5ea58'
+          model.export(output_dir='export-review',format='onnx',opset_version=17,quantization=None)
+          paths=list(Path('export-review').rglob('*.onnx'))
+          assert len(paths)==1,paths
+          p=paths[0]
+          assert p.stat().st_size<300000000
+          graph=onnx.load(str(p),load_external_data=False)
+          assert not any(t.data_location==onnx.TensorProto.EXTERNAL for t in graph.graph.initializer)
+          onnx.checker.check_model(graph,full_check=True)
+          options=ort.SessionOptions()
+          options.intra_op_num_threads=2
+          options.inter_op_num_threads=1
+          session=ort.InferenceSession(str(p),sess_options=options,providers=['CPUExecutionProvider'])
+          assert len(session.get_inputs())==1 and len(session.get_outputs())==3
+          assert all(x.type=='tensor(float)' for x in session.get_inputs()+session.get_outputs())
+          shape=session.get_inputs()[0].shape
+          assert len(shape)==4 and shape[:2]==[1,3] and all(isinstance(n,int) and 0<n<=1024 for n in shape)
+          rng=np.random.default_rng(413)
+          x=rng.uniform(-2,2,shape).astype(np.float32)
+          raw=session.run(None,{session.get_inputs()[0].name:x})
+          assert all(np.isfinite(y).all() for y in raw)
+          # Decode the exported graph through the publisher's documented runtime.
+          predictor=RFDETRInference(str(p),device='cpu',runtime_options={'num_threads':2})
+          samples=[]
+          for image_id in (461751,):
+              url=f'https://s3.amazonaws.com/images.cocodataset.org/val2017/{image_id:012d}.jpg'
+              with urllib.request.urlopen(url,timeout=30) as resp: data=resp.read(5000001)
+              assert len(data)<=5000000
+              with Image.open(io.BytesIO(data)) as im: image=im.convert('RGB')
+              with torch.inference_mode(): a=model.predict(image,threshold=.5)
+              b=predictor.predict(image,threshold=.5)
+              ca=np.asarray(a.class_id); cb=np.asarray(b.class_id)
+              scores_a=np.asarray(a.confidence); scores_b=np.asarray(b.confidence)
+              matches=[]
+              used=set()
+              for i in range(len(ca)):
+                  candidates=[]
+                  for j in range(len(cb)):
+                      if j in used or ca[i]!=cb[j]:continue
+                      u=np.asarray(a.mask[i],bool);v=np.asarray(b.mask[j],bool)
+                      iou=float(np.logical_and(u,v).sum()/max(1,np.logical_or(u,v).sum()))
+                      candidates.append((iou,j))
+                  if candidates:
+                      overlap,j=max(candidates)
+                      used.add(j)
+                      matches.append({'class':int(ca[i]),'iou':overlap,'scoreDiff':float(abs(scores_a[i]-scores_b[j]))})
+              samples.append({'id':image_id,'nativeCount':len(ca),'exportCount':len(cb),'matches':matches})
+          with p.open('rb') as f: export_hash=hashlib.file_digest(f,'sha256').hexdigest()
+          report={'checkpointSha256':digest,'exportSha256':export_hash,'bytes':p.stat().st_size,
+              'irVersion':graph.ir_version,'opsets':[{'domain':o.domain,'version':o.version} for o in graph.opset_import],
+              'input':{'name':session.get_inputs()[0].name,'shape':shape},'outputs':[{'name':o.name,'shape':list(y.shape),'min':float(y.min()),'max':float(y.max())} for o,y in zip(session.get_outputs(),raw)],
+              'runtimeVersion':ort.__version__,'samples':samples,'releaseApproved':False,
+              'limitations':['FP32 export feasibility only; no Android runtime or ARM64 test in this job',
+                  'One decoded sample is a smoke test, not a quality or conversion equivalence proof',
+                  'No model weights or sample photos uploaded; license and Android compatibility still open']}
+          Path('report.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          assert all(s['nativeCount']==s['exportCount']==len(s['matches']) and all(m['iou']>=.98 and m['scoreDiff']<=.01 for m in s['matches']) for s in samples)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rfdetr-fp32-export-metrics-only
+          path: |
+            report.json
+            dependency-versions.txt
+          retention-days: 7
