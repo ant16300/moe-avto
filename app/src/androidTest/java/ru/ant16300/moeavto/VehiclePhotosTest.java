@@ -120,6 +120,37 @@ public final class VehiclePhotosTest {
   assertEquals(1,VehiclePhotos.sourceCredits(Collections.emptyList(),new JSONArray().put(saved)).size());
   assertEquals(0,VehiclePhotos.sourceCredits(Collections.emptyList(),new JSONArray().put(new JSONObject().put(PhotoSupport.KEY,"personal"))).size());
  }
+ @Test public void missingPhotoShowsLabeledIllustrationWithoutSavingFakePhoto() throws Exception {
+  Context c=context();
+  android.app.Instrumentation ins=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+  GarageStore.Snapshot previous;
+  try(GarageStore store=new GarageStore(c)){
+   previous=store.load();
+   JSONObject car=new JSONObject().put("id","hybrid-fallback-test")
+    .put("name","Uncatalogued test vehicle 999999").put("year","2020")
+    .put("bodyType","Универсал").put("type","Легковой").put("km",15000);
+   store.save(new GarageStore.Snapshot(new JSONArray().put(car),new JSONArray(),0,"dark"));
+  }
+  MainActivity activity=null;
+  try{
+   activity=(MainActivity)ins.startActivitySync(new android.content.Intent(c,MainActivity.class)
+    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+   ins.waitForIdleSync();
+   androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Условная иллюстрация · не фото модели"))
+    .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
+   try(GarageStore store=new GarageStore(c)){
+    JSONObject car=store.load().cars.getJSONObject(0);
+    assertFalse(car.has(PhotoSupport.KEY));
+    assertFalse(car.has(VehiclePhotos.CREDIT));
+    assertFalse(car.has(HeadlightPhoto.KEY));
+    assertEquals(15000,car.getInt("km"));
+    assertEquals("Универсал",car.getString("bodyType"));
+   }
+  }finally{
+   if(activity!=null){MainActivity closing=activity;ins.runOnMainSync(closing::finish);ins.waitForIdleSync();}
+   try(GarageStore store=new GarageStore(c)){store.save(previous);}
+  }
+ }
  @Test public void onlyWhiteCatalogVariantsAreAccepted() throws Exception {
   JSONObject e=new JSONObject().put("yearFrom",2020).put("yearTo",2022).put("model","Test")
    .put("generation","I").put("phase","original").put("market","RU").put("bodyType","Седан");
