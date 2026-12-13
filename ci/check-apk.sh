@@ -5,6 +5,7 @@ apk="$1"
 tools_dir="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign | sort -V | tail -n 1)"
 tools_dir="$(dirname "$tools_dir")"
 "$tools_dir/zipalign" -c -P 16 4 "$apk"
+python3 "$(dirname "$0")/check-native-alignment.py" "$apk"
 
 permissions="$("$tools_dir/aapt" dump permissions "$apk")"
 printf '%s\n' "$permissions"
