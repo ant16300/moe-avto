@@ -183,6 +183,12 @@ final class HeadlightPhoto extends View {
     }
     @Override public boolean performClick(){super.performClick();return true;}
     void preview(){if(!regions.isEmpty()&&ValueAnimator.areAnimatorsEnabled())flash();}
+    void undoRegion(){
+        if(animator!=null)animator.cancel();
+        glow=0;pending=null;
+        if(!regions.isEmpty())regions.remove(regions.size()-1);
+        invalidate();
+    }
     void clearRegions(){if(animator!=null)animator.cancel();glow=0;regions.clear();pending=null;invalidate();}
     @Override protected void onDetachedFromWindow(){
         if(animator!=null){animator.cancel();animator=null;}
