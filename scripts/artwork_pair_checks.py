@@ -3,11 +3,22 @@ from collections import defaultdict
 
 IDENTITY=("brand","model","generation","phase","market","bodyType","yearFrom","yearTo","vehicleType")
 
+CONTENT_CHECKS=("singleVehicle","noPeople","noVisiblePlateText","cleanBackground",
+                "completeVehicle","correctIdentity","correctColor","headlightsChecked","lightDarkChecked")
+
+def check_content_review(entry):
+    review=entry.get("contentReview")
+    if (not isinstance(review,dict) or not entry.get("sha256") or
+        review.get("sha256")!=entry["sha256"] or
+        any(review.get(key) is not True for key in CONTENT_CHECKS)):
+        raise ValueError("Missing or failed final image content review: "+str(entry.get("id","unknown")))
+
 def check_pairs(entries):
     groups=defaultdict(list)
     for e in entries:
         if e.get("color") not in ("white","black") or "paintMask" in e or not e.get("variantId"):
             raise ValueError("Invalid independent photo entry")
+        check_content_review(e)
         groups[e["variantId"]].append(e)
     for key, pair in groups.items():
         if len(pair)!=2 or {e["color"] for e in pair}!={"white","black"}:

@@ -97,6 +97,8 @@ tasks.register('verifyGeneratedVehicleArtwork') {
             !item.generationMethod || !item.headlightRegions ||
             (item.vehicleType in ['passenger', 'lightCommercial', 'commercial'] && item.headlightRegions.size() < 2) ||
             !(item.color in ['white','black']) || item.containsKey('paintMask') || !item.variantId ||
+            !(item.contentReview instanceof Map) || !item.sha256 || item.contentReview.sha256 != item.sha256 ||
+            ['singleVehicle','noPeople','noVisiblePlateText','cleanBackground','completeVehicle','correctIdentity','correctColor','headlightsChecked','lightDarkChecked'].any { key -> item.contentReview[key] != true } ||
             !(item.file ==~ /[A-Za-z0-9_-]+\.webp/) ||
             !new File(manifest.parentFile, item.file).isFile()
         }) {

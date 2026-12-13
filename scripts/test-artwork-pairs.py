@@ -1,5 +1,5 @@
 import unittest
-from artwork_pair_checks import check_pairs,check_photo
+from artwork_pair_checks import check_pairs,check_photo,check_content_review,CONTENT_CHECKS
 from PIL import Image,ImageDraw
 from io import BytesIO
 
@@ -7,9 +7,21 @@ class PairTests(unittest.TestCase):
     def test_independent_sources(self):
         a=dict(variantId="a",color="white",sha256="a",sourceType="cc0",sourceSha256="a",generation="I")
         b=dict(a,color="black",sha256="b",sourceSha256="b")
+        for entry in (a,b):entry["contentReview"]=dict.fromkeys(CONTENT_CHECKS,True)|{"sha256":entry["sha256"]}
         check_pairs([a,b])
         for rows in ([a],[a,dict(b,generation="II")],[a,dict(b,sourceSha256="a")],[a,dict(b,paintMask={})]):
             with self.assertRaises(ValueError):check_pairs(rows)
+    def test_content_review_is_explicit_and_bound_to_file(self):
+        entry={"id":"test","sha256":"a","contentReview":dict.fromkeys(CONTENT_CHECKS,True)|{"sha256":"a"}}
+        check_content_review(entry)
+        for key in CONTENT_CHECKS:
+            for bad in (False,None,"true",1):
+                with self.assertRaises(ValueError):
+                    check_content_review(dict(entry,contentReview=dict(entry["contentReview"],**{key:bad})))
+            missing=dict(entry["contentReview"]);del missing[key]
+            with self.assertRaises(ValueError):check_content_review(dict(entry,contentReview=missing))
+        with self.assertRaises(ValueError):check_content_review(dict(entry,sha256="b"))
+        with self.assertRaises(ValueError):check_content_review({"sha256":"a"})
     def test_photo_geometry(self):
         im=Image.new("RGBA",(100,100))
         ImageDraw.Draw(im).rectangle((10,10,90,90),fill=(160,160,160,255))

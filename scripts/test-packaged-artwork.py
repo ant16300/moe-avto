@@ -1,6 +1,7 @@
 import hashlib, importlib.util, json, tempfile, unittest
 from pathlib import Path
 from zipfile import ZipFile
+from artwork_pair_checks import CONTENT_CHECKS
 spec=importlib.util.spec_from_file_location("verify",Path(__file__).with_name("verify-packaged-artwork.py"))
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 
@@ -10,6 +11,7 @@ class PackageTests(unittest.TestCase):
             root=Path(tmp);apk=root/"test.apk"
             photos={"white.webp":b"white test","black.webp":b"black test"}
             entries=[dict(id=color,variantId="test",color=color,reviewed=True,sourceType="generated",file=color+".webp",sha256=hashlib.sha256(photos[color+".webp"]).hexdigest()) for color in ("white","black")]
+            for entry in entries:entry["contentReview"]=dict.fromkeys(CONTENT_CHECKS,True)|{"sha256":entry["sha256"]}
             for name,data in photos.items():(root/name).write_bytes(data)
             def run(rows,extra=None):
                 index=json.dumps(rows).encode();(root/"index.json").write_bytes(index)
@@ -19,6 +21,8 @@ class PackageTests(unittest.TestCase):
                     if extra:z.writestr(extra,b"unexpected")
                 return m.verify(apk,root)
             self.assertEqual(run(entries),2)
+            with self.assertRaisesRegex(ValueError,"content review"):run([dict(entries[0],contentReview=None),entries[1]])
+            with self.assertRaisesRegex(ValueError,"content review"):run([dict(entries[0],contentReview=dict(entries[0]["contentReview"],noPeople=False)),entries[1]])
             with self.assertRaisesRegex(ValueError,"Incomplete"):run(entries[:1])
             with self.assertRaisesRegex(ValueError,"Mismatched"):run([entries[0],dict(entries[1],generation="II")])
             with self.assertRaisesRegex(ValueError,"Paint masks"):run([dict(entries[0],paintMask={}),entries[1]])

@@ -68,7 +68,8 @@ def main():
     records=[];items=[];seen=set()
     for row in json.loads((args.staged/"review.json").read_text(encoding="utf-8")):
         report={"source":row.get("source"),"model":row.get("model"),"sourceSha256":row.get("sourceSha256"),
-                "visualApproved":False,"rightsVerified":False,"headlightsReviewed":False,"releaseApproved":False}
+                "visualApproved":False,"rightsVerified":False,"headlightsReviewed":False,"releaseApproved":False,
+                "contentReview":None}
         start=time.monotonic()
         try:
             if row.get("status")!="staged_unreviewed":raise ValueError("Source staging failed")
