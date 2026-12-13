@@ -545,11 +545,7 @@ public class MainActivity extends Activity {
    picture = photo;
   } else {
    // Original offline illustration: never store it as a photo or claim model accuracy.
-   String body=vehicle.optString("bodyType");
-   int bodyPosition=java.util.Arrays.asList(GarageArtwork.BODY_NAMES).indexOf(body);
-   if("Кабриолет".equals(body))bodyPosition=java.util.Arrays.asList(GarageArtwork.BODY_NAMES).indexOf("Купе");
-   GarageArtwork illustration=new GarageArtwork(this,vehicle.optString("name"),vehicle.optInt("year"),
-     vehicle.optString("type"),dark,GarageArtwork.bodyId(bodyPosition));
+   GarageArtwork illustration=GarageArtwork.forVehicle(this,vehicle,dark);
    illustration.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
    illustration.setContentDescription("Условная иллюстрация автомобиля. Выбрать фото.");
    illustration.setOnClickListener(v -> photoActions(vehicle,"car",this::show));
