@@ -122,9 +122,14 @@ jobs:
               private static final String ROOT="rfdetr-review/";
               private static final long MODEL_CAP=200000000L;
               @Test public void fullPrecisionCpuTensorParity() throws Exception {
-                  Context context=InstrumentationRegistry.getInstrumentation().getContext();
-                  AssetManager assets=context.getAssets();
-                  File model=File.createTempFile("rfdetr-review-", ".onnx",context.getCacheDir());
+                  android.app.Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
+                  AssetManager assets=instrumentation.getContext().getAssets();
+                  Context context=instrumentation.getTargetContext();
+                  File cache=context.getCacheDir();
+                  assertNotNull("Target application cache unavailable",cache);
+                  assertTrue("Cannot create target cache: "+cache,cache.isDirectory()||cache.mkdirs());
+                  assertTrue("Target application cache not writable: "+cache,cache.canWrite());
+                  File model=File.createTempFile("rfdetr-review-", ".onnx",cache);
                   try {
                       MessageDigest sha=MessageDigest.getInstance("SHA-256");
                       long total=0;
