@@ -147,6 +147,25 @@ final class GarageArtwork extends View {
                 body.lineTo(13, 46); body.lineTo(34, 20); body.lineTo(93, 20);
                 body.lineTo(93, 9); body.lineTo(253, 9); body.lineTo(263, 79);
                 glass.moveTo(27, 47); glass.lineTo(45, 25); glass.lineTo(80, 25); glass.lineTo(80, 47);
+            } else if (profile==10||profile==11||profile==16) {
+                // Taller body, shorter overhangs, pronounced hood and larger
+                // wheel arches distinguish an original SUV illustration.
+                boolean boxy=profile==11;
+                body.lineTo(12,53);
+                body.quadTo(13,44,28,42);
+                body.lineTo(62,40);
+                body.quadTo(77,boxy?8:12,113,boxy?8:12);
+                body.lineTo(boxy?229:215,boxy?8:12);
+                body.quadTo(239,boxy?9:14,251,boxy?26:33);
+                body.lineTo(268,43);
+                body.quadTo(275,50,275,68);
+                body.lineTo(270,78);
+                body.lineTo(19,78);
+                glass.moveTo(67,40);
+                glass.quadTo(85,boxy?13:17,113,boxy?13:17);
+                glass.lineTo(boxy?227:214,boxy?13:17);
+                glass.quadTo(232,boxy?14:19,244,36);
+                glass.lineTo(67,40);
             } else {
                 float roof=profile==14?35:profile==11||profile==18?9:profile==13?13:profile==3?20:profile==10||profile==16?17:profile==12?19:profile==2||profile==15?30:25;
                 float back=profile==12?155:profile==11||profile==18?246:profile==13?235:profile==3||profile==4||profile==10||profile==16?210:profile==9||profile==15?202:profile==2?170:181;
@@ -198,6 +217,14 @@ final class GarageArtwork extends View {
                 c.drawLine(62,43,123,12,paint);
                 c.restore();
                 // Body crease, handles and rocker give the outline a more car-like appearance.
+                if(isTallUtility()){
+                    c.save();c.clipPath(body);
+                    paint.setColor(0xff455762);
+                    c.drawRect(10,73,276,83,paint);
+                    paint.setColor(0xffadbbc3);
+                    c.drawRect(84,74,198,76,paint);
+                    c.restore();
+                }
                 paint.setColor(0xff9aaab4);paint.setStrokeWidth(1.0f);
                 c.drawLine(48,65,247,65,paint);
                 c.drawLine(139,46,139,73,paint);
@@ -222,9 +249,15 @@ final class GarageArtwork extends View {
             }
             c.save();c.clipPath(body);
             paint.setColor(0xff536873);
-            c.drawCircle(60,79,20,paint);c.drawCircle(223,79,20,paint);
+            float wheelY=isTallUtility()?77:79;
+            float archRadius=isTallUtility()?24:20;
+            c.drawCircle(60,wheelY,archRadius,paint);c.drawCircle(223,wheelY,archRadius,paint);
             c.restore();
-            wheel(c, 60, 79); wheel(c, 223, 79);
+            if(isTallUtility()){
+                largeWheel(c,60,wheelY);largeWheel(c,223,wheelY);
+            }else{
+                wheel(c,60,wheelY);wheel(c,223,wheelY);
+            }
         }
         // Illustrative lights on the drawing, not claimed as the real model geometry.
         if (hasLamps()) {
@@ -244,6 +277,14 @@ final class GarageArtwork extends View {
             }
         }
         c.restore();
+    }
+
+    private boolean isTallUtility(){return profile==10||profile==11||profile==16;}
+    private void largeWheel(Canvas canvas,float x,float y){
+        canvas.save();
+        canvas.scale(1.21f,1.21f,x,y);
+        wheel(canvas,x,y);
+        canvas.restore();
     }
 
     private float lampY(){return profile==5||profile==16||profile==11||profile==12?49:profile==10?51:56;}
