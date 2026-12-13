@@ -321,6 +321,7 @@ public class MainActivity extends Activity {
    target.put(PhotoSupport.KEY,image);
    if("car".equals(kind)){target.remove(HeadlightPhoto.KEY);target.remove(VehiclePhotos.CREDIT);}
   })){
+   if("car".equals(kind)&&screen==0&&notebookSection==null&&car()!=null&&id.equals(car().optString("id")))greetGarage=true;
    if(notebookSection!=null)notebook(notebookSection);else openScreen(screen);
   }
  }
@@ -540,6 +541,7 @@ public class MainActivity extends Activity {
   View picture;
   if (image != null) {
    HeadlightPhoto photo = new HeadlightPhoto(this, image, HeadlightPhoto.read(vehicle), false);
+   if(!vehicle.has(VehiclePhotos.CREDIT))photo.enablePresentation();
    photo.setContentDescription("Фото автомобиля");
    photo.setOnClickListener(v -> PhotoSupport.preview(this, vehicle));
    picture = photo;
@@ -561,8 +563,11 @@ public class MainActivity extends Activity {
    text(summary, "Выбрать фото из каталога", 14, accent, true).setOnClickListener(v -> VehiclePhotos.choose(this,vehicle));
    text(summary, "Добавить своё фото (необязательно)", 14, accent, true).setOnClickListener(v -> pickPhoto("car",vehicle.optString("id")));
   }
-  if (greeting && ((picture instanceof GarageArtwork && ((GarageArtwork)picture).hasLamps())
-     || (image!=null && !HeadlightPhoto.read(vehicle).isEmpty()))) HeadlightPhoto.greet(picture);
+  if(greeting){
+   if(picture instanceof HeadlightPhoto && !vehicle.has(VehiclePhotos.CREDIT))
+    ((HeadlightPhoto)picture).present();
+   else HeadlightPhoto.greet(picture);
+  }
   text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
 
   LinearLayout shortcuts = new LinearLayout(this);
