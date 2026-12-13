@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
     String section = state.getString("notebookSection");
     if (section != null) notebookSection = NotebookEditor.Section.valueOf(section);
    }
-   if (getIntent().getBooleanExtra("reminder_screen", false) && car() != null) reminders();
+   if (state == null && openReminderIntent(getIntent())) { /* Exact event opened. */ }
    else if (notebookSection != null && car() != null) notebook(notebookSection);
    else openScreen(screen);
    ReminderReceiver.refresh(this);
@@ -321,7 +321,51 @@ public class MainActivity extends Activity {
 
  @Override protected void onNewIntent(Intent intent) {
   super.onNewIntent(intent);
-  if (intent.getBooleanExtra("reminder_screen", false) && cars != null && car() != null) reminders();
+  setIntent(intent);
+  if(cars!=null && notebook!=null)openReminderIntent(intent);
+ }
+
+ // Resolve stable identifiers, never the active garage car or a saved list position.
+ static int[] reminderTarget(Intent intent,JSONArray cars,JSONArray notes){
+  if(intent==null||!ReminderReceiver.OPEN_REMINDER.equals(intent.getAction()))return null;
+  android.net.Uri uri=intent.getData();
+  if(uri==null||!"moeavto".equals(uri.getScheme())||!"reminder".equals(uri.getAuthority()))return null;
+  java.util.List<String> ids=uri.getPathSegments();
+  if(ids.size()!=2||ids.get(0).isEmpty()||ids.get(1).isEmpty())return null;
+  for(int c=0;c<cars.length();c++){
+   JSONObject vehicle=cars.optJSONObject(c);
+   if(vehicle==null||!ids.get(0).equals(vehicle.optString("id")))continue;
+   for(int n=0;n<notes.length();n++){
+    JSONObject note=notes.optJSONObject(n);
+    if(note!=null&&"reminder".equals(note.optString("kind"))&&ids.get(0).equals(note.optString("car"))&&ids.get(1).equals(note.optString("id")))return new int[]{c,n};
+   }
+  }
+  return null;
+ }
+
+ boolean openReminderIntent(Intent intent){
+  if(intent==null)return false;
+  if(ReminderReceiver.OPEN_REMINDER.equals(intent.getAction())){
+   int[] target=reminderTarget(intent,cars,notebook);
+   setIntent(new Intent(this,MainActivity.class));
+   notebookSection=null;
+   if(target==null){
+    reminders();
+    Toast.makeText(this,"Напоминание больше не доступно",Toast.LENGTH_LONG).show();
+    return true;
+   }
+   if(selected!=target[0]&&!persist(()->selected=target[0])){
+    reminders();return true;
+   }
+   reminders();
+   new ReminderEditor(this).actions(target[1]);
+   return true;
+  }
+  if(intent.getBooleanExtra("reminder_screen",false)&&car()!=null){
+   setIntent(new Intent(this,MainActivity.class));
+   reminders();return true;
+  }
+  return false;
  }
 
  @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
@@ -765,6 +809,7 @@ public class MainActivity extends Activity {
  }
 
  void reminders() {
+  notebookSection=null;
   screen = 2;
   base(true);
   label("Напоминания", 30);
