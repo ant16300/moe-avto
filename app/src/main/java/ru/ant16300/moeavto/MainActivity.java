@@ -275,18 +275,28 @@ public class MainActivity extends Activity {
   importPhoto(source,kind,id,null);
  }
 
+ private boolean photoImportPending;
+
  private void importPhoto(android.net.Uri source, String kind, String id,java.io.File temporary) {
   if (kind == null || id == null) {if(temporary!=null)temporary.delete();return;}
-  new Thread(() -> {
+  if(photoImportPending){
+   if(temporary!=null)temporary.delete();
+   Toast.makeText(this,"Предыдущее фото ещё подготавливается",Toast.LENGTH_SHORT).show();
+   return;
+  }
+  photoImportPending=true;
+  if(!PhotoSupport.enqueuePhotoTask(() -> {
    try {
     String image = PhotoSupport.copy(getContentResolver(), source);
     runOnUiThread(() -> {
+     photoImportPending=false;
      if (isFinishing() || isDestroyed()) return;
      if("car".equals(kind))PhotoSupport.confirmPersonalPhoto(this,image,chosen->saveImportedPhoto(kind,id,chosen),PhotoBackground.create(this));
      else saveImportedPhoto(kind,id,image);
     });
    } catch (java.io.IOException | RuntimeException | OutOfMemoryError error) {
     runOnUiThread(() -> {
+     photoImportPending=false;
      if (!isFinishing() && !isDestroyed()) {
       Toast.makeText(this, "Не удалось открыть выбранное фото", Toast.LENGTH_LONG).show();
      }
@@ -294,7 +304,11 @@ public class MainActivity extends Activity {
    }finally{
     if(temporary!=null)temporary.delete();
    }
-  }, "import-photo").start();
+  })){
+   photoImportPending=false;
+   if(temporary!=null)temporary.delete();
+   Toast.makeText(this,"Предыдущее фото ещё подготавливается",Toast.LENGTH_SHORT).show();
+  }
  }
 
  private void saveImportedPhoto(String kind,String id,String image){
