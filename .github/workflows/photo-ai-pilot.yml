@@ -6,6 +6,7 @@ on:
       - 'scripts/batch-photo-cutouts.py'
       - 'scripts/test-batch-photo-cutouts.py'
       - 'docs/photo-pair-candidates/ai-pilot.tsv'
+      - 'docs/photo-pair-candidates/pilot-followup.tsv'
       - '.github/workflows/photo-ai-pilot.yml'
 permissions:
   contents: read
@@ -27,7 +28,7 @@ jobs:
         with:
           path: .review-models
           key: birefnet-general-rembg-2.0.67-v1
-      - run: python scripts/stage-cc0-vehicle-candidates.py --input docs/photo-pair-candidates/ai-pilot.tsv --out ai-review/sources
+      - run: python scripts/stage-cc0-vehicle-candidates.py --input docs/photo-pair-candidates/pilot-followup.tsv --out ai-review/sources
       - run: python scripts/batch-photo-cutouts.py ai-review/sources ai-review/cutouts
       - uses: actions/upload-artifact@v4
         if: always()
