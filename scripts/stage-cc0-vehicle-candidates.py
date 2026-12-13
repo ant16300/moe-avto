@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Stage Commons candidates OUTSIDE APK assets. No automatic visual/legal approval."""
+import argparse
 import csv
 import hashlib
 import html
@@ -14,8 +15,14 @@ from pathlib import Path
 from PIL import Image, ImageOps, ImageDraw
 
 BASE = Path(__file__).resolve().parents[1]
-OUT = BASE / "artwork-review"
-OUT.mkdir(exist_ok=True)
+parser = argparse.ArgumentParser()
+parser.add_argument("--input", type=Path, default=BASE/"docs/vehicle-image-candidates.tsv")
+parser.add_argument("--out", type=Path, default=BASE/"artwork-review")
+args = parser.parse_args()
+OUT = args.out
+if "assets" in OUT.resolve().parts:
+    raise SystemExit("Review downloads cannot enter APK assets")
+OUT.mkdir(parents=True, exist_ok=True)
 UA = "MoeAvtoArtworkReview/1.1.1 (https://github.com/ant16300/moe-avto)"
 Image.MAX_IMAGE_PIXELS = 40_000_000
 
@@ -67,7 +74,7 @@ def metadata(title):
         raise ValueError("unsupported format")
     return info, {k: value(k) for k in ("LicenseShortName", "LicenseUrl", "Artist", "Credit", "ImageDescription", "AttributionRequired", "Restrictions")}
 
-rows = list(csv.DictReader((BASE / "docs/vehicle-image-candidates.tsv").open(encoding="utf-8"), delimiter="\t"))
+rows = list(csv.DictReader(args.input.open(encoding="utf-8"), delimiter="\t"))
 report, thumbs = [], []
 for n, row in enumerate(rows, 1):
     if row["status"] != "candidate":
