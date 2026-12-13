@@ -92,7 +92,8 @@ public final class JournalFlowTest {
         onView(withText("Добавить автомобиль")).perform(scrollTo(), click());
         onView(withHint("Марка и модель")).inRoot(isDialog()).perform(scrollTo(), replaceText(name));
         onView(withHint("Пробег, км")).inRoot(isDialog()).perform(scrollTo(),
-                replaceText(mileage), closeSoftKeyboard());
+                click(), replaceText(mileage), closeSoftKeyboard());
+        onView(withHint("Марка и модель")).inRoot(isDialog()).check(matches(withText(name)));
         onView(withText("Сохранить")).inRoot(isDialog()).perform(click());
     }
 }
