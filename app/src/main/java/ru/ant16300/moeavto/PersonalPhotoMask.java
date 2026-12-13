@@ -46,6 +46,7 @@ final class PersonalPhotoMask {
             mask[i]=Color.argb(a,255,255,255);
         }
         if(foreground<N*.05||foreground>N*.97)throw new IllegalArgumentException("Uncertain mask");
+        refineFaintIslands(mask);
         Bitmap small=Bitmap.createBitmap(mask,SIDE,SIDE,Bitmap.Config.ARGB_8888);
         Bitmap resized=null;
         try{
@@ -63,6 +64,46 @@ final class PersonalPhotoMask {
         }finally{
             if(resized!=null&&resized!=small)resized.recycle();
             small.recycle();
+        }
+    }
+
+    /**
+     * Remove only tiny, faint islands separated from reliable foreground.
+     * Do not erode the main contour, opaque islands or nearby thin details.
+     */
+    static void refineFaintIslands(int[] mask){
+        if(mask.length!=N)throw new IllegalArgumentException("Invalid mask dimensions");
+        boolean[] seen=new boolean[N];
+        int[] queue=new int[N];
+        for(int start=0;start<N;start++){
+            if(seen[start]||Color.alpha(mask[start])<8)continue;
+            int head=0,tail=1,peak=0;
+            queue[0]=start;seen[start]=true;
+            while(head<tail){
+                int p=queue[head++],x=p%SIDE,y=p/SIDE;
+                peak=Math.max(peak,Color.alpha(mask[p]));
+                for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                    if(dx==0&&dy==0)continue;
+                    int nx=x+dx,ny=y+dy;
+                    if(nx<0||nx>=SIDE||ny<0||ny>=SIDE)continue;
+                    int next=ny*SIDE+nx;
+                    if(!seen[next]&&Color.alpha(mask[next])>=8){
+                        seen[next]=true;queue[tail++]=next;
+                    }
+                }
+            }
+            if(tail>12||peak>=128)continue;
+            boolean nearby=false;
+            for(int i=0;i<tail&&!nearby;i++){
+                int x=queue[i]%SIDE,y=queue[i]/SIDE;
+                for(int dy=-4;dy<=4&&!nearby;dy++)for(int dx=-4;dx<=4;dx++){
+                    int nx=x+dx,ny=y+dy;
+                    if(nx>=0&&nx<SIDE&&ny>=0&&ny<SIDE&&Color.alpha(mask[ny*SIDE+nx])>=128){
+                        nearby=true;break;
+                    }
+                }
+            }
+            if(!nearby)for(int i=0;i<tail;i++)mask[queue[i]]=0x00ffffff;
         }
     }
 }
