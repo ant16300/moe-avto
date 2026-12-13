@@ -1,0 +1,30 @@
+name: CarImages indexed photo leads (review only)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/discover-carimages-index.py'
+      - 'scripts/test-discover-carimages-index.py'
+      - '.github/workflows/carimages-index-discovery.yml'
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/test-discover-carimages-index.py
+      - name: Download pinned public metadata only
+        run: |
+          curl --fail --location --proto '=https' --proto-redir '=https' --max-filesize 100000000 --max-time 180 --retry 2 -o carimages-rights.csv https://huggingface.co/datasets/carimages/carimages-rights/resolve/affd7bfeb2ac3a46b0122a372eedc02da37cc392/carimages-rights.csv
+      - run: python scripts/discover-carimages-index.py carimages-rights.csv carimages-review --variants docs/photo-pair-candidates/priority-variants.tsv docs/photo-pair-candidates/priority-batch-02.tsv --known docs/vehicle-image-candidates.tsv docs/photo-pair-candidates/rejected.tsv docs/photo-pair-candidates/targeted-front-pairs.tsv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: indexed-photo-leads-unapproved
+          path: carimages-review/
+          retention-days: 7

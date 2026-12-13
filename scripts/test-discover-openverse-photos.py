@@ -11,6 +11,14 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(result),1)
         self.assertFalse(result[0]["rightsVerified"])
         self.assertFalse(result[0]["releaseApproved"])
+    def test_attribution_license_requires_author_and_exact_version(self):
+        a=dict(title="Nissan Juke black front",license="by",license_url=m.BY,creator="Photographer",foreign_landing_url="https://www.flickr.com/photos/example/123")
+        result=m.rank([a],"black",set())
+        self.assertEqual(len(result),1)
+        self.assertTrue(result[0]["attributionRequired"])
+        self.assertFalse(result[0]["releaseApproved"])
+        for bad in (dict(a,creator=""),dict(a,license="by-nc"),dict(a,license_url="https://creativecommons.org/licenses/by/2.0/")):
+            self.assertEqual(m.rank([bad],"black",set()),[])
     def test_invalid_source(self):
         self.assertEqual(m.rank([dict(license="cc0",license_url=m.LICENSE,foreign_landing_url="http://example.org/x")],"black",set()),[])
 if __name__=="__main__":unittest.main()
