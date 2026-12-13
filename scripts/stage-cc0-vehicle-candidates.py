@@ -14,11 +14,13 @@ import urllib.error
 from pathlib import Path
 from PIL import Image, ImageOps, ImageDraw
 from artwork_source_hash import require_source_revision
+from artwork_recipe_sources import select_recipe_rows, load_recipes
 
 BASE = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("--input", type=Path, default=BASE/"docs/vehicle-image-candidates.tsv")
 parser.add_argument("--out", type=Path, default=BASE/"artwork-review")
+parser.add_argument("--recipes", type=Path, nargs="+", help="Download only exact sources required by these review recipes")
 args = parser.parse_args()
 OUT = args.out
 if "assets" in OUT.resolve().parts:
@@ -75,7 +77,11 @@ def metadata(title):
         raise ValueError("unsupported format")
     return info, {k: value(k) for k in ("LicenseShortName", "LicenseUrl", "Artist", "Credit", "ImageDescription", "AttributionRequired", "Restrictions")}
 
-rows = list(csv.DictReader(args.input.open(encoding="utf-8"), delimiter="\t"))
+with args.input.open(encoding="utf-8") as source:
+    rows = list(csv.DictReader(source, delimiter="\t"))
+if args.recipes:
+    rows = select_recipe_rows(rows, load_recipes(args.recipes))
+    print(f"Targeted recipe staging: {len(rows)} distinct sources", flush=True)
 report, thumbs = [], []
 for n, row in enumerate(rows, 1):
     if row["status"] != "candidate":
@@ -124,3 +130,5 @@ if thumbs:
 print(f"Staged {len(thumbs)} of {len(report)} candidates; none approved for APK.")
 if not thumbs:
     raise SystemExit("No usable candidate files retrieved")
+if args.recipes and len(thumbs) != len(rows):
+    raise SystemExit("Required recipe source unavailable; inspect review.json")

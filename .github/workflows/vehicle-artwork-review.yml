@@ -5,6 +5,9 @@ on:
     paths:
       - 'docs/vehicle-image-candidates.tsv'
       - 'scripts/stage-cc0-vehicle-candidates.py'
+      - 'scripts/artwork_recipe_sources.py'
+      - 'scripts/test-artwork-recipe-sources.py'
+      - 'scripts/artwork_source_hash.py'
       - 'scripts/render-artwork-review.py'
       - 'scripts/refine-artwork-contour.py'
       - 'scripts/prepare-artwork-integration-fixture.py'
@@ -29,7 +32,9 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88
       - run: python scripts/test-artwork-mask-checks.py
-      - run: python scripts/stage-cc0-vehicle-candidates.py
+      - run: python scripts/test-artwork-recipe-sources.py
+      - name: Download only the sources required by the review recipes
+        run: python scripts/stage-cc0-vehicle-candidates.py --recipes docs/artwork-recipes/*.json
       - name: Reproduce hash-pinned prototype and test protected headlight pixels
         run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/camry-xv10-us.json artwork-review/rendered/camry-xv10
       - name: Reproduce Granta Drive Active review (not approved for release)

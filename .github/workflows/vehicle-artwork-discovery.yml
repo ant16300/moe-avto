@@ -18,6 +18,8 @@ on:
       - 'scripts/prioritize-artwork-candidates.py'
       - 'scripts/artwork_source_hash.py'
       - 'scripts/stage-cc0-vehicle-candidates.py'
+      - 'scripts/artwork_recipe_sources.py'
+      - 'scripts/test-artwork-recipe-sources.py'
       - 'docs/artwork-source-exclusions.tsv'
       - 'scripts/test-prioritize-artwork.py'
       - '.github/workflows/vehicle-artwork-discovery.yml'
@@ -33,6 +35,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python scripts/test-prioritize-artwork.py
+      - run: python scripts/test-artwork-recipe-sources.py
       - run: python scripts/report-artwork-coverage.py
       - name: Discover next batch of vehicle variants
         env:
