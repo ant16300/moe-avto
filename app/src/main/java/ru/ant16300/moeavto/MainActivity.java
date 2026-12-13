@@ -529,17 +529,27 @@ public class MainActivity extends Activity {
    photo.setOnClickListener(v -> PhotoSupport.preview(this, vehicle));
    picture = photo;
   } else {
-   picture = null;
+   // Original offline illustration: never store it as a photo or claim model accuracy.
+   String body=vehicle.optString("bodyType");
+   int bodyPosition=java.util.Arrays.asList(GarageArtwork.BODY_NAMES).indexOf(body);
+   if("Кабриолет".equals(body))bodyPosition=java.util.Arrays.asList(GarageArtwork.BODY_NAMES).indexOf("Купе");
+   GarageArtwork illustration=new GarageArtwork(this,vehicle.optString("name"),vehicle.optInt("year"),
+     vehicle.optString("type"),dark,GarageArtwork.bodyId(bodyPosition));
+   illustration.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+   illustration.setContentDescription("Условная иллюстрация автомобиля. Выбрать фото.");
+   illustration.setOnClickListener(v -> photoActions(vehicle,"car",this::show));
+   picture=illustration;
   }
-  if (picture != null) summary.addView(picture, new LinearLayout.LayoutParams(-1, dp(180)));
+  summary.addView(picture, new LinearLayout.LayoutParams(-1, dp(180)));
   if (image == null) {
-   text(summary, "Фото автомобиля пока не выбрано", 12, secondary, false);
+   text(summary, "Условная иллюстрация · не фото модели", 12, secondary, false);
    text(summary, "Выбрать фото из каталога", 14, accent, true).setOnClickListener(v -> VehiclePhotos.choose(this,vehicle));
    text(summary, "Добавить своё фото (необязательно)", 14, accent, true).setOnClickListener(v -> pickPhoto("car",vehicle.optString("id")));
   } else if (HeadlightPhoto.read(vehicle).isEmpty()) {
    text(summary, "Настроить мигание фар на фото", 14, accent, true).setOnClickListener(v -> editHeadlights(vehicle));
   }
-  if (greeting && picture != null && !HeadlightPhoto.read(vehicle).isEmpty()) HeadlightPhoto.greet(picture);
+  if (greeting && ((picture instanceof GarageArtwork && ((GarageArtwork)picture).hasLamps())
+     || (image!=null && !HeadlightPhoto.read(vehicle).isEmpty()))) HeadlightPhoto.greet(picture);
   text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
 
   LinearLayout shortcuts = new LinearLayout(this);
