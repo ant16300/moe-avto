@@ -15,7 +15,7 @@ import org.json.JSONObject;
 final class HeadlightPhoto extends View {
     static final String KEY = "headlightRegions";
     static final int MAX = 6;
-    private final Bitmap bitmap;
+    private Bitmap bitmap;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final List<RectF> regions;
     private final boolean editing;
@@ -30,6 +30,14 @@ final class HeadlightPhoto extends View {
         this.regions = new ArrayList<>(regions);
         this.editing = editing;
         if (editing) setClickable(true);
+    }
+
+    void replaceBitmap(Bitmap replacement){
+        if(replacement==null||replacement.isRecycled())return;
+        if(animator!=null)animator.cancel();
+        glow=0;bitmap=replacement;
+        image.set(fit(getWidth(),getHeight(),bitmap.getWidth(),bitmap.getHeight()));
+        invalidate();
     }
 
     static boolean valid(RectF r) {

@@ -44,14 +44,29 @@ for e in entries:
     ids.add(e["id"])
     files.add(e["file"])
     p = root / e["file"]
-    assert p.parent == root and p.suffix in (".webp", ".jpg")
+    assert p.parent == root and re.fullmatch(r"[A-Za-z0-9_-]+\.(webp|jpg)", p.name)
     assert hashlib.sha256(p.read_bytes()).hexdigest() == e["sha256"]
     assert 0 < p.stat().st_size <= 360 * 1024
     with Image.open(p) as im:
         assert im.width <= 1440 and im.height <= 1440
+        dimensions = im.size
         im.verify()
-    assert 1 <= len(e["headlightRegions"]) <= 8
+    if "paintMask" in e:
+        mask = e["paintMask"]
+        assert mask["reviewed"] is True
+        assert re.fullmatch(r"[A-Za-z0-9_-]+\.png", mask["file"])
+        assert mask["file"] not in files
+        files.add(mask["file"])
+        mp = root / mask["file"]
+        assert 0 < mp.stat().st_size <= 192 * 1024
+        assert hashlib.sha256(mp.read_bytes()).hexdigest() == mask["sha256"]
+        with Image.open(mp) as im:
+            assert im.mode == "L" and im.size == dimensions
+            assert im.getextrema()[0] == 0 and im.getextrema()[1] > 0
+            im.verify()
+    assert 1 <= len(e["headlightRegions"]) <= 6
     for l,t,r,b in e["headlightRegions"]:
         assert 0 <= l < r <= 1 and 0 <= t < b <= 1
+        assert r-l >= .008 and b-t >= .008
 assert set(p.name for p in root.iterdir() if p.suffix in (".webp", ".jpg", ".jpeg", ".png")) == files
 print("Reviewed permitted images:", len(entries))

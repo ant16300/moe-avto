@@ -49,7 +49,7 @@ final class VehiclePhotos {
         return result;
     }
 
-    private static byte[] read(Context c,String path,int limit)throws IOException{
+    static byte[] read(Context c,String path,int limit)throws IOException{
         try(InputStream input=c.getAssets().open(path); ByteArrayOutputStream out=new ByteArrayOutputStream()){
             byte[] buf=new byte[8192];int count;
             while((count=input.read(buf))!=-1){
@@ -420,6 +420,17 @@ final class VehiclePhotos {
         List<android.graphics.RectF> regions=HeadlightPhoto.read(entry);
         HeadlightPhoto image=new HeadlightPhoto(activity,bitmap,regions,false);
         image.setContentDescription(entry.optString("name"));form.addView(image,new LinearLayout.LayoutParams(-1,activity.dp(210)));
+        final byte[] mask=VehiclePaint.loadMask(activity,entry);
+        final Bitmap[] shown={bitmap};
+        final String[] selectedPhoto={Base64.encodeToString(bytes,Base64.NO_WRAP)};
+        final int[] selectedColor={0};
+        Spinner colors=null;
+        if(mask!=null){
+            activity.text(form,"Цвет кузова",14,activity.secondaryColor(),false);
+            colors=new Spinner(activity);
+            colors.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,VehiclePaint.NAMES));
+            form.addView(colors);
+        }
         if(!regions.isEmpty()){
             Button previewLights=new Button(activity);
             previewLights.setText("Проверить мигание фар");
@@ -438,9 +449,69 @@ final class VehiclePhotos {
         ScrollView scroll=new ScrollView(activity);scroll.addView(form);
         AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(entry.optString("name")).setView(scroll)
             .setNegativeButton("Назад",(d,i)->choose(activity,car))
-            .setPositiveButton("Использовать фото",(d,i)->activity.applyCatalogPhoto(car,entry,Base64.encodeToString(bytes,Base64.NO_WRAP))).create();
-        dialog.setOnDismissListener(d->{bitmap.recycle();});
+            .setPositiveButton("Использовать фото",(d,i)->{
+                try{
+                    JSONObject chosen=new JSONObject(entry.toString());
+                    chosen.put("selectedColor",VehiclePaint.IDS[selectedColor[0]]);
+                    activity.applyCatalogPhoto(car,chosen,selectedPhoto[0]);
+                }catch(JSONException error){
+                    Toast.makeText(activity,"Не удалось выбрать изображение",Toast.LENGTH_LONG).show();
+                }
+            }).create();
+        dialog.setOnDismissListener(d->{
+            if(shown[0]!=bitmap)shown[0].recycle();
+            bitmap.recycle();
+        });
         dialog.show();
+        if(colors!=null){
+            final Spinner selector=colors;
+            selector.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+                public void onNothingSelected(android.widget.AdapterView<?> parent){}
+                public void onItemSelected(android.widget.AdapterView<?> parent,android.view.View v,int pos,long id){
+                    if(!dialog.isShowing()||pos==selectedColor[0])return;
+                    if(pos==0){
+                        Bitmap old=shown[0];shown[0]=bitmap;
+                        image.replaceBitmap(bitmap);
+                        if(old!=bitmap)old.recycle();
+                        selectedColor[0]=0;
+                        selectedPhoto[0]=Base64.encodeToString(bytes,Base64.NO_WRAP);
+                        return;
+                    }
+                    selector.setEnabled(false);
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                    new Thread(()->{
+                        Bitmap painted=null;
+                        String encoded=null;
+                        try{
+                            painted=VehiclePaint.render(bytes,mask,pos);
+                            encoded=PhotoSupport.encode(painted);
+                        }catch(IOException|RuntimeException error){
+                            if(painted!=null)painted.recycle();
+                            painted=null;
+                        }
+                        final Bitmap ready=painted;
+                        final String data=encoded;
+                        activity.runOnUiThread(()->{
+                            if(activity.isDestroyed()||!dialog.isShowing()){
+                                if(ready!=null)ready.recycle();
+                                return;
+                            }
+                            if(ready==null){
+                                selector.setSelection(selectedColor[0]);
+                                selector.setEnabled(false);
+                                Toast.makeText(activity,"Маска окраски недоступна",Toast.LENGTH_LONG).show();
+                            }else{
+                                Bitmap old=shown[0];shown[0]=ready;image.replaceBitmap(ready);
+                                if(old!=bitmap)old.recycle();
+                                selectedColor[0]=pos;selectedPhoto[0]=data;
+                                selector.setEnabled(true);
+                            }
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                        });
+                    },"recolor-vehicle").start();
+                }
+            });
+        }
     }
 
     private static String creditText(JSONObject e){
