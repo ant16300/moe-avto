@@ -74,6 +74,33 @@ public final class PersonalPhotoPreviewTest {
         }
     }
 
+    @Test public void unavailableProcessorOffersOnlyOriginalWithoutManualSetup() throws Exception {
+        Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+        Context context=ins.getTargetContext();
+        Bitmap bitmap=Bitmap.createBitmap(120,80,Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(Color.WHITE);
+        final String original;
+        try{original=PhotoSupport.encodeArtwork(bitmap);}finally{bitmap.recycle();}
+        AtomicReference<String> saved=new AtomicReference<>();
+        MainActivity activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{
+            ins.runOnMainSync(()->PhotoSupport.confirmPersonalPhoto(activity,original,saved::set,null));
+            await("Сохранить",true);
+            onView(withText("Используем исходное фото")).inRoot(isDialog()).check(matches(isDisplayed()));
+            assertNull(saved.get());
+            press("Отмена");
+            assertNull(saved.get());
+            ins.runOnMainSync(()->PhotoSupport.confirmPersonalPhoto(activity,original,saved::set,null));
+            await("Сохранить",true);
+            press("Сохранить");
+            assertEquals(original,saved.get());
+        }finally{
+            ins.runOnMainSync(activity::finish);
+            ins.waitForIdleSync();
+        }
+    }
+
     private void exercise(boolean fail) throws Exception {
         Instrumentation ins=InstrumentationRegistry.getInstrumentation();
         Context context=ins.getTargetContext();
