@@ -8,8 +8,10 @@ class PairTests(unittest.TestCase):
         a=dict(variantId="a",color="white",sha256="a",sourceType="cc0",sourceSha256="a",generation="I")
         b=dict(a,color="black",sha256="b",sourceSha256="b")
         for entry in (a,b):entry["contentReview"]=dict.fromkeys(CONTENT_CHECKS,True)|{"sha256":entry["sha256"]}
-        check_pairs([a,b])
-        for rows in ([a],[a,dict(b,generation="II")],[a,dict(b,sourceSha256="a")],[a,dict(b,paintMask={})]):
+        check_pairs([a])
+        second=dict(a,variantId="b",generation="II",sha256="b",sourceSha256="b",contentReview=dict(b["contentReview"]))
+        check_pairs([a,second])
+        for rows in ([b],[a,b],[a,a],[a,dict(second,variantId="a")],[a,dict(second,generation="I")],[a,dict(second,sourceSha256="a")],[dict(a,paintMask={})]):
             with self.assertRaises(ValueError):check_pairs(rows)
     def test_content_review_is_explicit_and_bound_to_file(self):
         entry={"id":"test","sha256":"a","contentReview":dict.fromkeys(CONTENT_CHECKS,True)|{"sha256":"a"}}

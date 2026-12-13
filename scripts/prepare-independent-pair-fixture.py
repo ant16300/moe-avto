@@ -8,7 +8,8 @@ review=base/"docs/photo-recipes/granta-drive-active-ai-review.json"
 subprocess.run([sys.executable,str(base/"scripts/check-calibrated-photo-review.py"),str(review),str(cutouts)],check=True)
 target=base/"app/src/debug/assets/vehicle-render-library"
 if target.exists():raise SystemExit("Refusing to overwrite debug assets")
-rows=json.loads(review.read_text(encoding="utf-8"))["entries"]
+rows=[row for row in json.loads(review.read_text(encoding="utf-8"))["entries"] if row["color"]=="white"]
+assert len(rows)==1
 entries=[]
 for row in rows:
     # Test metadata does not assert release rights or production year coverage.
@@ -25,4 +26,4 @@ for row,entry in zip(rows,entries):
     shutil.copyfile(cutouts/row["file"],target/entry["file"])
     assert hashlib.sha256((target/entry["file"]).read_bytes()).hexdigest()==entry["sha256"]
 (target/"index.json").write_text(json.dumps(entries,ensure_ascii=False),encoding="utf-8")
-print("Installed two unapproved test-only photos in debug assets")
+print("Installed one unapproved white test-only photo in debug assets")

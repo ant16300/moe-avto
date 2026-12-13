@@ -1,4 +1,4 @@
-"""Independent white and black source images; no recoloring or paint masks."""
+"""One original white image per exact variant; no recoloring or paint masks."""
 from collections import defaultdict
 
 IDENTITY=("brand","model","generation","phase","market","bodyType","yearFrom","yearTo","vehicleType")
@@ -14,22 +14,26 @@ def check_content_review(entry):
         raise ValueError("Missing or failed final image content review: "+str(entry.get("id","unknown")))
 
 def check_pairs(entries):
-    groups=defaultdict(list)
+    variants=set()
+    identities=set()
+    images=set()
+    originals=set()
     for e in entries:
-        if e.get("color") not in ("white","black") or "paintMask" in e or not e.get("variantId"):
-            raise ValueError("Invalid independent photo entry")
+        if e.get("color")!="white" or "paintMask" in e or not e.get("variantId"):
+            raise ValueError("Invalid white-only photo entry")
         check_content_review(e)
-        groups[e["variantId"]].append(e)
-    for key, pair in groups.items():
-        if len(pair)!=2 or {e["color"] for e in pair}!={"white","black"}:
-            raise ValueError("Incomplete color pair: "+key)
-        if any(pair[0].get(k)!=pair[1].get(k) for k in IDENTITY):
-            raise ValueError("Mismatched vehicle identity: "+key)
-        if pair[0]["sha256"]==pair[1]["sha256"]:
-            raise ValueError("Identical images in pair: "+key)
-        if all(e.get("sourceType")!="generated" for e in pair):
-            if pair[0].get("sourceSha256")==pair[1].get("sourceSha256"):
-                raise ValueError("Reused source in pair: "+key)
+        identity=tuple(e.get(k) for k in IDENTITY)
+        if e["variantId"] in variants or identity in identities:
+            raise ValueError("Duplicate exact vehicle variant")
+        if e["sha256"] in images:
+            raise ValueError("Reused final image")
+        original=e.get("sourceSha256")
+        if original and original in originals:
+            raise ValueError("Reused original source")
+        variants.add(e["variantId"])
+        identities.add(identity)
+        images.add(e["sha256"])
+        if original:originals.add(original)
 
 def check_photo(image, regions, vehicle_type):
     from artwork_mask_checks import pixel_box

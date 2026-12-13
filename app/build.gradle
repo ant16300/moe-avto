@@ -100,7 +100,7 @@ tasks.register('verifyGeneratedVehicleArtwork') {
                 ['copyrightNotice','attributionNotice','disclaimerNotice','priorChanges'].any { key -> item.containsKey(key) && !(item[key] instanceof String) })) ||
             !item.generationMethod || !item.headlightRegions ||
             (item.vehicleType in ['passenger', 'lightCommercial', 'commercial'] && item.headlightRegions.size() < 2) ||
-            !(item.color in ['white','black']) || item.containsKey('paintMask') || !item.variantId ||
+            item.color != 'white' || item.containsKey('paintMask') || !item.variantId ||
             !(item.contentReview instanceof Map) || !item.sha256 || item.contentReview.sha256 != item.sha256 ||
             ['singleVehicle','noPeople','noVisiblePlateText','cleanBackground','completeVehicle','correctIdentity','correctColor','headlightsChecked','lightDarkChecked'].any { key -> item.contentReview[key] != true } ||
             !(item.file ==~ /[A-Za-z0-9_-]+\.webp/) ||
@@ -108,14 +108,12 @@ tasks.register('verifyGeneratedVehicleArtwork') {
         }) {
             throw new GradleException('Generated artwork catalog contains missing or unreviewed assets.')
         }
-        def pairs = entries.groupBy { it.variantId }
-        if (pairs.any { id, images ->
-            images.size() != 2 || images.collect { it.color }.toSet() != (['white','black'] as Set) ||
-            ['brand','model','generation','phase','market','bodyType','yearFrom','yearTo','vehicleType'].any { key ->
-                images.collect { it[key] }.toSet().size() != 1
-            } || images.collect { it.sha256 }.toSet().size() != 2
-        }) {
-            throw new GradleException('Every exact vehicle variant requires two independent white and black images.')
+        def identityKeys = ['brand','model','generation','phase','market','bodyType','yearFrom','yearTo','vehicleType']
+        if (entries.collect { it.variantId }.toSet().size() != entries.size() ||
+            entries.collect { item -> identityKeys.collect { item[it] } }.toSet().size() != entries.size() ||
+            entries.collect { it.sha256 }.toSet().size() != entries.size() ||
+            entries.findAll { it.sourceSha256 }.collect { it.sourceSha256 }.toSet().size() != entries.count { it.sourceSha256 }) {
+            throw new GradleException('Duplicate exact variant, final image or source in white-only catalog.')
         }
     }
 }

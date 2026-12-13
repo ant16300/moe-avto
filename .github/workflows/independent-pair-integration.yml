@@ -1,4 +1,4 @@
-name: Real independent pair integration (debug only)
+name: Real white photo integration (debug only)
 on:
   workflow_dispatch:
   push:
@@ -47,7 +47,7 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          script: gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ru.ant16300.moeavto.VehiclePhotosTest,ru.ant16300.moeavto.HeadlightPhotoTest -Pandroid.testInstrumentationRunnerArguments.requireArtworkFixture=true -Pandroid.testInstrumentationRunnerArguments.expectedArtworkFixtures=2 --stacktrace
+          script: gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ru.ant16300.moeavto.VehiclePhotosTest,ru.ant16300.moeavto.HeadlightPhotoTest -Pandroid.testInstrumentationRunnerArguments.requireArtworkFixture=true -Pandroid.testInstrumentationRunnerArguments.expectedArtworkFixtures=1 --stacktrace
       - uses: actions/upload-artifact@v4
         if: always()
         with:

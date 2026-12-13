@@ -36,7 +36,7 @@ def main():
     records=[];errors=[];staging={}
     for v in variants:
         model=v["brand"]+" "+v["model"]
-        for color in ("white","black"):
+        for color in ("white",):
             pages=[]
             for q in (f'"{model}" {v["generationHint"]} {color} front filetype:bitmap',f'"{model}" {color} filetype:bitmap'):
                 q+=' incategory:"CC-BY-SA-4.0"'

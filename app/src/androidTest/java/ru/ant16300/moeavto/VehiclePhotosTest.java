@@ -104,12 +104,11 @@ public final class VehiclePhotosTest {
   assertEquals(1,VehiclePhotos.sourceCredits(Collections.emptyList(),new JSONArray().put(saved)).size());
   assertEquals(0,VehiclePhotos.sourceCredits(Collections.emptyList(),new JSONArray().put(new JSONObject().put(PhotoSupport.KEY,"personal"))).size());
  }
- @Test public void onlyWhiteAndBlackCatalogVariantsAreAccepted() throws Exception {
+ @Test public void onlyWhiteCatalogVariantsAreAccepted() throws Exception {
   JSONObject e=new JSONObject().put("yearFrom",2020).put("yearTo",2022).put("model","Test")
    .put("generation","I").put("phase","original").put("market","RU").put("bodyType","Седан");
-  for(String color:Arrays.asList("white","black")){
-   e.put("color",color);assertTrue(VehiclePhotos.validVariant(e));
-  }
+  e.put("color","white");assertTrue(VehiclePhotos.validVariant(e));
+  e.put("color","black");assertFalse(VehiclePhotos.validVariant(e));
   e.put("color","red");assertFalse(VehiclePhotos.validVariant(e));
  }
  @Test public void modelNumbersAreNotSubstringMatches() throws Exception {
@@ -229,7 +228,7 @@ public final class VehiclePhotosTest {
       assertEquals(15000,actual.getInt("km"));
      }
     }
-    assertEquals(new HashSet<>(Arrays.asList("white","black")),colors);
+    assertEquals(new HashSet<>(Arrays.asList("white")),colors);
    }
    // Exercise independent source photo persistence and encrypted backup, not merely a
    // synthetic photo string. Keep the ordinary empty-library smoke test fast.

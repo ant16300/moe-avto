@@ -273,7 +273,7 @@ final class VehiclePhotos {
     static boolean validVariant(JSONObject entry){
         int from=entry.optInt("yearFrom",-1),to=entry.optInt("yearTo",-1);
         String body=entry.optString("bodyType");
-        return ("white".equals(entry.optString("color")) || "black".equals(entry.optString("color"))) &&
+        return "white".equals(entry.optString("color")) &&
             from>=1886 && to>=from && to<=java.time.Year.now().getValue()+1 &&
             !entry.optString("model").trim().isEmpty() &&
             !entry.optString("generation").trim().isEmpty() &&
@@ -308,7 +308,7 @@ final class VehiclePhotos {
     }
 
     static String variantLabel(JSONObject e){
-        return e.optString("name")+" · "+e.optString("bodyType")+" · "+("black".equals(e.optString("color"))?"Чёрный":"Белый")+"\n"+
+        return e.optString("name")+" · "+e.optString("bodyType")+"\n"+
             e.optInt("yearFrom")+"–"+e.optInt("yearTo")+" · "+e.optString("generation")+
             " · "+e.optString("phase")+" · "+e.optString("market");
     }
@@ -333,7 +333,7 @@ final class VehiclePhotos {
         SuggestionIndex<JSONObject> index=new SuggestionIndex<>(candidates,e->
             e.optString("brand")+" "+e.optString("model")+" "+e.optString("name")+" "+
             e.optString("generation")+" "+e.optString("bodyType")+" "+e.optString("phase")+" "+
-            e.optString("market")+" "+e.optString("modelAliases")+" "+("black".equals(e.optString("color"))?"чёрный черный black":"белый white"));
+            e.optString("market")+" "+e.optString("modelAliases")+" белый white");
         LinearLayout form=activity.fields();
         activity.text(form,"Подходящие варианты: "+car.optString("name")+" · "+
             (car.optString("year").isEmpty()?"год не указан":car.optString("year"))+

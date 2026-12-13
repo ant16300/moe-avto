@@ -30,7 +30,7 @@ for e in entries:
     assert e["reviewed"] is True
     check_rights(e)
     assert e["id"] and e["brand"] and e["name"] and e["generationMethod"]
-    assert e["color"] in ("white","black")
+    assert e["color"] == "white"
     assert all(isinstance(e[k], str) and e[k].strip() for k in ("model", "generation", "phase", "market"))
     assert type(e["yearFrom"]) is int and type(e["yearTo"]) is int
     assert 1886 <= e["yearFrom"] <= e["yearTo"] <= date.today().year + 1

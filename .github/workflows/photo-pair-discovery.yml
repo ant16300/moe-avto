@@ -1,4 +1,4 @@
-name: Search independent photo pair candidates
+name: Search white photo candidates
 on:
   workflow_dispatch:
   push:

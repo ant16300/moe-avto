@@ -94,7 +94,7 @@ def main():
         model=variant["brand"]+" "+variant["model"]
         hint=variant["generationHint"]
         result={"variantHint":variant["variantHint"],"model":model,"requestedColors":{}}
-        for color in ("white","black"):
+        for color in ("white",):
             pages=[]
             for q in (f'"{model}" {hint} {color} front filetype:bitmap',f'"{model}" {color} filetype:bitmap'):
                 if a.cc_by_only:q+=' incategory:"CC-BY-4.0"'
