@@ -66,3 +66,35 @@ if (providers.gradleProperty('ciUpgradeVersionCode').isPresent()) {
         variant.outputs.each { it.versionCode.set(testVersionCode) }
     }
 }
+
+
+// Owner requires original generated vehicle artwork, not third-party photographs.
+// Keep debug migration/testing possible, but fail closed for a distributable APK.
+tasks.register('verifyGeneratedVehicleArtwork') {
+    doLast {
+        def assets = file('src/main/assets')
+        def legacy = ['vehicle-photo-seed', 'vehicle-photo-library'].findAll { name ->
+            new File(assets, name).exists() &&
+                !fileTree(new File(assets, name)).matching { include '**/*.webp', '**/*.jpg', '**/*.jpeg', '**/*.png' }.isEmpty()
+        }
+        if (!legacy.isEmpty()) {
+            throw new GradleException("Third-party vehicle photo assets must be replaced before release: " + legacy.join(', '))
+        }
+        def manifest = new File(assets, 'vehicle-render-library/index.json')
+        if (!manifest.isFile()) {
+            throw new GradleException('Generated vehicle artwork catalog is not ready for release.')
+        }
+        def entries = new groovy.json.JsonSlurper().parse(manifest)
+        if (!(entries instanceof List) || entries.isEmpty() || entries.any { item ->
+            item.sourceType != 'generated' || item.reviewed != true ||
+            !item.generationMethod || !item.headlightRegions ||
+            !(item.file ==~ /[A-Za-z0-9_-]+\.(webp|jpg)/) ||
+            !new File(manifest.parentFile, item.file).isFile()
+        }) {
+            throw new GradleException('Generated artwork catalog contains missing or unreviewed assets.')
+        }
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    dependsOn tasks.named('verifyGeneratedVehicleArtwork')
+}
