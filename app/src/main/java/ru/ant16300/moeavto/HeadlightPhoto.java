@@ -23,6 +23,9 @@ final class HeadlightPhoto extends View {
     private RectF pending;
     private float startX, startY, glow;
     private ValueAnimator animator;
+    private RectF cutoutBounds;
+    private boolean presentationEnabled;
+    private final Paint shadowPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
 
     HeadlightPhoto(Context context, Bitmap bitmap, List<RectF> regions, boolean editing) {
         super(context);
@@ -36,6 +39,7 @@ final class HeadlightPhoto extends View {
         if(replacement==null||replacement.isRecycled())return;
         if(animator!=null)animator.cancel();
         glow=0;bitmap=replacement;
+        cutoutBounds=presentationEnabled?transparentBounds(bitmap):null;
         image.set(fit(getWidth(),getHeight(),bitmap.getWidth(),bitmap.getHeight()));
         invalidate();
     }
@@ -99,6 +103,39 @@ final class HeadlightPhoto extends View {
         }
         // No calibrated optics: leave the picture still.
     }
+    void enablePresentation(){
+        presentationEnabled=true;
+        cutoutBounds=transparentBounds(bitmap);
+        invalidate();
+    }
+
+    // Only a genuinely transparent cutout gets a floor shadow. Original
+    // photographs retain their rectangle and are never artificially masked.
+    static RectF transparentBounds(Bitmap source){
+        if(!source.hasAlpha())return null;
+        int w=source.getWidth(),h=source.getHeight(),step=Math.max(1,Math.max(w,h)/160);
+        int left=w,top=h,right=-1,bottom=-1,clear=0,total=0;
+        for(int y=0;y<h;y+=step)for(int x=0;x<w;x+=step){
+            int a=Color.alpha(source.getPixel(x,y));total++;
+            if(a<=8)clear++;
+            if(a>=128){left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
+        }
+        if(clear<total*.05f||right<=left||bottom<=top)return null;
+        return new RectF(left/(float)w,top/(float)h,
+            Math.min(w,right+step)/(float)w,Math.min(h,bottom+step)/(float)h);
+    }
+
+    /** Short arrival movement, independent of the two calibrated lamp pulses. */
+    void present(){
+        if(!ValueAnimator.areAnimatorsEnabled())return;
+        animate().cancel();
+        setTranslationY(6*getResources().getDisplayMetrics().density);
+        setScaleX(.97f);setScaleY(.97f);setAlpha(.82f);
+        animate().translationY(0).scaleX(1).scaleY(1).alpha(1)
+            .setDuration(320).setInterpolator(new android.view.animation.DecelerateInterpolator())
+            .withEndAction(()->{if(isAttachedToWindow()&&!regions.isEmpty()&&ValueAnimator.areAnimatorsEnabled())flash();}).start();
+    }
+
     private void flash() {
         if(animator!=null) animator.cancel();
         animator=ValueAnimator.ofFloat(0f,1f);
@@ -114,6 +151,16 @@ final class HeadlightPhoto extends View {
         super.onDraw(c);
         if(bitmap.isRecycled()) return;
         paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);
+        if(cutoutBounds!=null){
+            RectF car=map(cutoutBounds,image);
+            float rx=car.width()*.48f,ry=Math.min(image.height()*.055f,car.height()*.10f);
+            if(rx>0&&ry>0){
+                c.save();c.clipRect(image);c.translate(car.centerX(),car.bottom-ry*.25f);c.scale(rx,ry);
+                shadowPaint.setShader(new RadialGradient(0,0,1,new int[]{0x66000000,0x22000000,0x00000000},
+                    new float[]{0f,.55f,1f},Shader.TileMode.CLAMP));
+                c.drawCircle(0,0,1,shadowPaint);shadowPaint.setShader(null);c.restore();
+            }
+        }
         c.drawBitmap(bitmap,null,image,paint);
         c.save();c.clipRect(image);
         if(editing && glow<=0) {
@@ -188,6 +235,8 @@ final class HeadlightPhoto extends View {
     void clearRegions(){if(animator!=null)animator.cancel();glow=0;regions.clear();pending=null;invalidate();}
     @Override protected void onDetachedFromWindow(){
         if(animator!=null){animator.cancel();animator=null;}
-        glow=0;animate().cancel();super.onDetachedFromWindow();
+        glow=0;animate().withEndAction(null).cancel();
+        setTranslationY(0);setScaleX(1);setScaleY(1);setAlpha(1);
+        super.onDetachedFromWindow();
     }
 }
