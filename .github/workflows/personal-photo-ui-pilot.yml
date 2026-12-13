@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/artwork-source-integrity
+      - fix/offline-photo-integration
     paths:
       - '.github/workflows/personal-photo-ui-pilot.yml'
 permissions:
