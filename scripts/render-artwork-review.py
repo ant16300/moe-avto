@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 import numpy as np
+from artwork_mask_checks import protect_headlights, check_paint_mask
 
 parser = argparse.ArgumentParser()
 parser.add_argument("staged", type=Path)
@@ -63,6 +64,9 @@ bound = Image.new("L",(w,h))
 bound.paste(outline,(x,y))
 fullmask = Image.fromarray(np.minimum(np.asarray(fullmask),np.asarray(bound)))
 regions = [[(l+x)/w,(t+y)/h,(right+x)/w,(b+y)/h] for l,t,right,b in r["headlights"]]
+# Remove even partially covered lamp pixels after all repairs and feathering.
+fullmask = protect_headlights(fullmask, regions)
+check_paint_mask(fullmask, (w,h), regions)
 args.output.mkdir(parents=True,exist_ok=True)
 background.save(args.output/"white.webp",quality=86)
 fullmask.save(args.output/"paint-mask.png",optimize=True)

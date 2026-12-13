@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 from datetime import date
 from pathlib import Path
 from PIL import Image
+from artwork_mask_checks import check_paint_mask
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--allow-empty", action="store_true", help="Debug checks only; release remains blocked")
@@ -61,9 +62,7 @@ for e in entries:
         assert 0 < mp.stat().st_size <= 192 * 1024
         assert hashlib.sha256(mp.read_bytes()).hexdigest() == mask["sha256"]
         with Image.open(mp) as im:
-            assert im.mode == "L" and im.size == dimensions
-            assert im.getextrema()[0] == 0 and im.getextrema()[1] > 0
-            im.verify()
+            check_paint_mask(im, dimensions, e["headlightRegions"])
     assert 1 <= len(e["headlightRegions"]) <= 6
     for l,t,r,b in e["headlightRegions"]:
         assert 0 <= l < r <= 1 and 0 <= t < b <= 1

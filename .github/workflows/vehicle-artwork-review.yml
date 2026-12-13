@@ -5,6 +5,10 @@ on:
     paths:
       - 'docs/vehicle-image-candidates.tsv'
       - 'scripts/stage-cc0-vehicle-candidates.py'
+      - 'scripts/render-artwork-review.py'
+      - 'scripts/artwork_mask_checks.py'
+      - 'scripts/test-artwork-mask-checks.py'
+      - 'docs/artwork-recipes/**'
       - '.github/workflows/vehicle-artwork-review.yml'
 permissions:
   contents: read
@@ -17,8 +21,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install Pillow==11.3.0
+      - run: python -m pip install Pillow==11.3.0 numpy==2.2.6
+      - run: python scripts/test-artwork-mask-checks.py
       - run: python scripts/stage-cc0-vehicle-candidates.py
+      - name: Reproduce hash-pinned prototype and test protected headlight pixels
+        run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/camry-xv10-us.json artwork-review/rendered/camry-xv10
       - uses: actions/upload-artifact@v4
         if: always()
         with:
