@@ -538,37 +538,23 @@ public class MainActivity extends Activity {
   if (!vehicle.optString("power").isEmpty()) details += " · " + vehicle.optString("power");
   if (!details.isEmpty()) text(summary, details, 15, secondary, false);
   android.graphics.Bitmap image = PhotoSupport.bitmap(vehicle);
-  View picture;
   if (image != null) {
    HeadlightPhoto photo = new HeadlightPhoto(this, image, HeadlightPhoto.read(vehicle), false);
-   if(!vehicle.has(VehiclePhotos.CREDIT))photo.enablePresentation();
+   boolean personal=!vehicle.has(VehiclePhotos.CREDIT);
+   if(personal)photo.enablePresentation();
    photo.setContentDescription("Фото автомобиля");
    photo.setOnClickListener(v -> PhotoSupport.preview(this, vehicle));
-   picture = photo;
+   summary.addView(photo, new LinearLayout.LayoutParams(-1, dp(180)));
+   if(greeting){
+    if(personal)photo.present();
+    else HeadlightPhoto.greet(photo);
+   }
   } else {
-   // Original offline illustration: never store it as a photo or claim model accuracy.
-   String body=vehicle.optString("bodyType");
-   int bodyPosition=java.util.Arrays.asList(GarageArtwork.BODY_NAMES).indexOf(body);
-   if("Кабриолет".equals(body))bodyPosition=java.util.Arrays.asList(GarageArtwork.BODY_NAMES).indexOf("Купе");
-   GarageArtwork illustration=new GarageArtwork(this,vehicle.optString("name"),vehicle.optInt("year"),
-     vehicle.optString("type"),dark,GarageArtwork.bodyId(bodyPosition));
-   illustration.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-   illustration.setContentDescription("Условная иллюстрация автомобиля. Выбрать фото.");
-   illustration.setOnClickListener(v -> photoActions(vehicle,"car",this::show));
-   picture=illustration;
-  }
-  summary.addView(picture, new LinearLayout.LayoutParams(-1, dp(180)));
-  if (image == null) {
-   text(summary, "Условная иллюстрация · не фото модели", 12, secondary, false);
+   text(summary, "Фото автомобиля пока не добавлено", 14, secondary, false);
    Button addPhoto=new Button(this);
    addPhoto.setText("Добавить фото авто");
    addPhoto.setOnClickListener(v->pickPhoto("car",vehicle.optString("id")));
    summary.addView(addPhoto);
-  }
-  if(greeting){
-   if(picture instanceof HeadlightPhoto && !vehicle.has(VehiclePhotos.CREDIT))
-    ((HeadlightPhoto)picture).present();
-   else HeadlightPhoto.greet(picture);
   }
   text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
 
