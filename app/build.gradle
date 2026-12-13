@@ -136,3 +136,29 @@ if (photoSegmentationPilot) {
         doFirst { throw new GradleException('Segmentation review build: release prohibited') }
     }
 }
+
+// Fail closed if experimental model binaries or runtime libraries are accidentally
+// copied into a distributable source set before their rights are reviewed.
+tasks.register('verifyReleaseModelIsolation') {
+    doLast {
+        def forbidden = fileTree('src') {
+            include 'main/**/*.onnx', 'main/**/*.ort', 'main/**/*.tflite',
+                    'main/**/*.pt', 'main/**/*.pth', 'main/**/*.safetensors',
+                    'release/**/*.onnx', 'release/**/*.ort', 'release/**/*.tflite',
+                    'release/**/*.pt', 'release/**/*.pth', 'release/**/*.safetensors',
+                    'main/**/libonnxruntime*.so', 'release/**/libonnxruntime*.so'
+        }.files
+        if (!forbidden.isEmpty()) {
+            throw new GradleException('Unapproved experimental model files in release sources: ' +
+                    forbidden.collect { it.name }.sort().join(', '))
+        }
+        def components = configurations.getByName('releaseRuntimeClasspath')
+            .incoming.resolutionResult.allComponents
+        if (components.any { it.moduleVersion?.group == 'com.microsoft.onnxruntime' }) {
+            throw new GradleException('Experimental ONNX Runtime must not enter the release classpath')
+        }
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    dependsOn tasks.named('verifyReleaseModelIsolation')
+}
