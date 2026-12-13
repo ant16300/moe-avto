@@ -1,0 +1,88 @@
+name: Open Images external car evaluation pool (research only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/headlight-dataset-expansion]
+    paths: ['.github/workflows/openimages-car-evaluation-pool.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch official evaluation metadata only
+        run: |
+          set -euo pipefail
+          base=https://storage.googleapis.com/openimages
+          curl -fL --proto '=https' --proto-redir '=https' --max-filesize 1000000 --max-time 60 -o classes.csv "$base/v7/oidv7-class-descriptions-boxable.csv"
+          for split in validation test; do
+            curl -fL --proto '=https' --proto-redir '=https' --max-filesize 200000000 --max-time 180 --retry 2 -o "$split-masks.csv" "$base/v5/$split-annotations-object-segmentation.csv"
+            curl -fL --proto '=https' --proto-redir '=https' --max-filesize 150000000 --max-time 180 --retry 2 -o "$split-images.csv" "$base/2018_04/$split/$split-images-with-rotation.csv"
+          done
+      - name: Audit car masks, image license metadata, and candidate count
+        run: |
+          python - <<'PY'
+          import csv,hashlib,json,math,re
+          from collections import defaultdict,Counter
+          from pathlib import Path
+          with open('classes.csv',encoding='utf-8-sig',newline='') as f:
+              labels=dict(csv.reader(f))
+          cars=[key for key,name in labels.items() if name=='Car']
+          assert len(cars)==1,cars
+          car=cars[0]
+          report={'dataset':'Open Images V7 (V5 instance mask annotations)',
+                  'source':'https://storage.googleapis.com/openimages/web/download_v7.html',
+                  'terms':'https://storage.googleapis.com/openimages/web/factsfigures_v7.html#licenses',
+                  'carLabel':car,'splits':{},'releaseApproved':False,
+                  'limitations':['Annotation license CC BY 4.0; listed image CC BY 2.0 must be independently verified',
+                  'Counts of annotated instances do not establish absence of other cars',
+                  'Evaluation-only metadata; possible pretrained backbone image overlap remains unknown',
+                  'No photos or masks downloaded or redistributed; no threshold tuning']}
+          seen=set()
+          for split in ('validation','test'):
+              groups=defaultdict(list)
+              all_rows=0
+              with open(split+'-masks.csv',encoding='utf-8-sig',newline='') as f:
+                  for row in csv.DictReader(f):
+                      all_rows+=1
+                      if row['LabelName']!=car: continue
+                      key=row['ImageID']
+                      assert re.fullmatch('[0-9a-f]{16}',key)
+                      assert Path(row['MaskPath']).name==row['MaskPath']
+                      a,b,c,d=[float(row[k]) for k in ('BoxXMin','BoxXMax','BoxYMin','BoxYMax')]
+                      assert all(math.isfinite(x) and 0<=x<=1 for x in (a,b,c,d)) and a<b and c<d
+                      groups[key].append((b-a)*(d-c))
+              assert not seen.intersection(groups)
+              seen.update(groups)
+              licenses=Counter()
+              eligible={}
+              with open(split+'-images.csv',encoding='utf-8-sig',newline='') as f:
+                  for row in csv.DictReader(f):
+                      key=row['ImageID']
+                      if key not in groups:continue
+                      lic=row.get('License','').strip()
+                      licenses[lic]+=1
+                      if re.fullmatch(r'https?://creativecommons.org/licenses/by/2\.0/?',lic) and row.get('Author','').strip() and row.get('OriginalURL','').startswith('https://'):
+                          eligible[key]=groups[key]
+              counts={'singleCarLargeBox':sum(len(v)==1 and v[0]>=.10 for v in eligible.values()),
+                      'multipleCarLargeBox':sum(len(v)>1 and sum(v)>=.10 for v in eligible.values())}
+              report['splits'][split]={'allMaskRows':all_rows,'carMasks':sum(map(len,groups.values())),
+                      'carImages':len(groups),'licenseMetadataCounts':dict(licenses),
+                      'eligibleListedCCBYImages':len(eligible),'candidateCounts':counts}
+          report['fileHashes']={}
+          for p in Path('.').glob('*.csv'):
+              with p.open('rb') as f:report['fileHashes'][p.name]=hashlib.file_digest(f,'sha256').hexdigest()
+          Path('report.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          assert sum(s['candidateCounts']['singleCarLargeBox'] for s in report['splits'].values())>=30
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: openimages-car-evaluation-metadata-only
+          path: report.json
+          retention-days: 7
