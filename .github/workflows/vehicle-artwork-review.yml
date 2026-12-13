@@ -31,7 +31,7 @@ jobs:
       - run: python scripts/prepare-vehicle-photos.py --allow-empty
 
       - name: Download original white Juke source
-        run: python scripts/stage-cc0-vehicle-candidates.py --recipes docs/photo-recipes/*.json
+        run: python scripts/stage-cc0-vehicle-candidates.py --recipes docs/photo-recipes/nissan-juke-f15-white.json
       - name: Render original color cutout without recoloring
         run: python scripts/render-independent-photo.py artwork-review docs/photo-recipes/nissan-juke-f15-white.json artwork-review/independent/juke-white
       - name: Stage black Juke candidates separately for visual inspection

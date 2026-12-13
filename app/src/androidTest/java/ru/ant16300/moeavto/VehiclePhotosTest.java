@@ -194,6 +194,23 @@ public final class VehiclePhotosTest {
     assertEquals(HeadlightPhoto.read(entry).size(),HeadlightPhoto.read(saved).size());
     Bitmap bitmap=PhotoSupport.bitmap(saved);assertNotNull(bitmap);bitmap.recycle();
    }
+   if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("requireArtworkFixture"))){
+    Set<String> colors=new HashSet<>();
+    for(JSONObject fixture:entries){
+     colors.add(fixture.getString("color"));
+     JSONObject choice=new JSONObject(fixture.toString()).put("selectedColor",fixture.getString("color"));
+     String data=android.util.Base64.encodeToString(imageBytes(fixture),android.util.Base64.NO_WRAP);
+     ins.runOnMainSync(()->current.applyCatalogPhoto(current.car(),choice,data));ins.waitForIdleSync();
+     try(GarageStore store=new GarageStore(c)){
+      JSONObject actual=store.load().cars.getJSONObject(0);
+      assertEquals(data,actual.getString(PhotoSupport.KEY));
+      assertEquals(fixture.getString("color"),actual.getJSONObject(VehiclePhotos.CREDIT).getString("selectedColor"));
+      assertEquals(HeadlightPhoto.encode(HeadlightPhoto.read(fixture)).toString(),actual.getJSONArray(HeadlightPhoto.KEY).toString());
+      assertEquals(15000,actual.getInt("km"));
+     }
+    }
+    assertEquals(new HashSet<>(Arrays.asList("white","black")),colors);
+   }
    // Exercise independent source photo persistence and encrypted backup, not merely a
    // synthetic photo string. Keep the ordinary empty-library smoke test fast.
    JSONObject chosen=new JSONObject(entry.toString()).put("selectedColor",entry.getString("color"));

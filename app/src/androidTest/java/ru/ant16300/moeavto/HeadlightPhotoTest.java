@@ -59,6 +59,47 @@ public final class HeadlightPhotoTest {
    }
   }finally{image.recycle();}
  }
+ @Test public void calibratedPairBothLampsFlashOnActualPhotos() throws Exception {
+  android.content.Context context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+  if(!"true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("requireArtworkFixture")))return;
+  java.util.List<JSONObject> entries=VehiclePhotos.load(context);
+  assertEquals(2,entries.size());
+  for(JSONObject entry:entries){
+   byte[] bytes=VehiclePhotos.read(context,entry.getString("root")+"/"+entry.getString("file"),360*1024);
+   android.graphics.Bitmap original=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+   assertNotNull(original);
+   int w=original.getWidth(),h=original.getHeight();
+   java.util.List<RectF> lamps=new java.util.ArrayList<>();
+   for(RectF r:HeadlightPhoto.read(entry))lamps.add(HeadlightPhoto.map(r,new RectF(0,0,w,h)));
+   assertEquals(2,lamps.size());
+   int[] baseline=new int[w*h],pixels=new int[w*h];
+   original.getPixels(baseline,0,w,0,0,w,h);
+   android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+   try{
+    for(float phase:new float[]{0f,.18f,.43f,.68f,.95f,1f}){
+     android.graphics.Bitmap frame=original.copy(android.graphics.Bitmap.Config.ARGB_8888,true);
+     try{
+      float glow=HeadlightPhoto.intensity(phase);
+      android.graphics.Canvas canvas=new android.graphics.Canvas(frame);
+      for(RectF lamp:lamps)HeadlightPhoto.illuminate(canvas,lamp,paint,glow);
+      frame.getPixels(pixels,0,w,0,0,w,h);
+      int[] changed=new int[2];
+      for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+       int i=y*w+x;if(pixels[i]==baseline[i])continue;
+       int match=-1;
+       for(int k=0;k<2;k++){
+        RectF r=lamps.get(k);
+        if(x>=Math.floor(r.left)&&x<Math.ceil(r.right)&&y>=Math.floor(r.top)&&y<Math.ceil(r.bottom))match=k;
+       }
+       assertTrue("Unexpected pixel change outside calibrated lamp",match>=0);
+       changed[match]++;
+      }
+      for(int n:changed)if(glow>0)assertTrue("Actual lamp must visibly change",n>0);else assertEquals(0,n);
+     }finally{frame.recycle();}
+    }
+   }finally{original.recycle();}
+  }
+ }
  @Test public void actualOfflineCatalogLoads(){
   android.content.Context context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
   java.util.SortedMap<String,java.util.List<String>> catalog=VehicleCatalog.load(context);
