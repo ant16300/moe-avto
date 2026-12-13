@@ -744,6 +744,18 @@ public class MainActivity extends Activity {
   brands.setOnClickListener(v -> VehicleCatalog.choose(this, name)); fields.addView(brands);
   EditText km = field(fields, "Пробег, км", true);
   km.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+  // Close the model suggestions before moving to mileage, particularly on
+  // small screens where the dropdown can overlap the dialog buttons.
+  name.setOnItemClickListener((parent,view,position,id)->{
+   name.dismissDropDown();
+   km.requestFocus();
+  });
+  name.setOnFocusChangeListener((view,focused)->{
+   if(!focused)name.dismissDropDown();
+  });
+  km.setOnFocusChangeListener((view,focused)->{
+   if(focused)name.dismissDropDown();
+  });
   Spinner type = new Spinner(this);
   String[] types = {"Легковой", "Грузовой", "Мотоцикл", "Прицеп"};
   type.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, types));
