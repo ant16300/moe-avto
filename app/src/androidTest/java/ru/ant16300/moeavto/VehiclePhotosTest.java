@@ -113,7 +113,11 @@ public final class VehiclePhotosTest {
   List<JSONObject> entries=VehiclePhotos.load(c);
   // A debug build can be empty during artwork production. Release validation
   // separately rejects an empty catalog. Exercise actual resources when present.
-  if(entries.isEmpty())return;
+  if(entries.isEmpty()){
+   assertFalse("The dedicated artwork integration run requires a sample",
+    "true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("requireArtworkFixture")));
+   return;
+  }
   JSONObject entry=entries.get(0);
   android.app.Instrumentation ins=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
   GarageStore.Snapshot previous;
@@ -134,7 +138,11 @@ public final class VehiclePhotosTest {
    MainActivity current=activity;
    ins.runOnMainSync(()->VehiclePhotos.choose(current,current.car()));
    ins.waitForIdleSync();
-   androidx.test.espresso.Espresso.onData(org.hamcrest.Matchers.is((Object)entry))
+   // The picker reloads JSON objects; identity/equality of separate JSONObject instances is not stable.
+   androidx.test.espresso.Espresso.onData(new org.hamcrest.TypeSafeMatcher<JSONObject>(){
+    public void describeTo(org.hamcrest.Description description){description.appendText("Artwork id "+entry.optString("id"));}
+    @Override protected boolean matchesSafely(JSONObject candidate){return entry.optString("id").equals(candidate.optString("id"));}
+   })
     .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
     .perform(androidx.test.espresso.action.ViewActions.click());
    androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Использовать фото"))

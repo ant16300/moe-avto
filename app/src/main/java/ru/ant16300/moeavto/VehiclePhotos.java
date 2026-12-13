@@ -35,6 +35,8 @@ final class VehiclePhotos {
                     JSONObject e=list.optJSONObject(i);
                     if(e==null||!e.optString("file").matches("[A-Za-z0-9_-]+\\.(webp|jpg)")
                         ||e.optString("name").isEmpty())continue;
+                    if(e.optBoolean("fixtureOnly") &&
+                        (context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)==0)continue;
                     if(!approvedSource(e)
                         ||!e.optBoolean("reviewed")||e.optString("generationMethod").isEmpty()
                         ||e.optString("id").isEmpty()||e.optString("brand").isEmpty()

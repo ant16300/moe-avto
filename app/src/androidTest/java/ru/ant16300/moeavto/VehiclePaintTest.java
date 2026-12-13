@@ -21,6 +21,51 @@ public final class VehiclePaintTest {
         }finally{painted.recycle();mask.recycle();base.recycle();}
     }
 
+    @Test public void actualArtworkRendersAllColorsAndProtectsUnpaintedPixels() throws Exception {
+        android.content.Context context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+        java.util.List<org.json.JSONObject> entries=VehiclePhotos.load(context);
+        boolean require="true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("requireArtworkFixture"));
+        int tested=0;
+        for(org.json.JSONObject entry:entries){
+            byte[] maskBytes=VehiclePaint.loadMask(context,entry);
+            if(maskBytes==null)continue;
+            byte[] original=VehiclePhotos.read(context,entry.getString("root")+"/"+entry.getString("file"),360*1024);
+            Bitmap base=android.graphics.BitmapFactory.decodeByteArray(original,0,original.length);
+            Bitmap mask=android.graphics.BitmapFactory.decodeByteArray(maskBytes,0,maskBytes.length);
+            assertNotNull(base);assertNotNull(mask);
+            try{
+                for(int color=1;color<VehiclePaint.IDS.length;color++){
+                    Bitmap painted=VehiclePaint.render(original,maskBytes,color);
+                    try{
+                        int changed=0, protectedCount=0;
+                        int width=base.getWidth(),height=base.getHeight();
+                        int[] sourceRow=new int[width],paintedRow=new int[width],maskRow=new int[width];
+                        for(int y=0;y<height;y++){
+                            base.getPixels(sourceRow,0,width,0,y,width,1);
+                            painted.getPixels(paintedRow,0,width,0,y,width,1);
+                            mask.getPixels(maskRow,0,width,0,y,width,1);
+                            for(int x=0;x<width;x++){
+                                if(Color.red(maskRow[x])==0){
+                                    if(sourceRow[x]!=paintedRow[x])fail("Protected pixel changed");
+                                    protectedCount++;
+                                }else if(sourceRow[x]!=paintedRow[x])changed++;
+                            }
+                        }
+                        assertTrue(changed>0);assertTrue(protectedCount>0);
+                        String encoded=PhotoSupport.encode(painted);
+                        Bitmap stored=PhotoSupport.bitmap(new org.json.JSONObject().put(PhotoSupport.KEY,encoded));
+                        assertNotNull(stored);
+                        try{assertEquals(width,stored.getWidth());assertEquals(height,stored.getHeight());}finally{stored.recycle();}
+                    }finally{painted.recycle();}
+                }
+                tested++;
+            }finally{base.recycle();mask.recycle();}
+            // Full integration run uses one fixture; avoid decoding thousands of photos in this test.
+            break;
+        }
+        if(require)assertTrue("Actual paint mask must be exercised",tested>0);
+    }
+
     @Test public void maskDimensionsAndCoverageAreRequired() throws Exception {
         Bitmap base=Bitmap.createBitmap(2,2,Bitmap.Config.ARGB_8888);
         Bitmap wrong=Bitmap.createBitmap(1,1,Bitmap.Config.ARGB_8888);

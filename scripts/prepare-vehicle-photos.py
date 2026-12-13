@@ -24,6 +24,7 @@ if not entries and not args.allow_empty:
 ids = set()
 files = set()
 for e in entries:
+    assert not e.get("fixtureOnly"), "Integration fixtures are forbidden in production assets"
     assert e["sourceType"] in ("generated", "cc0", "public-domain") and e["reviewed"] is True
     if e["sourceType"] != "generated":
         assert e["rightsVerified"] is True
