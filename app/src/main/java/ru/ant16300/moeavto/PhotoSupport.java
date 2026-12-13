@@ -157,6 +157,26 @@ final class PhotoSupport {
         }
     }
 
+    // Check the actual output, not merely the bitmap's alpha-capable format.
+    // Avoid replacing a photo with an invisible result or an entirely opaque copy.
+    static boolean hasUsableCutout(Bitmap bitmap) {
+        if (bitmap == null || bitmap.isRecycled() || !bitmap.hasAlpha()) return false;
+        int width=bitmap.getWidth(),height=bitmap.getHeight();
+        if(width<1||height<1||width>MAX_EDGE||height>MAX_EDGE)return false;
+        int[] row=new int[width];
+        boolean foreground=false,background=false;
+        for(int y=0;y<height;y++){
+            bitmap.getPixels(row,0,width,0,y,width,1);
+            for(int pixel:row){
+                int alpha=pixel>>>24;
+                foreground|=alpha>=128;
+                background|=alpha<128;
+                if(foreground&&background)return true;
+            }
+        }
+        return false;
+    }
+
     /** Optional local processor. No processor or model is enabled in the release build yet. */
     interface BackgroundRemover {
         Bitmap remove(Bitmap source) throws Exception;
@@ -205,7 +225,8 @@ final class PhotoSupport {
                 if(owned!=null&&!closed.get()){
                     result=remover.remove(owned);
                     if(!closed.get()&&result!=null&&result!=owned&&result.hasAlpha()
-                        &&result.getWidth()==owned.getWidth()&&result.getHeight()==owned.getHeight())
+                        &&result.getWidth()==owned.getWidth()&&result.getHeight()==owned.getHeight()
+                        &&hasUsableCutout(result))
                         processed=encodeArtwork(result);
                 }
             }catch(Exception|LinkageError|OutOfMemoryError ignored){}
