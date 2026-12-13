@@ -18,6 +18,21 @@ import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 
 public final class PersonalPhotoPreviewTest {
+    @Test public void rejectsInvisibleAndOpaqueProcessorOutputs() {
+        Bitmap image=Bitmap.createBitmap(120,80,Bitmap.Config.ARGB_8888);
+        try{
+            image.eraseColor(Color.TRANSPARENT);
+            assertFalse(PhotoSupport.hasUsableCutout(image));
+            image.eraseColor(Color.WHITE);
+            assertFalse(PhotoSupport.hasUsableCutout(image));
+            image.eraseColor(Color.TRANSPARENT);
+            image.setPixel(60,40,Color.WHITE);
+            assertTrue(PhotoSupport.hasUsableCutout(image));
+            image.setHasAlpha(false);
+            assertFalse(PhotoSupport.hasUsableCutout(image));
+        }finally{image.recycle();}
+    }
+
     @Test public void previewRequiresConsentAndCanReturnToOriginal() throws Exception {
         exercise(false);
     }
