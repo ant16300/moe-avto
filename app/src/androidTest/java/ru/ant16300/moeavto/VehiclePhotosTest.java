@@ -21,49 +21,16 @@ public final class VehiclePhotosTest {
    return data.toByteArray();
   }
  }
- @Test public void onlyReviewedGeneratedImagesAreBundled() throws Exception {
+ @Test public void noStockPhotosAreBundled() throws Exception {
   Context c=context();
   assertEquals(0,c.getAssets().list("vehicle-photo-seed").length);
   assertEquals(0,c.getAssets().list("vehicle-photo-library").length);
-  List<JSONObject> images=VehiclePhotos.load(c);
-  byte[] manifest;
-  try(java.io.InputStream in=c.getAssets().open("vehicle-render-library/index.json");
-      java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
-   byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
-   manifest=out.toByteArray();
-  }
-  assertEquals(new JSONArray(new String(manifest,java.nio.charset.StandardCharsets.UTF_8)).length(),images.size());
-  for(JSONObject entry:images){
-   assertTrue(VehiclePhotos.approvedSource(entry));
-   assertTrue(entry.getBoolean("reviewed"));
-   assertTrue(VehiclePhotos.validVariant(entry));
-   // Every packaged variant must resolve only within its documented identity.
-   assertEquals("white",entry.getString("color"));
-   int from=entry.getInt("yearFrom"),to=entry.getInt("yearTo");
-   JSONObject car=new JSONObject().put("name",entry.getString("name"))
-    .put("bodyType",entry.getString("bodyType")).put("year",Integer.toString(from));
-   assertTrue(entry.getString("id"),VehiclePhotos.matchesVariant(entry,car));
-   car.put("year",Integer.toString(to));
-   assertTrue(entry.getString("id"),VehiclePhotos.matchesVariant(entry,car));
-   car.put("year",Integer.toString(from-1));
-   assertFalse(VehiclePhotos.matchesVariant(entry,car));
-   car.put("year",Integer.toString(to+1));
-   assertFalse(VehiclePhotos.matchesVariant(entry,car));
-   car.put("year",Integer.toString(from)).put("bodyType","Несовместимый кузов");
-   assertFalse(VehiclePhotos.matchesVariant(entry,car));
-   car.put("bodyType",entry.getString("bodyType")).put("name","Unrelated test vehicle 999999");
-   assertFalse(VehiclePhotos.matchesVariant(entry,car));
-   byte[] data=imageBytes(entry);
-   assertTrue(data.length<=360*1024);
-   StringBuilder hash=new StringBuilder();
-   for(byte b:java.security.MessageDigest.getInstance("SHA-256").digest(data))
-    hash.append(String.format(Locale.ROOT,"%02x",b&255));
-   assertEquals(entry.getString("sha256"),hash.toString());
-   Bitmap decoded=BitmapFactory.decodeByteArray(data,0,data.length);
-   assertNotNull(decoded);
-   try{assertTrue(decoded.getWidth()<=1440&&decoded.getHeight()<=1440);}finally{decoded.recycle();}
-   assertFalse(HeadlightPhoto.read(entry).isEmpty());
-  }
+  assertTrue(VehiclePhotos.load(c).isEmpty());
+  for(String name:c.getAssets().list("vehicle-render-library"))
+   assertEquals("index.json",name);
+  // A legacy fixture belongs to the instrumentation APK, not the application.
+  assertEquals(0,c.getAssets().list("legacy-photo").length);
+  assertFalse(LegacyPhotoFixture.encoded().isEmpty());
  }
  @Test public void legacyCatalogImageIsRemovedWithoutTouchingUserPhotoOrMileage() throws Exception {
   JSONObject legacy=new JSONObject().put("id","car-a").put("km",15000)
