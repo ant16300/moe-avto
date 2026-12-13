@@ -864,7 +864,11 @@ public class MainActivity extends Activity {
   LinearLayout fields = fields();
   AutoCompleteTextView name = new AutoCompleteTextView(this);
   name.setHint("Марка и модель"); name.setSingleLine(true); name.setThreshold(2);
-  name.setDropDownHeight(dp(120));
+  name.setDropDownHeight(dp(100));
+  name.addOnLayoutChangeListener((v,l,t,r,bottom,ol,ot,or,ob)->{
+   if(bottom-t>0)name.setDropDownVerticalOffset(-dp(100)-(bottom-t));
+  });
+  name.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
   name.setAdapter(VehicleCatalog.suggestionAdapter(this));
   fields.addView(name);
   Button brands = new Button(this); brands.setText("Каталог марок");
