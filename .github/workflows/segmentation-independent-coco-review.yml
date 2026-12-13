@@ -1,0 +1,150 @@
+name: Independent car mask quality review (research only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/headlight-dataset-expansion]
+    paths: ['.github/workflows/segmentation-independent-coco-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install onnx==1.17.0 onnxruntime==1.22.0 numpy==2.2.6 Pillow==11.3.0 pycocotools==2.0.10
+      - name: Fetch pinned original and COCO validation annotations for evaluation only
+        run: |
+          set -euo pipefail
+          git init -q upstream
+          git -C upstream fetch --depth 1 https://github.com/xuebinqin/U-2-Net.git ac7e1c817ecab7c7dff5ce6b1abba61cd213ff29
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = ac7e1c817ecab7c7dff5ce6b1abba61cd213ff29
+          curl --fail --location --proto '=https' --proto-redir '=https' --max-filesize 6000000 --max-time 120 -o original.pth 'https://drive.usercontent.google.com/download?id=1rbSTGKAE-MTxBYHd-51l2hMOQPT_7EPy&export=download&confirm=t'
+          echo 'e7567cde013fb64813973ce6e1ecc25a80c05c3ca7adbc5a54f3c3d90991b854  original.pth' | sha256sum --check
+          curl --fail --location --proto '=https' --proto-redir '=https' --max-filesize 300000000 --max-time 240 --retry 2 -o annotations.zip https://images.cocodataset.org/annotations/annotations_trainval2017.zip
+      - name: Measure foreground mask against annotated cars and non-vehicle controls
+        run: |
+          python - <<'PY'
+          import hashlib,io,json,random,sys,time,urllib.request
+          from collections import defaultdict
+          from pathlib import Path
+          from zipfile import ZipFile
+          import numpy as np
+          import torch,onnx,onnxruntime as ort
+          from PIL import Image
+          from pycocotools import mask as mask_utils
+          sys.path.insert(0,str(Path('upstream').resolve()))
+          from model import U2NETP
+          torch.set_num_threads(2)
+          network=U2NETP(3,1)
+          network.load_state_dict(torch.load('original.pth',map_location='cpu',weights_only=True),strict=True)
+          network.eval()
+          class Foreground(torch.nn.Module):
+              def __init__(self, base):
+                  super().__init__()
+                  self.base=base
+              def forward(self,x):
+                  return self.base(x)[0]
+          with torch.no_grad():
+              torch.onnx.export(Foreground(network).eval(),torch.zeros(1,3,320,320),'direct.onnx',
+                  input_names=['image'],output_names=['mask'],opset_version=17,dynamo=False,do_constant_folding=True)
+          digest=hashlib.sha256(Path('direct.onnx').read_bytes()).hexdigest()
+          assert digest=='d01db6790c563c9c550cb1946eaab2f5775212432f97d723110d7a615a3fcfbd',digest
+          onnx.checker.check_model('direct.onnx',full_check=True)
+          with ZipFile('annotations.zip') as archive:
+              item=archive.getinfo('annotations/instances_val2017.json')
+              assert item.file_size<50000000
+              data=json.loads(archive.read(item))
+          categories={a['name']:a['id'] for a in data['categories']}
+          car=categories['car']
+          vehicle={categories[k] for k in ('car','truck','bus','motorcycle','bicycle','train','boat','airplane')}
+          annotations=defaultdict(list)
+          for a in data['annotations']: annotations[a['image_id']].append(a)
+          # Only use images listed with CC BY / CC BY-SA or public-domain-type
+          # licenses; do not redistribute images or derived masks. See COCO terms.
+          accepted={l['id'] for l in data['licenses'] if any(s in l['name'].lower() for s in ('attribution license','attribution-sharealike','public domain','no known copyright'))}
+          assert accepted
+          groups={'single_car':[],'multiple_cars':[],'no_annotated_vehicle':[]}
+          for im in data['images']:
+              if im['license'] not in accepted: continue
+              anns=annotations[im['id']]
+              cars=[a for a in anns if a['category_id']==car and not a['iscrowd']]
+              if any(a['category_id']==car and a['iscrowd'] for a in anns):continue
+              area=im['width']*im['height']
+              if len(cars)==1 and cars[0]['area']>=area*.10: groups['single_car'].append(im)
+              elif len(cars)>1 and sum(a['area'] for a in cars)>=area*.10: groups['multiple_cars'].append(im)
+              elif anns and not any(a['category_id'] in vehicle for a in anns): groups['no_annotated_vehicle'].append(im)
+          rng=random.Random(831)
+          for g in groups:
+              groups[g].sort(key=lambda im:im['id'])
+              rng.shuffle(groups[g])
+              assert len(groups[g])>=20,(g,len(groups[g]))
+              groups[g]=groups[g][:20]
+          options=ort.SessionOptions()
+          options.intra_op_num_threads=2
+          options.inter_op_num_threads=1
+          session=ort.InferenceSession('direct.onnx',sess_options=options,providers=['CPUExecutionProvider'])
+          records=[]
+          for group,images in groups.items():
+              for im in images:
+                  name=im['file_name']
+                  assert name==f"{im['id']:012d}.jpg"
+                  url='https://images.cocodataset.org/val2017/'+name
+                  with urllib.request.urlopen(url,timeout=25) as response:
+                      raw=response.read(5000001)
+                  assert len(raw)<=5000000
+                  with Image.open(io.BytesIO(raw)) as src:
+                      assert src.size==(im['width'],im['height'])
+                      x=np.asarray(src.convert('RGB').resize((320,320),Image.Resampling.BILINEAR),np.float32)
+                  assert x.max()>0
+                  x=(x/x.max()-np.array([.485,.456,.406],np.float32))/np.array([.229,.224,.225],np.float32)
+                  begin=time.monotonic()
+                  pred=session.run(['mask'],{'image':x.transpose(2,0,1)[None].copy()})[0][0,0]
+                  elapsed=time.monotonic()-begin
+                  assert pred.shape==(320,320) and np.isfinite(pred).all()
+                  spread=float(pred.max()-pred.min())
+                  binary=(pred-pred.min())/spread>=.5 if spread>=1e-6 else np.zeros((320,320),bool)
+                  fraction=float(binary.mean())
+                  accepted_mask=spread>=1e-6 and .05<=fraction<=.97
+                  masks=[]
+                  for a in annotations[im['id']]:
+                      if a['category_id']!=car or a['iscrowd']: continue
+                      seg=a['segmentation']
+                      rle=mask_utils.merge(mask_utils.frPyObjects(seg,im['height'],im['width'])) if isinstance(seg,list) else seg
+                      m=mask_utils.decode(rle)
+                      masks.append(np.asarray(Image.fromarray(m.astype(np.uint8)*255).resize((320,320),Image.Resampling.NEAREST))>127)
+                  gt=np.logical_or.reduce(masks) if masks else np.zeros((320,320),bool)
+                  union=np.logical_or(gt,binary).sum()
+                  iou=float(np.logical_and(gt,binary).sum()/union) if union else None
+                  best=max((float(np.logical_and(m,binary).sum()/max(1,np.logical_or(m,binary).sum())) for m in masks),default=None)
+                  records.append({'group':group,'id':im['id'],'license':im['license'],
+                      'sha256':hashlib.sha256(raw).hexdigest(),'foregroundFraction':fraction,
+                      'passesBasicMaskGate':bool(accepted_mask),'unionCarIoU':iou,'bestSingleCarIoU':best,'secondsCPU':elapsed})
+          summary={}
+          for group in groups:
+              rows=[r for r in records if r['group']==group]
+              values=[r['bestSingleCarIoU'] for r in rows if r['bestSingleCarIoU'] is not None]
+              summary[group]={'count':len(rows),'passesBasicMaskGate':sum(r['passesBasicMaskGate'] for r in rows),
+                  'medianBestSingleCarIoU':float(np.median(values)) if values else None,
+                  'medianCPUSeconds':float(np.median([r['secondsCPU'] for r in rows]))}
+          report={'modelSha256':digest,'source':'COCO val2017, https://cocodataset.org/dataset/termsofuse.htm',
+              'annotationArchiveSha256':hashlib.sha256(Path('annotations.zip').read_bytes()).hexdigest(),
+              'summary':summary,'samples':records,'releaseApproved':False,
+              'limitations':['Exploratory evaluation only; source-training overlap not established; no-annotated-vehicle is not proof no vehicle exists',
+                  'Basic mask gate approximation before Android refinement and storage; not semantic vehicle recognition',
+                  'Multiple-car best instance IoU does not identify which car belongs to the user',
+                  'No photos or model weights uploaded; no training or threshold tuning']}
+          Path('report.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(summary,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independent-car-mask-metrics-only
+          path: report.json
+          retention-days: 7
