@@ -1,7 +1,7 @@
 name: Android build
 on:
   push:
-    branches: [main, feature/garage-headlight-greeting, fix/offline-photo-integration, fix/photo-processing-lifecycle, fix/garage-combined-validation, fix/bounded-photo-decode, fix/quality-first-integration, fix/photo-exif-orientation, fix/photo-import-queue, fix/photo-quality-final-integration, fix/simple-photo-fallback, fix/personal-photo-entrance, fix/personal-photo-only, fix/remove-stock-photo-ui]
+    branches: [main, feature/garage-headlight-greeting, fix/offline-photo-integration, fix/photo-processing-lifecycle, fix/garage-combined-validation, fix/bounded-photo-decode, fix/quality-first-integration, fix/photo-exif-orientation, fix/photo-import-queue, fix/photo-quality-final-integration, fix/simple-photo-fallback, fix/personal-photo-entrance, fix/personal-photo-only, fix/remove-stock-photo-ui, fix/remove-stock-photo-assets]
   pull_request:
     branches: [main]
   workflow_dispatch:
