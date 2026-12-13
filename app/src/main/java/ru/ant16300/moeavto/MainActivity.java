@@ -417,11 +417,6 @@ public class MainActivity extends Activity {
   } else if (HeadlightPhoto.read(vehicle).isEmpty()) {
    text(summary, "Настроить мигание фар на фото", 14, accent, true).setOnClickListener(v -> editHeadlights(vehicle));
   }
-  if(image != null && vehicle.optJSONObject(VehiclePhotos.CREDIT)!=null) {
-   JSONObject credit=vehicle.optJSONObject(VehiclePhotos.CREDIT);
-   text(summary,"Фото из каталога · "+credit.optString("name"),12,secondary,false);
-   text(summary,"Автор и лицензия",12,accent,true).setOnClickListener(v->VehiclePhotos.showCredit(this,credit));
-  }
   if (greeting && picture != null && !HeadlightPhoto.read(vehicle).isEmpty()) HeadlightPhoto.greet(picture);
   text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
 
@@ -663,13 +658,20 @@ public class MainActivity extends Activity {
    else pickPhoto(kind, record.optString("id"));
    return;
   }
+  JSONObject credit = "car".equals(kind) ? record.optJSONObject(VehiclePhotos.CREDIT) : null;
+  boolean legacyCredit = credit != null && !"generated".equals(credit.optString("sourceType"));
+  String[] photoOptions = "car".equals(kind)
+    ? (legacyCredit ? new String[]{"Посмотреть", "Заменить", "Удалить", "Настроить фары", "Выбрать из каталога", "Сведения об изображении"}
+                    : new String[]{"Посмотреть", "Заменить", "Удалить", "Настроить фары", "Выбрать из каталога"})
+    : new String[]{"Посмотреть", "Заменить", "Удалить"};
   new AlertDialog.Builder(this).setTitle("Фото")
-    .setItems("car".equals(kind) ? new String[]{"Посмотреть", "Заменить", "Удалить", "Настроить фары", "Выбрать из каталога"} : new String[]{"Посмотреть", "Заменить", "Удалить"}, (dialog, option) -> {
+    .setItems(photoOptions, (dialog, option) -> {
      if (option == 0) PhotoSupport.preview(this, record);
      else if (option == 1) pickPhoto(kind, record.optString("id"));
      else if (option == 3 && "car".equals(kind)) editHeadlights(record);
      else if (option == 4 && "car".equals(kind)) VehiclePhotos.choose(this,record);
-     else if (persist(() -> { record.remove(PhotoSupport.KEY); if ("car".equals(kind)) { record.remove(HeadlightPhoto.KEY); record.remove(VehiclePhotos.CREDIT); } })) refresh.run();
+     else if (option == 5 && legacyCredit) VehiclePhotos.showCredit(this,credit);
+     else if (option == 2 && persist(() -> { record.remove(PhotoSupport.KEY); if ("car".equals(kind)) { record.remove(HeadlightPhoto.KEY); record.remove(VehiclePhotos.CREDIT); } })) refresh.run();
     }).show();
  }
 
