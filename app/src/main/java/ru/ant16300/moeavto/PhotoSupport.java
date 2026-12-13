@@ -90,6 +90,30 @@ final class PhotoSupport {
         }
     }
 
+    static void confirmPersonalPhoto(MainActivity activity,String encoded,Runnable save){
+        Bitmap bitmap;
+        try{
+            byte[] data=Base64.decode(encoded,Base64.NO_WRAP);
+            bitmap=BitmapFactory.decodeByteArray(data,0,data.length);
+        }catch(IllegalArgumentException error){bitmap=null;}
+        if(bitmap==null){
+            android.widget.Toast.makeText(activity,"Не удалось открыть фото",android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        final Bitmap preview=bitmap;
+        ImageView view=new ImageView(activity);
+        view.setImageBitmap(preview);
+        view.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        view.setAdjustViewBounds(true);
+        view.setMaxHeight(activity.dp(320));
+        view.setContentDescription("Предпросмотр своего фото");
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Ваше фото")
+            .setView(view).setNegativeButton("Отмена",null)
+            .setPositiveButton("Использовать фото",(d,i)->save.run()).create();
+        dialog.setOnDismissListener(d->{view.setImageDrawable(null);preview.recycle();});
+        dialog.show();
+    }
+
     static void preview(MainActivity activity, JSONObject record) {
         Bitmap bitmap = bitmap(record);
         if (bitmap == null) return;

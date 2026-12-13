@@ -17,11 +17,13 @@ public class MainActivity extends Activity {
  private boolean greetGarage;
  private static final int PICK_PHOTO = 305;
  private static final int RECOGNIZE_PHOTO = 306;
+ private static final int CAPTURE_CAR_PHOTO = 307;
  private int recognitionType;
  private String recognitionCar;
  private String receiptFuel;
  private String photoKind;
  private String photoId;
+ private String pendingCameraFile;
  private NotebookEditor.Section notebookSection;
  private String journalQuery = "";
  private String journalCategory = "";
@@ -45,6 +47,7 @@ public class MainActivity extends Activity {
     receiptFuel = state.getString("receiptFuel");
     photoKind = state.getString("photoKind");
     photoId = state.getString("photoId");
+    pendingCameraFile = state.getString("pendingCameraFile");
     String section = state.getString("notebookSection");
     if (section != null) notebookSection = NotebookEditor.Section.valueOf(section);
    }
@@ -67,6 +70,7 @@ public class MainActivity extends Activity {
   state.putString("receiptFuel", receiptFuel);
   state.putString("photoKind", photoKind);
   state.putString("photoId", photoId);
+  state.putString("pendingCameraFile", pendingCameraFile);
   if (notebookSection != null) state.putString("notebookSection", notebookSection.name());
   super.onSaveInstanceState(state);
  }
@@ -166,6 +170,18 @@ public class MainActivity extends Activity {
   if (request == PICK_PHOTO && result == RESULT_OK && data != null && data.getData() != null) {
    importPhoto(data.getData(), photoKind, photoId);
   }
+  if (request == CAPTURE_CAR_PHOTO) {
+   java.io.File file=cameraFile(pendingCameraFile);
+   pendingCameraFile=null;
+   if(file!=null){
+    if(result==RESULT_OK && file.isFile() && file.length()>0){
+     importPhoto(android.net.Uri.fromFile(file),"car",photoId,file);
+    }else{
+     file.delete();
+     if(result==RESULT_OK)Toast.makeText(this,"Камера не сохранила снимок",Toast.LENGTH_LONG).show();
+    }
+   }
+  }
   if (request == RECOGNIZE_PHOTO && result == RESULT_OK && data != null && data.getData() != null) {
    PhotoRecognition.recognize(this, data.getData(), recognitionType);
   }
@@ -204,6 +220,45 @@ public class MainActivity extends Activity {
  }
 
  void pickPhoto(String kind, String id) {
+  if("car".equals(kind)){
+   new AlertDialog.Builder(this).setTitle("Добавить своё фото")
+    .setItems(new String[]{"Выбрать из галереи","Снять камерой"},(dialog,choice)->{
+     if(choice==0)pickGalleryPhoto(kind,id);else captureCarPhoto(id);
+    }).setNegativeButton("Отмена",null).show();
+   return;
+  }
+  pickGalleryPhoto(kind,id);
+ }
+
+ private java.io.File cameraFile(String name){
+  if(name==null || !name.matches("car-[A-Za-z0-9_-]+\\.jpg"))return null;
+  return new java.io.File(new java.io.File(getCacheDir(),"car-capture"),name);
+ }
+
+ private void captureCarPhoto(String id){
+  java.io.File file=null;
+  try{
+   java.io.File dir=new java.io.File(getCacheDir(),"car-capture");
+   if(!dir.isDirectory()&&!dir.mkdirs())throw new java.io.IOException("Camera cache unavailable");
+   java.io.File[] stale=dir.listFiles();
+   if(stale!=null)for(java.io.File old:stale)
+    if(cameraFile(old.getName())!=null&&old.lastModified()<System.currentTimeMillis()-86400000L)old.delete();
+   file=java.io.File.createTempFile("car-",".jpg",dir);
+   android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".reports",file);
+   Intent camera=new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+   camera.putExtra(android.provider.MediaStore.EXTRA_OUTPUT,uri);
+   camera.setClipData(android.content.ClipData.newRawUri("Car photo",uri));
+   camera.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+   photoKind="car";photoId=id;pendingCameraFile=file.getName();
+   startActivityForResult(camera,CAPTURE_CAR_PHOTO);
+  }catch(java.io.IOException|RuntimeException error){
+   if(file!=null)file.delete();
+   pendingCameraFile=null;
+   Toast.makeText(this,"Камера недоступна. Выберите фото из галереи.",Toast.LENGTH_LONG).show();
+  }
+ }
+
+ private void pickGalleryPhoto(String kind, String id) {
   photoKind = kind;
   photoId = id;
   Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
@@ -216,20 +271,18 @@ public class MainActivity extends Activity {
  }
 
  private void importPhoto(android.net.Uri source, String kind, String id) {
-  if (kind == null || id == null) return;
+  importPhoto(source,kind,id,null);
+ }
+
+ private void importPhoto(android.net.Uri source, String kind, String id,java.io.File temporary) {
+  if (kind == null || id == null) {if(temporary!=null)temporary.delete();return;}
   new Thread(() -> {
    try {
     String image = PhotoSupport.copy(getContentResolver(), source);
     runOnUiThread(() -> {
      if (isFinishing() || isDestroyed()) return;
-     JSONObject target = findPhotoTarget(kind, id);
-     if (target == null) {
-      Toast.makeText(this, "Запись уже удалена", Toast.LENGTH_LONG).show();
-     } else if (persist(() -> { target.put(PhotoSupport.KEY, image); if ("car".equals(kind)) { target.remove(HeadlightPhoto.KEY); target.remove(VehiclePhotos.CREDIT); } })) {
-      if (notebookSection != null) notebook(notebookSection);
-      else openScreen(screen);
-      // Personal images are immediately usable; lamp calibration is optional.
-     }
+     if("car".equals(kind))PhotoSupport.confirmPersonalPhoto(this,image,()->saveImportedPhoto(kind,id,image));
+     else saveImportedPhoto(kind,id,image);
     });
    } catch (java.io.IOException | RuntimeException error) {
     runOnUiThread(() -> {
@@ -237,8 +290,24 @@ public class MainActivity extends Activity {
       Toast.makeText(this, "Не удалось открыть выбранное фото", Toast.LENGTH_LONG).show();
      }
     });
+   }finally{
+    if(temporary!=null)temporary.delete();
    }
   }, "import-photo").start();
+ }
+
+ private void saveImportedPhoto(String kind,String id,String image){
+  JSONObject target=findPhotoTarget(kind,id);
+  if(target==null){
+   Toast.makeText(this,"Запись уже удалена",Toast.LENGTH_LONG).show();
+   return;
+  }
+  if(persist(()->{
+   target.put(PhotoSupport.KEY,image);
+   if("car".equals(kind)){target.remove(HeadlightPhoto.KEY);target.remove(VehiclePhotos.CREDIT);}
+  })){
+   if(notebookSection!=null)notebook(notebookSection);else openScreen(screen);
+  }
  }
 
  private JSONObject findPhotoTarget(String kind, String id) {
