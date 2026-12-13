@@ -26,6 +26,9 @@ final class HeadlightPhoto extends View {
     private RectF cutoutBounds;
     private boolean presentationEnabled;
     private final Paint shadowPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Shader floorShadow=new RadialGradient(0,0,1,
+        new int[]{0x66000000,0x22000000,0x00000000},
+        new float[]{0f,.55f,1f},Shader.TileMode.CLAMP);
 
     HeadlightPhoto(Context context, Bitmap bitmap, List<RectF> regions, boolean editing) {
         super(context);
@@ -115,10 +118,15 @@ final class HeadlightPhoto extends View {
         if(!source.hasAlpha())return null;
         int w=source.getWidth(),h=source.getHeight(),step=Math.max(1,Math.max(w,h)/160);
         int left=w,top=h,right=-1,bottom=-1,clear=0,total=0;
-        for(int y=0;y<h;y+=step)for(int x=0;x<w;x+=step){
-            int a=Color.alpha(source.getPixel(x,y));total++;
-            if(a<=8)clear++;
-            if(a>=128){left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
+        // Read a sampled row at once rather than crossing JNI for every pixel.
+        int[] row=new int[w];
+        for(int y=0;y<h;y+=step){
+            source.getPixels(row,0,w,0,y,w,1);
+            for(int x=0;x<w;x+=step){
+                int a=Color.alpha(row[x]);total++;
+                if(a<=8)clear++;
+                if(a>=128){left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
+            }
         }
         if(clear<total*.05f||right<=left||bottom<=top)return null;
         return new RectF(left/(float)w,top/(float)h,
@@ -156,8 +164,7 @@ final class HeadlightPhoto extends View {
             float rx=car.width()*.48f,ry=Math.min(image.height()*.055f,car.height()*.10f);
             if(rx>0&&ry>0){
                 c.save();c.clipRect(image);c.translate(car.centerX(),car.bottom-ry*.25f);c.scale(rx,ry);
-                shadowPaint.setShader(new RadialGradient(0,0,1,new int[]{0x66000000,0x22000000,0x00000000},
-                    new float[]{0f,.55f,1f},Shader.TileMode.CLAMP));
+                shadowPaint.setShader(floorShadow);
                 c.drawCircle(0,0,1,shadowPaint);shadowPaint.setShader(null);c.restore();
             }
         }
