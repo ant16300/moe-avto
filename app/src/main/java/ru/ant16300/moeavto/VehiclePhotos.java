@@ -436,15 +436,6 @@ final class VehiclePhotos {
         HeadlightPhoto image=new HeadlightPhoto(activity,bitmap,regions,false);
         image.setContentDescription(entry.optString("name"));form.addView(image,new LinearLayout.LayoutParams(-1,activity.dp(210)));
         final String selectedPhoto=Base64.encodeToString(bytes,Base64.NO_WRAP);
-        if(!regions.isEmpty()){
-            Button previewLights=new Button(activity);
-            previewLights.setText("Проверить мигание фар");
-            previewLights.setEnabled(android.animation.ValueAnimator.areAnimatorsEnabled());
-            previewLights.setOnClickListener(v->image.preview());
-            form.addView(previewLights);
-        }else{
-            activity.text(form,"Автоматическая разметка фар пока отсутствует. Её можно настроить позже.",13,activity.secondaryColor(),false);
-        }
         activity.text(form,variantLabel(entry),14,activity.secondaryColor(),false);
         activity.text(form,"Подтвердите соответствие кузова, поколения и рестайлинга.",15,activity.foregroundColor(),true);
         if(!"generated".equals(entry.optString("sourceType"))){
