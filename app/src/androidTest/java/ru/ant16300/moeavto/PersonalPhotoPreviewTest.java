@@ -45,21 +45,25 @@ public final class PersonalPhotoPreviewTest {
                 new android.graphics.Canvas(output).drawRect(30,20,90,60,paint);
                 return output;
             }));
-            press("Удалить фон");
+            await("Сохранить",true);
+            assertNull(saved.get());
             if(fail){
-                await("Удалить фон",true);
-                assertNull(saved.get());
-                press("Использовать фото");
+                press("Сохранить");
                 assertEquals(encoded,saved.get());
             }else{
-                await("К исходному фото",true);
+                press("Исходное фото");
+                assertEquals(encoded,saved.get());
+                saved.set(null);
+                ins.runOnMainSync(()->PhotoSupport.confirmPersonalPhoto(activity,encoded,saved::set,source->{
+                    Bitmap output=Bitmap.createBitmap(source.getWidth(),source.getHeight(),Bitmap.Config.ARGB_8888);
+                    android.graphics.Paint paint=new android.graphics.Paint();
+                    paint.setColor(Color.WHITE);
+                    new android.graphics.Canvas(output).drawRect(30,20,90,60,paint);
+                    return output;
+                }));
+                await("Сохранить",true);
                 assertNull(saved.get());
-                press("К исходному фото");
-                assertNull(saved.get());
-                press("Удалить фон");
-                await("Использовать результат",true);
-                assertNull(saved.get());
-                press("Использовать результат");
+                press("Сохранить");
                 assertNotNull(saved.get());
                 assertNotEquals(encoded,saved.get());
                 Bitmap result=PhotoSupport.bitmap(new JSONObject().put(PhotoSupport.KEY,saved.get()));
