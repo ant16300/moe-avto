@@ -9,6 +9,7 @@ on:
       - 'scripts/test-artwork-recipe-sources.py'
       - 'scripts/artwork_source_hash.py'
       - 'scripts/render-artwork-review.py'
+      - 'scripts/report-artwork-readiness.py'
       - 'scripts/refine-artwork-contour.py'
       - 'scripts/test-refine-artwork-contour.py'
       - 'scripts/prepare-artwork-integration-fixture.py'
@@ -61,6 +62,8 @@ jobs:
           for recipe in lada-2110-2002 kia-k5-2021 lada-2114-2007 nissan-juke-f15-16gt; do
             python scripts/refine-artwork-contour.py artwork-review "docs/artwork-recipes/$recipe.json" "artwork-review/contours/$recipe-inward" --inward-only
           done
+      - name: Report technical readiness without approving prototypes
+        run: python scripts/report-artwork-readiness.py artwork-review/rendered docs/artwork-recipes artwork-review/readiness.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
