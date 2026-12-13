@@ -115,18 +115,11 @@ public final class ScreenTest {
     }
 
     private void attachReviewedPhoto(Context context,org.json.JSONObject car) throws Exception {
-        java.util.List<org.json.JSONObject> entries=VehiclePhotos.load(context);
-        if(entries.isEmpty())return; // Development only: capture real empty state.
-        org.json.JSONObject photo=entries.stream().filter(e->"passenger".equals(e.optString("vehicleType"))).findFirst().orElse(null);
-        if(photo==null)return;
-        java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
-        try(java.io.InputStream input=context.getAssets().open(photo.optString("root")+"/"+photo.optString("file"))){
-            byte[] buffer=new byte[4096];int n;while((n=input.read(buffer))!=-1)bytes.write(buffer,0,n);
-        }
+        org.json.JSONObject photo=LegacyPhotoFixture.credit();
         car.put("name",photo.getString("name"));
         car.put("year",Integer.toString(photo.getInt("yearFrom")));
         car.put("bodyType",photo.getString("bodyType"));
-        car.put(PhotoSupport.KEY,android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP));
+        car.put(PhotoSupport.KEY,LegacyPhotoFixture.encoded());
         car.put(VehiclePhotos.CREDIT,photo);
         car.put(HeadlightPhoto.KEY,HeadlightPhoto.encode(HeadlightPhoto.read(photo)));
     }
