@@ -41,7 +41,7 @@ def search(query):
             if i==2 or isinstance(err,HTTPError) and err.code not in (429,500,502,503,504):raise
             time.sleep(5*(i+1))
 
-def rank(pages,color,hint):
+def rank(pages,color,hint,rejected=frozenset()):
     rows={}
     for page in pages:
         title=page.get("title","")
@@ -53,7 +53,7 @@ def rank(pages,color,hint):
             meta=info["extmetadata"]
             if commons.text(meta,"Credit")!="Own work":continue
             sha=info.get("sha1","")
-            if not re.fullmatch(r"[a-f0-9]{40}",sha):continue
+            if not re.fullmatch(r"[a-f0-9]{40}",sha) or sha in rejected:continue
             candidate={"title":title,"sourceSha1":sha,"score":points,
                 "source":"https://commons.wikimedia.org/wiki/"+quote(title.replace(" ","_"),safe=":"),
                 "artist":commons.text(meta,"Artist"),"reviewed":False,"rightsVerified":False}
@@ -64,11 +64,15 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("input",type=Path);p.add_argument("out",type=Path)
     p.add_argument("--per-color",type=int,default=3)
+    p.add_argument("--rejected",type=Path,default=Path(__file__).resolve().parents[1]/"docs/photo-pair-candidates/rejected.tsv")
     a=p.parse_args()
     if not 1<=a.per_color<=5 or "assets" in a.out.resolve().parts:raise SystemExit("Invalid review batch")
     with a.input.open(encoding="utf-8") as f:variants=list(csv.DictReader(f,delimiter="\t"))
     if not 1<=len(variants)<=25:raise SystemExit("Use 1–25 variant hints per batch")
     a.out.mkdir(parents=True,exist_ok=True)
+    with a.rejected.open(encoding="utf-8") as f:
+        rejected={r["sourceSha1"] for r in csv.DictReader(f,delimiter="\t")}
+    if any(not re.fullmatch(r"[a-f0-9]{40}",s) for s in rejected):raise ValueError("Invalid rejected SHA-1")
     records=[];staging={};errors=[]
     for variant in variants:
         model=variant["brand"]+" "+variant["model"]
@@ -80,7 +84,7 @@ def main():
                 try:pages+=search(q)
                 except Exception as error:errors.append({"query":q,"error":str(error)})
                 time.sleep(1)
-            candidates=rank(pages,color,hint)[:a.per_color]
+            candidates=rank(pages,color,hint,rejected)[:a.per_color]
             result["requestedColors"][color]=candidates
             for row in candidates:
                 staging.setdefault(row["sourceSha1"],{"status":"candidate","model":model,"observed_year":"",

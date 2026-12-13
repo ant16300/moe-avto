@@ -16,4 +16,5 @@ class Tests(unittest.TestCase):
         rows=m.rank([a,a,page("File:Nissan Juke black front 2.jpg","b"*40,"Unknown"),page("File:Nissan Juke black front 3.jpg","c"*40,license="CC BY-SA")],"black","F15")
         self.assertEqual(len(rows),1)
         self.assertFalse(rows[0]["rightsVerified"])
+        self.assertEqual(m.rank([a],"black","F15",{"a"*40}),[])
 if __name__=="__main__":unittest.main()

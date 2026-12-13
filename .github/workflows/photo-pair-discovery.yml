@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'docs/photo-pair-candidates/priority-variants.tsv'
+      - 'docs/photo-pair-candidates/rejected.tsv'
       - 'scripts/discover-photo-pairs.py'
       - 'scripts/test-discover-photo-pairs.py'
       - '.github/workflows/photo-pair-discovery.yml'
