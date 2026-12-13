@@ -13,6 +13,7 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 from PIL import Image, ImageOps, ImageDraw
+from artwork_source_hash import require_source_revision
 
 BASE = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
@@ -86,11 +87,12 @@ for n, row in enumerate(rows, 1):
             raise ValueError("unsupported candidate URL")
         title = urllib.parse.unquote(page_url.path.removeprefix("/wiki/"))
         info, meta = metadata(title)
+        pinned_sha1 = row.get("sourceSha1", "").strip()
+        expected_sha1 = require_source_revision(info["sha1"], pinned_sha1)
+        if pinned_sha1 and meta["Credit"] != "Own work":
+            raise ValueError("source credit changed since discovery")
         data = download(info["url"], "upload.wikimedia.org", 16 * 1024 * 1024)
         digest = hashlib.sha1(data).hexdigest()
-        expected_sha1 = info["sha1"].lower()
-        if not re.fullmatch(r"[a-f0-9]{40}", expected_sha1) and re.fullmatch(r"[0-9a-z]{1,31}", expected_sha1):
-            expected_sha1 = f"{int(expected_sha1,36):040x}"
         if digest != expected_sha1:
             raise ValueError("source SHA-1 mismatch")
         with Image.open(io.BytesIO(data)) as original:

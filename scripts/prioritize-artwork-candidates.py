@@ -7,6 +7,7 @@ import re
 from collections import defaultdict, Counter
 from pathlib import Path
 from urllib.parse import unquote, urlparse
+from artwork_source_hash import normalize_sha1
 
 def source_key(url):
     p = urlparse(url)
@@ -42,13 +43,16 @@ def select(rows, existing, limit):
     for row in rows:
         k = source_key(row.get("source",""))
         s = score(row)
-        digest = row.get("sourceSha1","").lower()
-        if s is None or k in known or not re.fullmatch(r"[a-f0-9]{40}|[0-9a-z]{1,31}",digest) or digest in seen_hashes:
+        try:
+            digest = normalize_sha1(row.get("sourceSha1", ""))
+        except ValueError:
+            continue
+        if s is None or k in known or digest in seen_hashes:
             continue
         model = row.get("model","").strip()
         if not model: continue
         known.add(k); seen_hashes.add(digest)
-        grouped[model].append((s, row))
+        grouped[model].append((s, dict(row, sourceSha1=digest)))
     for group in grouped.values():
         group.sort(key=lambda t:(-t[0],source_key(t[1]["source"])))
     # Round-robin across models, instead of filling the batch with one make.
@@ -79,7 +83,7 @@ def main():
     rows=select(data["candidates"],existing,args.limit)
     args.out.mkdir(parents=True,exist_ok=True)
     with (args.out/"priority-candidates.tsv").open("w",encoding="utf-8",newline="") as f:
-        fields=["status","model","observed_year","body","license_claim","source"]
+        fields=["status","model","observed_year","body","license_claim","source","sourceSha1"]
         writer=csv.DictWriter(f,fieldnames=fields,delimiter="\t",extrasaction="ignore")
         writer.writeheader();writer.writerows(rows)
     (args.out/"priority-review.json").write_text(json.dumps(rows,ensure_ascii=False,indent=2),encoding="utf-8")

@@ -1,6 +1,7 @@
 import importlib.util
 import unittest
 from pathlib import Path
+from artwork_source_hash import normalize_sha1, require_source_revision
 
 spec=importlib.util.spec_from_file_location("priority",Path(__file__).with_name("prioritize-artwork-candidates.py"))
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
@@ -29,5 +30,24 @@ class PriorityTests(unittest.TestCase):
         selected=m.select([row("A_white_front.jpg")],
             [{"source":"https://commons.wikimedia.org/wiki/File:A%20white%20front.jpg"}],10)
         self.assertEqual(selected,[])
+
+    def test_hash_formats_and_revision_change(self):
+        self.assertEqual(normalize_sha1("z"), "0"*38+"23")
+        self.assertEqual(require_source_revision("z", "0"*38+"23"), "0"*38+"23")
+        with self.assertRaisesRegex(ValueError, "revision changed"):
+            require_source_revision("z", "1"*40)
+        with self.assertRaises(ValueError):
+            normalize_sha1("z"*31)
+        with self.assertRaises(ValueError):
+            normalize_sha1("")
+        candidates = [row("A_front.jpg",sha="z"),
+                      row("B_front.jpg",model="Example B",sha="0"*38+"23")]
+        result=m.select(candidates,[],10)
+        self.assertEqual(len(result),1)
+        self.assertEqual(result[0]["sourceSha1"],"0"*38+"23")
+    def test_excluded_sources_are_not_reselected(self):
+        exclusion={"source":"https://commons.wikimedia.org/wiki/File:Wrong%20front.jpg",
+                   "reason":"wrong_identity","note":"not the requested model"}
+        self.assertEqual(m.select([row("Wrong_front.jpg")],[exclusion],40),[])
 
 if __name__=="__main__": unittest.main()

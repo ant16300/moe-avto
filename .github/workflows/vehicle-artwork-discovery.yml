@@ -7,6 +7,8 @@ on:
       - 'scripts/discover-cc0-vehicle-sources.py'
       - 'scripts/report-artwork-coverage.py'
       - 'scripts/prioritize-artwork-candidates.py'
+      - 'scripts/artwork_source_hash.py'
+      - 'scripts/stage-cc0-vehicle-candidates.py'
       - 'docs/artwork-source-exclusions.tsv'
       - 'scripts/test-prioritize-artwork.py'
       - '.github/workflows/vehicle-artwork-discovery.yml'
