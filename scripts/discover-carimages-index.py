@@ -39,8 +39,16 @@ def candidate(row,variant,color,known):
     if not model or not (model.issubset(tokens) or model.issubset(archive)):return None
     if tokens & {"rear","back","interior","dashboard","engine","brochure","render","logo","wheel"}:return None
     other="black" if color=="white" else "white"
-    if other in tokens or color not in tokens:return None
-    if "front" not in tokens and "frontal" not in tokens:return None
+    color_words={"white":{"white","weiss","blanc","blanco","bianco","wit"},
+                 "black":{"black","schwarz","noir","negro","nero","zwart"}}
+    if tokens & color_words[other] or not tokens & color_words[color]:return None
+    if not tokens & {"front","frontal","frontansicht","vorne","avant","delantera"}:return None
+    # Broad model-only hints require the make as well. Variant identity, year
+    # and body are still unverified until the original is independently reviewed.
+    if variant.get("modelOnly"):
+        aliases={"lada":{"lada","vaz","avtovaz"},"volkswagen":{"volkswagen","vw"}}
+        make=variant["brand"].casefold()
+        if not (tokens|archive) & aliases.get(make,set(words(make))):return None
     hint=set(words(variant.get("generationHint","")))
     score=10+3*bool(hint and hint.issubset(tokens|archive))+2*(license=="CC0")
     if tokens & {"night","taxi","police","rally","race","side"}:score-=5
@@ -66,8 +74,21 @@ def main():
     variants=[]
     for path in a.variants:
         with path.open(encoding="utf-8") as f:variants.extend(csv.DictReader(f,delimiter="\t"))
-    if not 1<=len(variants)<=40:raise SystemExit("Use 1–40 variant hints")
-    results={(v["variantHint"],c):[] for v in variants for c in ("white","black")}
+    if not 1<=len(variants)<=40:raise SystemExit("Use 1–40 specific variant hints")
+    # Search all priority makes/models as a second tier, not just the specific
+    # generation hints. These broad hits carry no asserted year or body.
+    priority=Path(__file__).resolve().parents[1]/"docs/artwork-discovery-priority.tsv"
+    if priority.is_file():
+        with priority.open(encoding="utf-8") as f:
+            for row in csv.DictReader(f,delimiter="\t"):
+                brand,model=row["brand"].strip(),row["model"].strip()
+                if not brand or not model:continue
+                key="model:"+brand+" "+model
+                if any(v["variantHint"]==key for v in variants):continue
+                variants.append(dict(variantHint=key,brand=brand,model=model,
+                    generationHint="",body="",modelOnly=True))
+    if len(variants)>200:raise SystemExit("Too many priority hints")
+    results={(v["variantHint"],"white"):[] for v in variants}
     total=0
     with a.index.open(encoding="utf-8-sig",newline="") as f:
         reader=csv.DictReader(f)
@@ -76,11 +97,15 @@ def main():
         for row in reader:
             total+=1
             if license_claim(row) is None:continue
+            # Cheap color/angle prefilter before model matching across the index.
+            title=row.get("source_filename","") or unquote(urlparse(row.get("source_page_url","")).path)
+            tokens=set(words(title))
+            if not tokens & {"white","weiss","blanc","blanco","bianco","wit"}:continue
+            if not tokens & {"front","frontal","frontansicht","vorne","avant","delantera"}:continue
             for v in variants:
-                for color in ("white","black"):
-                    lead=candidate(row,v,color,known)
-                    if lead:results[(v["variantHint"],color)].append(lead)
-    records=[];seen=set();staging=[]
+                lead=candidate(row,v,"white",known)
+                if lead:results[(v["variantHint"],"white")].append(lead)
+    records=[];seen=set();staging=[];by_staging=[]
     for (variant,color),leads in results.items():
         dedup={}
         for lead in sorted(leads,key=lambda r:(-r["score"],r["title"])):
@@ -91,16 +116,26 @@ def main():
             key=page_key(lead["sourcePage"])
             if key in seen:continue
             seen.add(key)
-            # Only CC0 sources may enter existing staging; BY is held pending attribution support.
-            if lead["licenseClaim"]=="CC0":
-                v=next(v for v in variants if v["variantHint"]==variant)
-                staging.append(dict(status="candidate",model=v["brand"]+" "+v["model"],observed_year="",
-                    body=v["body"],license_claim="CC0",source=lead["sourcePage"],sourceSha1=""))
+            # Both queues are review-only. CC BY requires explicit staging opt-in
+            # and independent attribution/third-party rights review before release.
+            v=next(v for v in variants if v["variantHint"]==variant)
+            queue=staging if lead["licenseClaim"]=="CC0" else by_staging
+            queue.append(dict(status="candidate",model=v["brand"]+" "+v["model"],observed_year="",
+                body=v["body"],license_claim=lead["licenseClaim"],source=lead["sourcePage"],sourceSha1=""))
     a.output.mkdir(parents=True,exist_ok=True)
     (a.output/"carimages-leads.json").write_text(json.dumps(dict(indexRevision=REVISION,rowsScanned=total,
-        records=records,uniqueLeads=len(seen),cc0Staging=len(staging),approvedPairs=0),ensure_ascii=False,indent=2),encoding="utf-8")
+        records=records,uniqueLeads=len(seen),cc0Staging=len(staging),ccByStaging=len(by_staging),approvedPairs=0,releaseApproved=0,whiteOnly=True),ensure_ascii=False,indent=2),encoding="utf-8")
     fields=["status","model","observed_year","body","license_claim","source","sourceSha1"]
     with (a.output/"cc0-candidates.tsv").open("w",encoding="utf-8",newline="") as f:
         writer=csv.DictWriter(f,fieldnames=fields,delimiter="\t");writer.writeheader();writer.writerows(staging)
-    print("Index rows:",total,"unique review leads:",len(seen),"CC0 staging candidates:",len(staging))
+    with (a.output/"cc-by-candidates.tsv").open("w",encoding="utf-8",newline="") as f:
+        writer=csv.DictWriter(f,fieldnames=fields,delimiter="\t");writer.writeheader();writer.writerows(by_staging)
+    # Bounded batches can be staged and cut out independently, without
+    # re-running the metadata scan or downloading every result at once.
+    for prefix,queue in (("cc0",staging),("cc-by",by_staging)):
+        for start in range(0,len(queue),24):
+            with (a.output/f"{prefix}-batch-{start//24+1:03d}.tsv").open("w",encoding="utf-8",newline="") as f:
+                writer=csv.DictWriter(f,fieldnames=fields,delimiter="\t")
+                writer.writeheader();writer.writerows(queue[start:start+24])
+    print("Index rows:",total,"unique white review leads:",len(seen),"CC0 staging candidates:",len(staging),"CC BY candidates:",len(by_staging))
 if __name__=="__main__":main()
