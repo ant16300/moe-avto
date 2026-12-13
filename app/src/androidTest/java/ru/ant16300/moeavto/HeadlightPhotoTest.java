@@ -33,6 +33,32 @@ public final class HeadlightPhotoTest {
   }
   assertEquals(2,peaks);assertEquals(0f,HeadlightPhoto.intensity(0),0f);assertEquals(0f,HeadlightPhoto.intensity(1),0f);
  }
+ @Test public void glowChangesOnlyCalibratedHeadlightPixels(){
+  android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(200,100,android.graphics.Bitmap.Config.ARGB_8888);
+  final int background=0xff203040;
+  RectF[] lamps={new RectF(20,35,60,48),new RectF(140,32,175,45)};
+  android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+  try{
+   for(float phase:new float[]{0f,.18f,.43f,.68f,.95f,1f}){
+    image.eraseColor(background);
+    android.graphics.Canvas canvas=new android.graphics.Canvas(image);
+    float intensity=HeadlightPhoto.intensity(phase);
+    for(RectF lamp:lamps)HeadlightPhoto.illuminate(canvas,lamp,paint,intensity);
+    int[] changes=new int[lamps.length];
+    for(int y=0;y<image.getHeight();y++)for(int x=0;x<image.getWidth();x++){
+     if(image.getPixel(x,y)==background)continue;
+     int lamp=-1;
+     for(int i=0;i<lamps.length;i++)if(lamps[i].contains(x+.5f,y+.5f))lamp=i;
+     assertTrue("Pixel outside calibrated optics changed",lamp>=0);
+     changes[lamp]++;
+    }
+    for(int changed:changes){
+     if(intensity>0)assertTrue("Each visible lamp must illuminate",changed>0);
+     else assertEquals(0,changed);
+    }
+   }
+  }finally{image.recycle();}
+ }
  @Test public void actualOfflineCatalogLoads(){
   android.content.Context context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
   java.util.SortedMap<String,java.util.List<String>> catalog=VehicleCatalog.load(context);

@@ -15,6 +15,8 @@ on:
       - 'scripts/test-artwork-mask-checks.py'
       - 'app/src/androidTest/java/ru/ant16300/moeavto/VehiclePhotosTest.java'
       - 'app/src/androidTest/java/ru/ant16300/moeavto/VehiclePaintTest.java'
+      - 'app/src/androidTest/java/ru/ant16300/moeavto/HeadlightPhotoTest.java'
+      - 'app/src/main/java/ru/ant16300/moeavto/HeadlightPhoto.java'
       - 'app/src/main/java/ru/ant16300/moeavto/VehiclePhotos.java'
       - 'app/src/main/java/ru/ant16300/moeavto/VehiclePaint.java'
       - 'docs/artwork-recipes/**'
@@ -92,7 +94,7 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          script: gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ru.ant16300.moeavto.VehiclePhotosTest,ru.ant16300.moeavto.VehiclePaintTest -Pandroid.testInstrumentationRunnerArguments.requireArtworkFixture=true -Pandroid.testInstrumentationRunnerArguments.expectedArtworkFixtures=6 --stacktrace
+          script: gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ru.ant16300.moeavto.VehiclePhotosTest,ru.ant16300.moeavto.VehiclePaintTest,ru.ant16300.moeavto.HeadlightPhotoTest -Pandroid.testInstrumentationRunnerArguments.requireArtworkFixture=true -Pandroid.testInstrumentationRunnerArguments.expectedArtworkFixtures=6 --stacktrace
       - uses: actions/upload-artifact@v4
         if: always()
         with:

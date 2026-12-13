@@ -124,7 +124,7 @@ final class HeadlightPhoto extends View {
             for(RectF r:regions) outline(c,r);
             if(pending!=null) outline(c,pending);
         } else if(glow>0) {
-            for(RectF r:regions) illuminate(c,map(r,image));
+            for(RectF r:regions) illuminate(c,map(r,image),paint,glow);
         }
         c.restore();
     }
@@ -134,11 +134,15 @@ final class HeadlightPhoto extends View {
         paint.setColor(0xff78ffbc);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(3);
         c.drawRect(target,paint);paint.setStyle(Paint.Style.FILL);
     }
-    private void illuminate(Canvas c,RectF r) {
-        // Follow the aspect ratio of the reviewed lamp, rather than painting
-        // a broad circle across the bonnet on slim modern headlights.
-        float rx=r.width()*.72f, ry=r.height()*.82f;
+    static void illuminate(Canvas c,RectF r,Paint paint,float glow) {
+        // Keep the soft highlight strictly within the calibrated lens rectangle.
+        // Clipping also covers the core and protects adjacent bodywork.
+        if(glow<=0)return;
+        glow=Math.min(1f,glow);
+        float rx=r.width()*.50f, ry=r.height()*.50f;
         if(rx<=0||ry<=0)return;
+        c.save();
+        c.clipRect(r);
         c.save();
         c.translate(r.centerX(),r.centerY());
         c.scale(rx,ry);
@@ -151,6 +155,7 @@ final class HeadlightPhoto extends View {
         // Keep the photo's original lamp details visible through the core.
         paint.setColor(0xfffff8eb);paint.setAlpha(Math.round(glow*95));
         c.drawOval(r,paint);paint.setAlpha(255);
+        c.restore();
     }
     @Override public boolean onTouchEvent(MotionEvent e) {
         if(!editing)return super.onTouchEvent(e);
