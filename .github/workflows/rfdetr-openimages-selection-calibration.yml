@@ -1,0 +1,203 @@
+name: RF-DETR dominant vehicle selection calibration (research only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/headlight-dataset-expansion]
+    paths: ['.github/workflows/rfdetr-openimages-selection-calibration.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install torch==2.15.0 torchvision --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install rfdetr==1.13.1
+          python -m pip freeze > dependency-versions.txt
+      - name: Fetch audited validation metadata
+        run: |
+          set -euo pipefail
+          base=https://storage.googleapis.com/openimages
+          curl -fL --proto '=https' --proto-redir '=https' --max-filesize 200000000 --max-time 180 -o masks.csv "$base/v5/validation-annotations-object-segmentation.csv"
+          curl -fL --proto '=https' --proto-redir '=https' --max-filesize 150000000 --max-time 180 -o images.csv "$base/2018_04/validation/validation-images-with-rotation.csv"
+          python - <<'PY'
+          import hashlib,re
+          from pathlib import Path
+          expected={
+              'masks.csv':'a876ff7a1a68de771e668baa9886f0ca2331992cd4af5497401be41828a5de89',
+              'images.csv':'ed93a0e121fe345effdfc7359b848dbc64a1ff6778c8c73563157cb500b33a17',
+          }
+          for filename,checksum in expected.items():
+              assert re.fullmatch('[0-9a-f]{64}',checksum),(filename,repr(checksum),len(checksum))
+              with Path(filename).open('rb') as f:
+                  actual=hashlib.file_digest(f,'sha256').hexdigest()
+              print(filename,'actual SHA-256:',actual,flush=True)
+              assert actual==checksum,(filename,actual,checksum)
+          PY
+      - name: Evaluate fixed candidate policies on validation only
+        run: |
+          python - <<'PY'
+          import csv,hashlib,io,json,random,re,subprocess,time,urllib.request
+          from collections import defaultdict
+          from pathlib import Path
+          from zipfile import ZipFile
+          import numpy as np
+          import torch
+          from PIL import Image,ImageOps
+          from rfdetr import RFDETRSegMedium
+          Image.MAX_IMAGE_PIXELS=25000000
+          torch.set_num_threads(2)
+          torch.set_num_interop_threads(1)
+          groups=defaultdict(list)
+          with open('masks.csv',newline='',encoding='utf-8-sig') as f:
+              for row in csv.DictReader(f):
+                  if row['LabelName']=='/m/0k4j':
+                      assert re.fullmatch('[0-9a-f]{16}',row['ImageID'])
+                      assert Path(row['MaskPath']).name==row['MaskPath']
+                      groups[row['ImageID']].append(row)
+          metadata={}
+          with open('images.csv',newline='',encoding='utf-8-sig') as f:
+              for row in csv.DictReader(f):
+                  if row['ImageID'] in groups and row['License']=='https://creativecommons.org/licenses/by/2.0/' and row.get('Author','').strip() and row.get('OriginalURL','').startswith('https://'):
+                      metadata[row['ImageID']]=row
+          def area(row):return (float(row['BoxXMax'])-float(row['BoxXMin']))*(float(row['BoxYMax'])-float(row['BoxYMin']))
+          single=sorted(k for k in metadata if len(groups[k])==1 and area(groups[k][0])>=.10)
+          multi=sorted(k for k in metadata if len(groups[k])>1 and sum(map(area,groups[k]))>=.10)
+          assert len(single)==172 and len(multi)==3
+          rng=random.Random(831)
+          rng.shuffle(single)
+          chosen=single+multi
+          assert len(set(chosen))==175
+          Path('selection.json').write_text(json.dumps(chosen))
+          model=RFDETRSegMedium(device='cpu')
+          checkpoint=Path.home()/'.cache/roboflow/models/rf-detr-seg-medium.pt'
+          with checkpoint.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
+          assert digest=='3ad325094735f431aee9962a8d204d68eb5bfc393d53e7e836e70998fef5ea58'
+          records=[]
+          rejected=[]
+          for suffix in sorted(set(k[0] for k in chosen)):
+              archive=Path('masks-'+suffix+'.zip')
+              url='https://storage.googleapis.com/openimages/v5/validation-masks/validation-masks-'+suffix+'.zip'
+              subprocess.run(['curl','-fL','--proto','=https','--proto-redir','=https','--max-filesize','350000000','--max-time','180','--retry','2','-o',str(archive),url],check=True)
+              with archive.open('rb') as f: archive_hash=hashlib.file_digest(f,'sha256').hexdigest()
+              with ZipFile(archive) as z:
+                  members={Path(n).name:n for n in z.namelist() if n.endswith('.png')}
+                  for k in [x for x in chosen if x.startswith(suffix)]:
+                      # Only source images and masks needed for this private evaluation.
+                      with urllib.request.urlopen('https://open-images-dataset.s3.amazonaws.com/validation/'+k+'.jpg',timeout=30) as resp:
+                          raw=resp.read(12000001)
+                      assert len(raw)<=12000000
+                      with Image.open(io.BytesIO(raw)) as im:
+                          image=ImageOps.exif_transpose(im).convert('RGB')
+                      w,h=image.size
+                      gt=[]
+                      rejection=None
+                      for row in groups[k]:
+                          info=z.getinfo(members[row['MaskPath']])
+                          assert info.file_size<5000000
+                          with Image.open(io.BytesIO(z.read(info))) as mask:
+                              if abs((mask.width/mask.height)/(w/h)-1)>=.03:
+                                  rejection={'reason':'aspect_ratio_mismatch','maskSize':list(mask.size),'imageSize':[w,h]}
+                                  break
+                              m=np.asarray(mask.convert('L').resize((w,h),Image.Resampling.NEAREST))>0
+                          ys,xs=np.where(m)
+                          if len(xs)==0:
+                              rejection={'reason':'empty_reference_mask'}
+                              break
+                          # Reject mismatched orientation or coordinate system instead of scoring invalid pairs.
+                          box=[xs.min()/w,ys.min()/h,(xs.max()+1)/w,(ys.max()+1)/h]
+                          ref=[float(row['BoxXMin']),float(row['BoxYMin']),float(row['BoxXMax']),float(row['BoxYMax'])]
+                          inter=max(0,min(box[2],ref[2])-max(box[0],ref[0]))*max(0,min(box[3],ref[3])-max(box[1],ref[1]))
+                          union=(box[2]-box[0])*(box[3]-box[1])+area(row)-inter
+                          if inter/max(union,1e-9)<=.3:
+                              rejection={'reason':'mask_box_disagreement','maskBox':[float(x) for x in box],'annotationBox':ref,'boxIoU':float(inter/max(union,1e-9))}
+                              break
+                          gt.append(m)
+                      if rejection is not None:
+                          rejected.append(dict(rejection,id=k,group='single' if len(groups[k])==1 else 'multiple',
+                              imageSha256=hashlib.sha256(raw).hexdigest(),maskArchiveSha256=archive_hash))
+                          print('Excluded reference',k,rejection,flush=True)
+                          continue
+                      begin=time.monotonic()
+                      with torch.inference_mode(): det=model.predict(image,threshold=.5)
+                      elapsed=time.monotonic()-begin
+                      cls=np.asarray(det.class_id)
+                      masks=np.asarray(det.mask) if len(cls) else np.empty((0,h,w),bool)
+                      assert masks.shape==(len(cls),h,w)
+                      pred=[m.astype(bool) for m in masks[cls==3]]
+                      def iou(p,g):return float(np.logical_and(p,g).sum()/max(1,np.logical_or(p,g).sum()))
+                      best=max((iou(p,g) for p in pred for g in gt),default=0.)
+                      accepted=len(pred)==1
+                      selected=max((iou(pred[0],g) for g in gt),default=0.) if accepted else 0.
+                      # A candidate must cover enough of the frame, be near its center,
+                      # and substantially exceed every competing car by mask area.
+                      # Use fixed candidate policies, never ground truth to choose a car.
+                      areas=[float(p.mean()) for p in pred]
+                      order=sorted(range(len(pred)),key=lambda j:areas[j],reverse=True)
+                      center=[]
+                      for p in pred:
+                          yy,xx=np.where(p)
+                          center.append(float(max(abs(xx.mean()/w-.5),abs(yy.mean()/h-.5))) if len(xx) else 1.)
+                      outcomes={}
+                      for name,minimum,ratio,offset in [('dominant_2',.08,2.,.30),('dominant_3',.10,3.,.25),('dominant_4',.12,4.,.20)]:
+                          pick=None
+                          if order:
+                              j=order[0]
+                              runnerup=areas[order[1]] if len(order)>1 else 0.
+                              if areas[j]>=minimum and center[j]<=offset and areas[j]>=ratio*runnerup:
+                                  pick=j
+                          # Single annotated car: score against the one reference.
+                          # Multiple annotated cars: target identity unknown, mark any
+                          # automatic choice ambiguous, not a correct user-car decision.
+                          score=max((iou(pred[pick],g) for g in gt),default=0.) if pick is not None else None
+                          outcomes[name]={'accepted':pick is not None,'iou':score,
+                              'ambiguousReference':len(gt)>1 and pick is not None}
+                      records.append({'id':k,'group':'single' if len(gt)==1 else 'multiple',
+                          'listedLicense':metadata[k]['License'],'imageSha256':hashlib.sha256(raw).hexdigest(),
+                          'maskArchiveSha256':archive_hash,'detections':len(pred),'annotatedCars':len(gt),
+                          'bestIoU':best,'acceptedUnambiguous':accepted,'chosenIoU':selected,'secondsCPU':elapsed,'policies':outcomes})
+                      print('sample',k,'detections',len(pred),'IoU',round(best,4),flush=True)
+              archive.unlink()
+          assert len(records)+len(rejected)==len(chosen)
+          assert set(r['id'] for r in records+rejected)==set(chosen)
+          summary={}
+          for group in ('single','multiple'):
+              rows=[r for r in records if r['group']==group]
+              excluded=sum(r['group']==group for r in rejected)
+              summary[group]={'selected':len(rows)+excluded,'validReferences':len(rows),'excludedReferences':excluded,'detected':sum(r['detections']>0 for r in rows),
+                  'unambiguous':sum(r['acceptedUnambiguous'] for r in rows),'medianBestIoU':float(np.median([r['bestIoU'] for r in rows])) if rows else None,
+                  'medianChosenIoU':float(np.median([r['chosenIoU'] for r in rows])) if rows else None,
+                  'chosenIoUAtLeast80':sum(r['chosenIoU']>=.8 for r in rows)}
+          policies={}
+          for name in ('dominant_2','dominant_3','dominant_4'):
+              singles=[r['policies'][name] for r in records if r['group']=='single']
+              multiples=[r['policies'][name] for r in records if r['group']=='multiple']
+              accept=sum(r['accepted'] for r in singles)
+              correct=sum(r['accepted'] and r['iou']>=.8 for r in singles)
+              policies[name]={'singleCount':len(singles),'accepted':accept,'correctIoU80':correct,
+                  'unsafeSingle':accept-correct,'multipleAcceptedWithoutKnownTarget':sum(r['accepted'] for r in multiples),
+                  'multipleCount':len(multiples)}
+          report={'summary':summary,'candidatePolicies':policies,'checkpointSha256':digest,'threshold':.5,'samples':records,'rejectedReferences':rejected,'releaseApproved':False,
+              'limitations':['Open Images validation split only; possible backbone pretraining overlap unknown; the prior test split is not used for calibration',
+                  'One annotated car does not establish one actual car; ground truth cannot identify the user car',
+                  'Listed CC BY 2.0 metadata not individual rights verification; no pictures or weights redistributed',
+                  'Detection confidence fixed at 0.5; policy comparison for calibration only; three multiple-car samples are insufficient for safety claims; no model training; runtime not Android',
+                  'Reference geometry mismatches are logged before inference, without replacement or counting them as model failures; metrics apply only to valid references']}
+          Path('report.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps({'summary':summary,'candidatePolicies':policies},indent=2))
+          # Keep the preselected sample fixed. A failed geometry-coverage gate requires review.
+          assert all(s['validReferences']>=.9*s['selected'] for s in summary.values()),'Insufficient validated references'
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rfdetr-selection-calibration-metrics-only
+          path: |
+            report.json
+            selection.json
+            dependency-versions.txt
+          retention-days: 7
