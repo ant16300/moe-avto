@@ -95,11 +95,12 @@ public final class ScreenTest {
                 }
                 activity=launch(instrumentation,context);
                 assertVisible(instrumentation,activity,"Geely Monjaro");
-                assertVisible(instrumentation,activity,"Условная иллюстрация · не фото модели");
+                assertVisible(instrumentation,activity,"Фото автомобиля пока не добавлено");
                 assertVisible(instrumentation,activity,"Добавить фото авто");
                 MainActivity current=activity;
                 instrumentation.runOnMainSync(()->{
                     assertNull(find(current.getWindow().getDecorView(),"Выбрать фото из каталога"));
+                    assertNull(find(current.getWindow().getDecorView(),"Условная иллюстрация · не фото модели"));
                 });
                 screenshot(instrumentation,activity,output,
                     "dark".equals(theme)?"07-garage-illustration-dark.png":"08-garage-illustration-light.png");
