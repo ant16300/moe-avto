@@ -18,6 +18,8 @@ final class PhotoSupport {
     static final String KEY = "photo";
     private static final int MAX_BYTES = 360 * 1024;
     private static final int MAX_EDGE = 1440;
+    private static final long MAX_IMPORT_PIXELS = 4_194_304L;
+
     // At most one native inference at a time, even if a preview is cancelled.
     private static final java.util.concurrent.ThreadPoolExecutor PHOTO_TASKS =
         new java.util.concurrent.ThreadPoolExecutor(1,1,30,java.util.concurrent.TimeUnit.SECONDS,
@@ -40,9 +42,7 @@ final class PhotoSupport {
         }
         int exifRotation = ImageOrientation.rotation(resolver, source);
         options.inJustDecodeBounds = false;
-        int edge = Math.max(options.outWidth, options.outHeight);
-        options.inSampleSize = 1;
-        while (edge / options.inSampleSize > MAX_EDGE * 2) options.inSampleSize *= 2;
+        options.inSampleSize = importSampleSize(options.outWidth,options.outHeight);
         Bitmap sourceBitmap;
         try (InputStream input = resolver.openInputStream(source)) {
             if (input == null) throw new IOException("Cannot read selected photo");
@@ -72,6 +72,16 @@ final class PhotoSupport {
         }
     }
 
+    // Bound the intermediate decoder allocation as well as the final image dimensions.
+    static int importSampleSize(int width,int height) {
+        if(width<1||height<1||width>32000||height>32000)
+            throw new IllegalArgumentException("Unsupported image");
+        int sample=1;
+        while((long)((width+sample-1)/sample)*((height+sample-1)/sample)>MAX_IMPORT_PIXELS
+                || (Math.max(width,height)+sample-1)/sample>MAX_EDGE*2) sample*=2;
+        return sample;
+    }
+
     static String encode(Bitmap bitmap) throws IOException {
         return encodeWithFormat(bitmap, Bitmap.CompressFormat.JPEG);
     }
@@ -94,18 +104,22 @@ final class PhotoSupport {
     }
 
     static Bitmap bitmap(JSONObject record) {
-        String photo = record.optString(KEY);
-        if (photo.isEmpty() || photo.length() > MAX_BYTES * 4 / 3 + 4) return null;
+        return decodeStored(record.optString(KEY));
+    }
+
+    private static Bitmap decodeStored(String photo) {
+        if(photo==null||photo.isEmpty()||photo.length()>MAX_BYTES*4/3+4)return null;
         try {
-            byte[] data = Base64.decode(photo, Base64.NO_WRAP);
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inJustDecodeBounds = true;
-            BitmapFactory.decodeByteArray(data, 0, data.length, options);
-            if (options.outWidth < 1 || options.outHeight < 1
-                    || options.outWidth > MAX_EDGE || options.outHeight > MAX_EDGE) return null;
-            options.inJustDecodeBounds = false;
-            return BitmapFactory.decodeByteArray(data, 0, data.length, options);
-        } catch (IllegalArgumentException error) {
+            byte[] data=Base64.decode(photo,Base64.NO_WRAP);
+            if(data.length>MAX_BYTES)return null;
+            BitmapFactory.Options options=new BitmapFactory.Options();
+            options.inJustDecodeBounds=true;
+            BitmapFactory.decodeByteArray(data,0,data.length,options);
+            if(options.outWidth<1||options.outHeight<1
+                    ||options.outWidth>MAX_EDGE||options.outHeight>MAX_EDGE)return null;
+            options.inJustDecodeBounds=false;
+            return BitmapFactory.decodeByteArray(data,0,data.length,options);
+        }catch(RuntimeException|OutOfMemoryError error){
             return null;
         }
     }
@@ -125,11 +139,7 @@ final class PhotoSupport {
             automaticPhoto(activity,encoded,save,remover);
             return;
         }
-        Bitmap bitmap;
-        try{
-            byte[] data=Base64.decode(encoded,Base64.NO_WRAP);
-            bitmap=BitmapFactory.decodeByteArray(data,0,data.length);
-        }catch(IllegalArgumentException error){bitmap=null;}
+        Bitmap bitmap=decodeStored(encoded);
         if(bitmap==null){
             android.widget.Toast.makeText(activity,"Не удалось открыть фото",android.widget.Toast.LENGTH_LONG).show();
             return;
@@ -154,7 +164,7 @@ final class PhotoSupport {
             }
             Bitmap cropped;
             try{cropped=Bitmap.createBitmap(preview,area.left,area.top,area.width(),area.height());}
-            catch(IllegalArgumentException error){
+            catch(IllegalArgumentException|OutOfMemoryError error){
                 android.widget.Toast.makeText(activity,"Выберите другую область",android.widget.Toast.LENGTH_LONG).show();return;
             }
             // The background encoder owns this separate bitmap, even if the dialog closes.
@@ -162,7 +172,7 @@ final class PhotoSupport {
             reset.setEnabled(false);crop.setEnabled(false);
             new Thread(()->{
                 String result=null;
-                try{result=encodeArtwork(cropped);}catch(IOException|RuntimeException ignored){}
+                try{result=encodeArtwork(cropped);}catch(IOException|RuntimeException|OutOfMemoryError ignored){}
                 finally{cropped.recycle();}
                 final String ready=result;
                 activity.runOnUiThread(()->{
@@ -183,11 +193,7 @@ final class PhotoSupport {
     /** One preview: process automatically; original remains available even during inference. */
     private static void automaticPhoto(MainActivity activity,String encoded,
             java.util.function.Consumer<String> save,BackgroundRemover remover){
-        Bitmap original;
-        try{
-            byte[] data=Base64.decode(encoded,Base64.NO_WRAP);
-            original=BitmapFactory.decodeByteArray(data,0,data.length);
-        }catch(RuntimeException|OutOfMemoryError error){original=null;}
+        Bitmap original=decodeStored(encoded);
         if(original==null){
             android.widget.Toast.makeText(activity,"Не удалось открыть фото",android.widget.Toast.LENGTH_LONG).show();
             return;
@@ -213,8 +219,7 @@ final class PhotoSupport {
             String processed=null;
             Bitmap owned=null,result=null;
             try{
-                byte[] bytes=Base64.decode(encoded,Base64.NO_WRAP);
-                owned=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+                owned=decodeStored(encoded);
                 if(owned!=null&&!closed.get()){
                     result=remover.remove(owned);
                     if(!closed.get()&&result!=null&&result!=owned&&result.hasAlpha()
@@ -230,13 +235,7 @@ final class PhotoSupport {
             final String ready=processed;
             activity.runOnUiThread(()->{
                 if(closed.get()||activity.isFinishing()||activity.isDestroyed()||!dialog.isShowing())return;
-                Bitmap cut=null;
-                if(ready!=null){
-                    try{
-                        byte[] bytes=Base64.decode(ready,Base64.NO_WRAP);
-                        cut=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
-                    }catch(RuntimeException|OutOfMemoryError ignored){}
-                }
+                Bitmap cut=decodeStored(ready);
                 if(cut!=null){
                     displayed[0]=cut;
                     chosen[0]=ready;
