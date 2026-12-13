@@ -78,57 +78,20 @@ if (providers.gradleProperty('ciUpgradeVersionCode').isPresent()) {
 }
 
 
-// Release requires reviewed original artwork or verified CC0/public-domain cutouts.
-// Keep debug migration/testing possible, but fail closed for a distributable APK.
-tasks.register('verifyGeneratedVehicleArtwork') {
+// The stock photo catalog is retired. Fail closed if its resources return.
+tasks.register('verifyNoStockPhotoAssets') {
     doLast {
         def assets = file('src/main/assets')
-        def legacy = ['vehicle-photo-seed', 'vehicle-photo-library'].findAll { name ->
-            new File(assets, name).exists() &&
-                !fileTree(new File(assets, name)).matching { include '**/*.webp', '**/*.jpg', '**/*.jpeg', '**/*.png' }.isEmpty()
-        }
-        if (!legacy.isEmpty()) {
-            throw new GradleException("Third-party vehicle photo assets must be replaced before release: " + legacy.join(', '))
-        }
-        def manifest = new File(assets, 'vehicle-render-library/index.json')
-        if (!manifest.isFile()) {
-            throw new GradleException('Generated vehicle artwork catalog is not ready for release.')
-        }
-        def entries = new groovy.json.JsonSlurper().parse(manifest)
-        if (!(entries instanceof List) || entries.isEmpty() || entries.any { item ->
-            item.fixtureOnly == true ||
-            !(item.sourceType in ['generated', 'cc0', 'public-domain', 'cc-by']) || item.reviewed != true ||
-            (item.sourceType != 'generated' && (item.rightsVerified != true ||
-                !item.rightsEvidence || !(item.sourceSha256 ==~ /[a-f0-9]{64}/) ||
-                !item.sourceUrl?.startsWith('https://') ||
-                item.licenseUrl != (item.sourceType == 'cc0' ?
-                    'https://creativecommons.org/publicdomain/zero/1.0/' :
-                    (item.sourceType == 'cc-by' ? 'https://creativecommons.org/licenses/by/4.0/' :
-                    'https://creativecommons.org/publicdomain/mark/1.0/')))) ||
-            (item.sourceType == 'cc-by' && (item.license != 'CC BY 4.0' || item.thirdPartyRightsReviewed != true ||
-                ['author','title','changes','attributionEvidence'].any { key -> !(item[key] instanceof String) || !item[key].trim() } ||
-                ['copyrightNotice','attributionNotice','disclaimerNotice','priorChanges'].any { key -> item.containsKey(key) && !(item[key] instanceof String) })) ||
-            !item.generationMethod || !item.headlightRegions ||
-            (item.vehicleType in ['passenger', 'lightCommercial', 'commercial'] && item.headlightRegions.size() < 2) ||
-            item.color != 'white' || item.containsKey('paintMask') || !item.variantId ||
-            !(item.contentReview instanceof Map) || !item.sha256 || item.contentReview.sha256 != item.sha256 ||
-            ['singleVehicle','noPeople','noVisiblePlateText','cleanBackground','completeVehicle','correctIdentity','correctColor','headlightsChecked','lightDarkChecked'].any { key -> item.contentReview[key] != true } ||
-            !(item.file ==~ /[A-Za-z0-9_-]+\.webp/) ||
-            !new File(manifest.parentFile, item.file).isFile()
-        }) {
-            throw new GradleException('Generated artwork catalog contains missing or unreviewed assets.')
-        }
-        def identityKeys = ['brand','model','generation','phase','market','bodyType','yearFrom','yearTo','vehicleType']
-        if (entries.collect { it.variantId }.toSet().size() != entries.size() ||
-            entries.collect { item -> identityKeys.collect { item[it] } }.toSet().size() != entries.size() ||
-            entries.collect { it.sha256 }.toSet().size() != entries.size() ||
-            entries.findAll { it.sourceSha256 }.collect { it.sourceSha256 }.toSet().size() != entries.count { it.sourceSha256 }) {
-            throw new GradleException('Duplicate exact variant, final image or source in white-only catalog.')
+        ['vehicle-photo-seed','vehicle-photo-library','vehicle-render-library'].each { name ->
+            def directory = new File(assets, name)
+            if (directory.exists() && !fileTree(directory).isEmpty()) {
+                throw new GradleException("Retired stock photo assets must not be packaged: " + name)
+            }
         }
     }
 }
-tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
-    dependsOn tasks.named('verifyGeneratedVehicleArtwork')
+tasks.matching { it.name == 'preReleaseBuild' || it.name == 'preDebugBuild' }.configureEach {
+    dependsOn tasks.named('verifyNoStockPhotoAssets')
 }
 
 if (photoSegmentationPilot) {
