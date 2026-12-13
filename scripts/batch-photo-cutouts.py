@@ -61,6 +61,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("staged",type=Path);parser.add_argument("output",type=Path)
     parser.add_argument("--object-screen",action="store_true")
+    parser.add_argument("--plate-screen",action="store_true")
     args=parser.parse_args()
     if "assets" in args.output.resolve().parts:raise SystemExit("Review only, never APK assets")
     args.output.mkdir(parents=True,exist_ok=True)
@@ -69,6 +70,10 @@ def main():
     if args.object_screen:
         from photo_object_screen import Detector,screen
         detector=Detector()
+    plate_screen=None
+    if args.plate_screen:
+        from photo_plate_screen import PlateScreen
+        plate_screen=PlateScreen()
     session=None
     records=[];items=[];seen=set()
     for row in json.loads((args.staged/"review.json").read_text(encoding="utf-8")):
@@ -115,8 +120,15 @@ def main():
                 report["finalDetections"]=final_detections
                 report["finalObjectFlags"]=final_flags
                 flags.extend(final_flags)
+            if plate_screen is not None:
+                # Inspect the exact encoded file, not just the intermediate buffer.
+                with Image.open(path) as decoded:
+                    plate_boxes=plate_screen.detect(composite(decoded.convert("RGBA"),"#f4f4f4"))
+                report["plateCandidates"]=plate_boxes
+                report["plateScreenStatus"]="review_required" if plate_boxes else "no_candidate_detected"
+                if plate_boxes:flags.append("Potential license plate region; check for any readable symbols")
             if path.stat().st_size>360*1024:flags.append("File exceeds size limit")
-            report.update(status="held_for_visual_review" if report.get("finalObjectFlags") else "needs_visual_review",file=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+            report.update(status="held_for_visual_review" if report.get("finalObjectFlags") or report.get("plateCandidates") else "needs_visual_review",file=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                           sizeBytes=path.stat().st_size,foregroundFraction=round(area,3),flags=flags,
                           headlightRegions=[],color="unverified",dimensions=list(result.size),framing=framing)
             items.append((key,src,result))
