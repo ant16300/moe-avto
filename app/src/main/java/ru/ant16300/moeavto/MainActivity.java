@@ -777,25 +777,6 @@ public class MainActivity extends Activity {
   if (car() != null) new NotebookEditor(this, section).render();
  }
 
- void applyCatalogPhoto(JSONObject record,JSONObject entry,String photo) {
-  if(car()==null || !record.optString("id").equals(car().optString("id")))return;
-  if(!VehiclePhotos.matchesVariant(entry,record) ||
-     VehiclePhotos.forVehicleType(java.util.Collections.singletonList(entry),record.optString("type")).isEmpty()){
-   Toast.makeText(this,"Изображение не соответствует модели, году или кузову",Toast.LENGTH_LONG).show();
-   return;
-  }
-  JSONArray regions=HeadlightPhoto.encode(HeadlightPhoto.read(entry));
-  if(persist(()->{
-   record.put(PhotoSupport.KEY,photo);record.put(VehiclePhotos.CREDIT,entry);
-   record.put("bodyType",entry.optString("bodyType"));
-   if(regions.length()>0)record.put(HeadlightPhoto.KEY,regions);
-   else record.remove(HeadlightPhoto.KEY);
-  })) {
-   greetGarage=regions.length()>0;
-   show();
-  }
- }
-
  private void photoActions(JSONObject record, String kind, Runnable refresh) {
   if (!record.has(PhotoSupport.KEY)) {
    pickPhoto(kind, record.optString("id"));
