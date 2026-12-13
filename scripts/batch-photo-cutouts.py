@@ -27,6 +27,20 @@ def cutout(source,mask):
     result.putalpha(alpha)
     return result,flags,area
 
+def normalize_frame(image):
+    """Fit the entire extracted object into a common 1280x800 transparent frame.
+    No recoloring, stretching, threshold clipping, or artificial upscaling."""
+    if image.mode!="RGBA":raise ValueError("RGBA cutout required")
+    box=image.getchannel("A").getbbox()
+    if not box:raise ValueError("Empty cutout")
+    cropped=image.crop(box)
+    # Reserve 5% horizontal and 7% vertical margins on each side.
+    cropped.thumbnail((1152,688),Image.Resampling.LANCZOS)
+    frame=Image.new("RGBA",(1280,800))
+    offset=((1280-cropped.width)//2,(800-cropped.height)//2)
+    frame.paste(cropped,offset)
+    return frame,{"cropBox":list(box),"contentSize":list(cropped.size),"offset":list(offset)}
+
 def composite(image,color):
     background=Image.new("RGBA",image.size,color)
     background.alpha_composite(image)
@@ -70,6 +84,8 @@ def main():
             src.thumbnail((1200,1200),Image.Resampling.LANCZOS)
             mask=remove(src,session=session,only_mask=True,post_process_mask=False)
             result,flags,area=cutout(src,mask)
+            result, framing=normalize_frame(result)
+            if framing["contentSize"][0]<800:flags.append("Low effective vehicle width")
             key=row["sourceSha256"][:16]
             path=args.output/(key+".webp")
             result.save(path,quality=92,method=4)
@@ -79,7 +95,7 @@ def main():
             if path.stat().st_size>360*1024:flags.append("File exceeds size limit")
             report.update(status="needs_visual_review",file=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                           sizeBytes=path.stat().st_size,foregroundFraction=round(area,3),flags=flags,
-                          headlightRegions=[],color="unverified",dimensions=list(result.size))
+                          headlightRegions=[],color="unverified",dimensions=list(result.size),framing=framing)
             items.append((key,src,result))
         except Exception as error:
             report.update(status="failed",error=str(error))
