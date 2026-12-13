@@ -221,7 +221,7 @@ public class MainActivity extends Activity {
 
  void pickPhoto(String kind, String id) {
   if("car".equals(kind)){
-   new AlertDialog.Builder(this).setTitle("Добавить своё фото")
+   new AlertDialog.Builder(this).setTitle("Добавить фото авто")
     .setItems(new String[]{"Выбрать из галереи","Снять камерой"},(dialog,choice)->{
      if(choice==0)pickGalleryPhoto(kind,id);else captureCarPhoto(id);
     }).setNegativeButton("Отмена",null).show();
@@ -561,7 +561,7 @@ public class MainActivity extends Activity {
   if (image == null) {
    text(summary, "Условная иллюстрация · не фото модели", 12, secondary, false);
    Button addPhoto=new Button(this);
-   addPhoto.setText("Добавить своё фото");
+   addPhoto.setText("Добавить фото авто");
    addPhoto.setOnClickListener(v->pickPhoto("car",vehicle.optString("id")));
    summary.addView(addPhoto);
   }
