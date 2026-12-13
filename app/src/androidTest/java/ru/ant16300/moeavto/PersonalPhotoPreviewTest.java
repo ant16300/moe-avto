@@ -25,6 +25,55 @@ public final class PersonalPhotoPreviewTest {
         exercise(true);
     }
 
+    @Test public void cancelledQueuedPhotoDoesNotStartConcurrentInference() throws Exception {
+        Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+        Context context=ins.getTargetContext();
+        Bitmap bitmap=Bitmap.createBitmap(120,80,Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(Color.WHITE);
+        final String original;
+        try{original=PhotoSupport.encodeArtwork(bitmap);}finally{bitmap.recycle();}
+        java.util.concurrent.CountDownLatch started=new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release=new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger cancelledCalls=new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger thirdCalls=new java.util.concurrent.atomic.AtomicInteger();
+        AtomicReference<String> saved=new AtomicReference<>();
+        MainActivity activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{
+            ins.runOnMainSync(()->PhotoSupport.confirmPersonalPhoto(activity,original,saved::set,source->{
+                started.countDown();
+                release.await(15,java.util.concurrent.TimeUnit.SECONDS);
+                return null;
+            }));
+            assertTrue(started.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            press("Отмена");
+            ins.waitForIdleSync();
+            ins.runOnMainSync(()->PhotoSupport.confirmPersonalPhoto(activity,original,saved::set,source->{
+                cancelledCalls.incrementAndGet();
+                return null;
+            }));
+            press("Отмена");
+            ins.waitForIdleSync();
+            ins.runOnMainSync(()->PhotoSupport.confirmPersonalPhoto(activity,original,saved::set,source->{
+                thirdCalls.incrementAndGet();
+                return null;
+            }));
+            assertEquals(0,cancelledCalls.get());
+            assertEquals(0,thirdCalls.get());
+            assertNull(saved.get());
+            release.countDown();
+            await("Сохранить",true);
+            press("Сохранить");
+            assertEquals(original,saved.get());
+            assertEquals(0,cancelledCalls.get());
+            assertEquals(1,thirdCalls.get());
+        }finally{
+            release.countDown();
+            ins.runOnMainSync(activity::finish);
+            ins.waitForIdleSync();
+        }
+    }
+
     private void exercise(boolean fail) throws Exception {
         Instrumentation ins=InstrumentationRegistry.getInstrumentation();
         Context context=ins.getTargetContext();
