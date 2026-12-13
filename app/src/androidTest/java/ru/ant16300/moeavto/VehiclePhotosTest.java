@@ -134,7 +134,7 @@ public final class VehiclePhotosTest {
     assertTrue(original.compress(Bitmap.CompressFormat.PNG,100,out));
    }
    String imported=PhotoSupport.copy(c.getContentResolver(),android.net.Uri.fromFile(file));
-   JSONObject car=new JSONObject().put("id","alpha-test").put("km",15000).put(PhotoSupport.KEY,imported);
+   JSONObject car=new JSONObject().put("id","alpha-test").put("name","Test vehicle").put("km",15000).put(PhotoSupport.KEY,imported);
    decoded=PhotoSupport.bitmap(car);
    assertNotNull(decoded);
    assertEquals(0,android.graphics.Color.alpha(decoded.getPixel(0,0)));
