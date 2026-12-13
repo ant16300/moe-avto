@@ -177,6 +177,22 @@ final class PhotoSupport {
         return false;
     }
 
+    // A semantic rejection is different from a technical failure: do not
+    // replace a saved car photo with an image the processor explicitly rejected.
+    enum Rejection {
+        NO_CAR("Автомобиль не найден. Переснимите фото или выберите другое."),
+        MULTIPLE_CARS("В кадре несколько автомобилей. Оставьте только своё авто."),
+        BAD_ANGLE("Не видны обе фары. Снимите авто спереди под небольшим углом."),
+        POOR_LIGHT("Снимок слишком тёмный или нечёткий. Выберите хорошее освещение."),
+        CROPPED_CAR("Автомобиль не помещается в кадр целиком. Отойдите немного дальше.");
+        final String message;
+        Rejection(String message){this.message=message;}
+    }
+    static final class UnsuitablePhoto extends Exception {
+        final Rejection reason;
+        UnsuitablePhoto(Rejection reason){super(java.util.Objects.requireNonNull(reason).message);this.reason=reason;}
+    }
+
     /** Optional local processor. No processor or model is enabled in the release build yet. */
     interface BackgroundRemover {
         Bitmap remove(Bitmap source) throws Exception;
@@ -188,13 +204,18 @@ final class PhotoSupport {
 
     static void confirmPersonalPhoto(MainActivity activity,String encoded,java.util.function.Consumer<String> save,
             BackgroundRemover remover){
-        automaticPhoto(activity,encoded,save,remover);
+        confirmPersonalPhoto(activity,encoded,save,remover,null);
+    }
+
+    static void confirmPersonalPhoto(MainActivity activity,String encoded,java.util.function.Consumer<String> save,
+            BackgroundRemover remover,Runnable retry){
+        automaticPhoto(activity,encoded,save,remover,retry);
     }
 
 
-    /** One preview: process automatically; original remains available even during inference. */
+    /** One preview: process automatically; explicit semantic rejection prevents saving. */
     private static void automaticPhoto(MainActivity activity,String encoded,
-            java.util.function.Consumer<String> save,BackgroundRemover remover){
+            java.util.function.Consumer<String> save,BackgroundRemover remover,Runnable retry){
         Bitmap original=decodeStored(encoded);
         if(original==null){
             android.widget.Toast.makeText(activity,"Не удалось открыть фото",android.widget.Toast.LENGTH_LONG).show();
@@ -203,6 +224,7 @@ final class PhotoSupport {
         final Bitmap source=original;
         final Bitmap[] displayed={source};
         final String[] chosen={encoded};
+        final boolean[] rejected={false};
         android.widget.LinearLayout form=activity.fields();
         android.widget.TextView status=activity.text(form,"Подготавливаем фото…",14,activity.secondaryColor(),false);
         ImageView view=new ImageView(activity);
@@ -213,12 +235,19 @@ final class PhotoSupport {
         form.addView(view,new android.widget.LinearLayout.LayoutParams(-1,activity.dp(240)));
         AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Фото автомобиля").setView(form)
             .setNegativeButton("Отмена",null)
-            .setNeutralButton("Исходное фото",(d,w)->save.accept(encoded))
-            .setPositiveButton("Сохранить",(d,w)->save.accept(chosen[0])).create();
+            .setNeutralButton("Исходное фото",(d,w)->{if(!rejected[0])save.accept(encoded);})
+            .setPositiveButton("Сохранить",(d,w)->{
+                if(rejected[0]){
+                    if(retry!=null)activity.getWindow().getDecorView().post(()->{
+                        if(!activity.isFinishing()&&!activity.isDestroyed())retry.run();
+                    });
+                }else save.accept(chosen[0]);
+            }).create();
         final java.util.concurrent.atomic.AtomicBoolean closed=new java.util.concurrent.atomic.AtomicBoolean();
         Runnable task=()->{
             if(closed.get())return;
             String processed=null;
+            Rejection reason=null;
             Bitmap owned=null,result=null;
             try{
                 owned=decodeStored(encoded);
@@ -229,21 +258,32 @@ final class PhotoSupport {
                         &&hasUsableCutout(result))
                         processed=encodeArtwork(result);
                 }
-            }catch(Exception|LinkageError|OutOfMemoryError ignored){}
+            }catch(UnsuitablePhoto unsuitable){reason=unsuitable.reason;}
+            catch(Exception|LinkageError|OutOfMemoryError ignored){}
             finally{
                 if(result!=null&&result!=owned&&!result.isRecycled())result.recycle();
                 if(owned!=null&&!owned.isRecycled())owned.recycle();
             }
             if(closed.get())return;
             final String ready=processed;
+            final Rejection failure=reason;
             activity.runOnUiThread(()->{
                 if(closed.get()||activity.isFinishing()||activity.isDestroyed()||!dialog.isShowing())return;
+                if(failure!=null){
+                    rejected[0]=true;
+                    status.setText(failure.message);
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Другое фото");
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(retry!=null);
+                    return;
+                }
                 Bitmap cut=decodeStored(ready);
                 if(cut!=null){
                     displayed[0]=cut;
                     chosen[0]=ready;
                     view.setImageBitmap(cut);
                     status.setText("Фото готово");
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(true);
                 }else{
                     status.setText("Используем исходное фото");
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
@@ -265,6 +305,8 @@ final class PhotoSupport {
             return;
         }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        // Do not permit a user-facing import to bypass a pending suitability verdict.
+        if(retry!=null)dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
         try{PHOTO_TASKS.execute(task);}
         catch(java.util.concurrent.RejectedExecutionException busy){
             status.setText("Используем исходное фото");
