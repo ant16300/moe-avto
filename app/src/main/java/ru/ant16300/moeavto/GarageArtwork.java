@@ -144,10 +144,13 @@ final class GarageArtwork extends View {
 
     @Override protected void onDraw(Canvas c) {
         super.onDraw(c);
-        float scale = Math.min(getWidth() / 284f, getHeight() / 106f);
+        // Give the dimension-based profiles room for their actual height.
+        float drawingHeight=geometry==0?106f:120f;
+        float scale=Math.min(getWidth()/284f,getHeight()/drawingHeight);
         c.save();
-        c.translate((getWidth() - 284f * scale) / 2f, (getHeight() - 106f * scale) / 2f);
-        c.scale(scale, scale);
+        c.translate((getWidth()-284f*scale)/2f,(getHeight()-drawingHeight*scale)/2f);
+        c.scale(scale,scale);
+        if(geometry!=0)c.translate(0,10);
         paint.setShader(new android.graphics.RadialGradient(142,94,1f,
             new int[]{dark?0x99101820:0x66526970,0x00000000},
             null,Shader.TileMode.CLAMP));
@@ -178,23 +181,25 @@ final class GarageArtwork extends View {
             } else if (geometry==1) {
                 // Kalina II 2192: short rear overhang, rounded hatch,
                 // steep rear window, rising bonnet and tall cabin.
-                body.lineTo(13,57);body.quadTo(16,49,32,45);
-                body.lineTo(64,39);body.quadTo(85,10,122,10);
-                body.lineTo(195,10);body.quadTo(220,11,232,26);
-                body.lineTo(251,43);body.quadTo(266,47,276,65);
-                body.lineTo(272,82);
-                glass.moveTo(69,39);glass.quadTo(91,15,122,15);
-                glass.lineTo(193,15);glass.quadTo(215,16,230,31);
-                glass.lineTo(235,40);
+                float roof=79+17*1.21f-264*modelHeightRatio(geometry);
+                body.lineTo(13,57);body.quadTo(17,48,38,44);
+                body.lineTo(88,39);body.quadTo(110,roof+3,133,roof);
+                body.quadTo(185,roof-1,230,roof+4);
+                body.quadTo(247,roof+10,259,30);
+                body.quadTo(273,45,276,65);body.lineTo(272,82);
+                glass.moveTo(94,39);glass.quadTo(116,roof+9,138,roof+6);
+                glass.lineTo(222,roof+9);glass.quadTo(239,roof+13,250,33);
+                glass.lineTo(244,39);
             } else if (geometry==2) {
                 // Monjaro I: long level hood, long roof and squared tail.
+                float roof=77+17*1.21f-264*modelHeightRatio(geometry);
                 body.lineTo(12,53);body.quadTo(15,44,30,42);
-                body.lineTo(77,39);body.quadTo(92,12,126,12);
-                body.lineTo(226,12);body.quadTo(248,13,256,32);
+                body.lineTo(77,39);body.quadTo(92,roof,126,roof);
+                body.lineTo(226,roof);body.quadTo(248,roof+2,256,32);
                 body.lineTo(268,43);body.quadTo(275,48,276,68);
                 body.lineTo(272,82);
-                glass.moveTo(82,39);glass.quadTo(100,17,127,17);
-                glass.lineTo(224,17);glass.quadTo(243,17,250,34);
+                glass.moveTo(82,39);glass.quadTo(100,roof+5,127,roof+5);
+                glass.lineTo(224,roof+5);glass.quadTo(243,roof+6,250,34);
                 glass.lineTo(252,39);
             } else if (profile==10||profile==11||profile==16) {
                 // Taller body, shorter overhangs, pronounced hood and larger
@@ -333,15 +338,22 @@ final class GarageArtwork extends View {
                 paint.setColor(0xfff0f9fc);
                 c.drawPath(lampPath(),paint);
                 paint.setColor(0xffb33e3d);
-                c.drawRoundRect(250, 56, 270, 61, 2, 2, paint);
+                if(geometry==1){
+                    // The hatchback's rear lamp follows the rear pillar,
+                    // unlike the horizontal lamps of the SUV illustration.
+                    Path rearLamp=new Path();
+                    rearLamp.moveTo(257,32);rearLamp.quadTo(266,42,270,55);
+                    rearLamp.lineTo(264,56);rearLamp.quadTo(260,42,252,35);
+                    rearLamp.close();c.drawPath(rearLamp,paint);
+                }else c.drawRoundRect(250,56,270,61,2,2,paint);
             }
             c.save();c.clipPath(body);
             paint.setColor(0xff536873);
             float wheelY=isTallUtility()?77:79;
-            float archRadius=isTallUtility()?24:20;
+            float archRadius=isTallUtility()||geometry==1?24:20;
             c.drawCircle(frontAxle(),wheelY,archRadius,paint);c.drawCircle(rearAxle(),wheelY,archRadius,paint);
             c.restore();
-            if(isTallUtility()){
+            if(isTallUtility()||geometry==1){
                 largeWheel(c,frontAxle(),wheelY);largeWheel(c,rearAxle(),wheelY);
             }else{
                 wheel(c,frontAxle(),wheelY);wheel(c,rearAxle(),wheelY);
