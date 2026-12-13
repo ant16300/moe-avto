@@ -32,7 +32,7 @@ final class VehiclePhotos {
                     if(!"generated".equals(e.optString("sourceType"))
                         ||!e.optBoolean("reviewed")||e.optString("generationMethod").isEmpty()
                         ||e.optString("id").isEmpty()||e.optString("brand").isEmpty()
-                        ||HeadlightPhoto.read(e).isEmpty())continue;
+                        ||!validVariant(e)||HeadlightPhoto.read(e).isEmpty())continue;
                     e.put("root",root);
                     entries.putIfAbsent(e.optString("id"),e);
                 }
@@ -79,7 +79,7 @@ final class VehiclePhotos {
         IndexedPhoto(JSONObject entry){
             this.entry=entry;
             name=normalize(entry.optString("name"));
-            label=" "+normalize(entry.optString("name")+" "+entry.optString("brand")+" "+entry.optString("aliases"))+" ";
+            label=" "+normalize(entry.optString("name")+" "+entry.optString("brand")+" "+entry.optString("aliases")+" "+entry.optString("generation")+" "+entry.optString("bodyType")+" "+entry.optString("phase")+" "+entry.optString("market"))+" ";
             String y=entry.optString("year");
             year=y.matches("[0-9]{4}")?Integer.parseInt(y):-1;
         }
@@ -142,10 +142,57 @@ final class VehiclePhotos {
         return result;
     }
 
+    // Year ranges describe the actual body/facelift production period, not the
+    // first year of the model name. Overlapping ranges remain separate choices.
+    static final String[] BODY_TYPES={"Не указан","Седан","Хэтчбек","Лифтбек","Универсал","Купе","Кабриолет","Кроссовер","Внедорожник","Минивэн","Пикап","Фургон","Грузовик","Автобус","Мотоцикл","Прицеп","Другой"};
+
+    static boolean validVariant(JSONObject entry){
+        int from=entry.optInt("yearFrom",-1),to=entry.optInt("yearTo",-1);
+        String body=entry.optString("bodyType");
+        return "white".equals(entry.optString("color")) &&
+            from>=1886 && to>=from && to<=java.time.Year.now().getValue()+1 &&
+            !entry.optString("model").trim().isEmpty() &&
+            !entry.optString("generation").trim().isEmpty() &&
+            !entry.optString("phase").trim().isEmpty() &&
+            !entry.optString("market").trim().isEmpty() &&
+            !body.equals(BODY_TYPES[0]) && Arrays.asList(BODY_TYPES).contains(body);
+    }
+
+    static boolean matchesVariant(JSONObject entry,JSONObject car){
+        if(!validVariant(entry))return false;
+        String year=car.optString("year");
+        if(!year.matches("[0-9]{4}"))return false;
+        int y=Integer.parseInt(year);
+        if(y<entry.optInt("yearFrom")||y>entry.optInt("yearTo"))return false;
+        String body=car.optString("bodyType");
+        if(!body.isEmpty()&&!body.equals(BODY_TYPES[0])&&!body.equals(entry.optString("bodyType")))return false;
+        String q=normalize(car.optString("name"));
+        if(q.isEmpty())return false;
+        if(q.equals(normalize(entry.optString("brand")+" "+entry.optString("model"))) ||
+            q.equals(normalize(entry.optString("name"))))return true;
+        JSONArray aliases=entry.optJSONArray("modelAliases");
+        if(aliases!=null)for(int i=0;i<aliases.length();i++)
+            if(q.equals(normalize(aliases.optString(i))))return true;
+        return false;
+    }
+
+    static List<JSONObject> variantsFor(List<JSONObject> entries,JSONObject car){
+        List<JSONObject> result=new ArrayList<>();
+        for(JSONObject e:forVehicleType(entries,car.optString("type")))
+            if(matchesVariant(e,car))result.add(e);
+        return result;
+    }
+
+    static String variantLabel(JSONObject e){
+        return e.optString("name")+" · "+e.optString("bodyType")+"\n"+
+            e.optInt("yearFrom")+"–"+e.optInt("yearTo")+" · "+e.optString("generation")+
+            " · "+e.optString("phase")+" · "+e.optString("market");
+    }
+
     // Never overwrite a personal photo or silently assume the generation.
     static void offer(MainActivity activity,JSONObject car){
         if(car.has(PhotoSupport.KEY))return;
-        List<JSONObject> matches=matching(forVehicleType(load(activity),car.optString("type")),car.optString("name"),car.optString("year"));
+        List<JSONObject> matches=variantsFor(load(activity),car);
         // A make alone is not a model: never interrupt data entry with a
         // broad, potentially misleading photo suggestion.
         String query=normalize(car.optString("name"));
@@ -158,12 +205,13 @@ final class VehiclePhotos {
     }
 
     static void choose(MainActivity activity,JSONObject car){
-        SearchIndex index=new SearchIndex(forVehicleType(load(activity),car.optString("type")));
+        List<JSONObject> candidates=variantsFor(load(activity),car);
+        SearchIndex index=new SearchIndex(candidates);
         LinearLayout form=activity.fields();
-        activity.text(form,"Выбирайте фото с нужным поколением и кузовом. Год автомобиля: "+
-            (car.optString("year").isEmpty()?"не указан":car.optString("year"))+".",14,activity.secondaryColor(),false);
-        EditText search=activity.field(form,"Марка, модель, поколение",false);
-        search.setText(car.optString("name"));
+        activity.text(form,"Подходящие варианты: "+car.optString("name")+" · "+
+            (car.optString("year").isEmpty()?"год не указан":car.optString("year"))+
+            (car.optString("bodyType").isEmpty()?"":" · "+car.optString("bodyType")),14,activity.secondaryColor(),false);
+        EditText search=activity.field(form,"Уточнить поколение или кузов",false);
         ListView list=new ListView(activity);
         ArrayAdapter<String> adapter=new ArrayAdapter<>(activity,android.R.layout.simple_list_item_1,new ArrayList<>());
         list.setAdapter(adapter);
@@ -171,17 +219,19 @@ final class VehiclePhotos {
         TextView status=activity.text(form,"",13,activity.secondaryColor(),false);
         List<JSONObject> visible=new ArrayList<>();
         Runnable filter=()->{
-            visible.clear();visible.addAll(index.find(search.getText().toString(),car.optString("year")));
+            String query=search.getText().toString().trim();
+            visible.clear();visible.addAll(query.isEmpty()?candidates:index.find(query,car.optString("year")));
             // Update the list in one batch, not once for every matching photo.
             adapter.setNotifyOnChange(false);
             adapter.clear();
             for(JSONObject e:visible){
-                String year=e.optString("year");
-                adapter.add(e.optString("name")+(year.matches("[0-9]{4}")?" · "+year:"")
-                    +(HeadlightPhoto.read(e).isEmpty()?"":" · фары готовы"));
+                adapter.add(variantLabel(e));
             }
             adapter.notifyDataSetChanged();
-            status.setText(visible.isEmpty()?"Совпадений нет. Уточните запрос или добавьте своё фото.":"Найдено: "+visible.size()+" · подтвердите соответствие автомобиля.");
+            status.setText(visible.isEmpty()?(car.optString("year").isEmpty()?
+                "Укажите год выпуска в карточке автомобиля или добавьте своё фото.":
+                "Точного изображения пока нет. Проверьте модель, год и кузов или добавьте своё фото."):
+                "Найдено: "+visible.size()+" · выберите точный вариант.");
         };
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
@@ -219,7 +269,8 @@ final class VehiclePhotos {
         }else{
             activity.text(form,"Автоматическая разметка фар пока отсутствует. Её можно настроить позже.",13,activity.secondaryColor(),false);
         }
-        activity.text(form,"Это именно ваш кузов и поколение? Проверьте фото перед сохранением.",15,activity.foregroundColor(),true);
+        activity.text(form,variantLabel(entry),14,activity.secondaryColor(),false);
+        activity.text(form,"Подтвердите соответствие кузова, поколения и рестайлинга.",15,activity.foregroundColor(),true);
         if(!"generated".equals(entry.optString("sourceType"))){
             TextView credit=activity.text(form,"Сведения об изображении",12,activity.secondaryColor(),false);
             credit.setOnClickListener(v->showCredit(activity,entry));

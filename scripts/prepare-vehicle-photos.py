@@ -2,6 +2,7 @@
 """Validate project-generated vehicle images. Never downloads third-party images."""
 import hashlib
 import json
+from datetime import date
 from pathlib import Path
 from PIL import Image
 
@@ -18,6 +19,13 @@ files = set()
 for e in entries:
     assert e["sourceType"] == "generated" and e["reviewed"] is True
     assert e["id"] and e["brand"] and e["name"] and e["generationMethod"]
+    assert e["color"] == "white"
+    assert all(isinstance(e[k], str) and e[k].strip() for k in ("model", "generation", "phase", "market"))
+    assert type(e["yearFrom"]) is int and type(e["yearTo"]) is int
+    assert 1886 <= e["yearFrom"] <= e["yearTo"] <= date.today().year + 1
+    assert e["bodyType"] in ("Седан","Хэтчбек","Лифтбек","Универсал","Купе","Кабриолет","Кроссовер","Внедорожник","Минивэн","Пикап","Фургон","Грузовик","Автобус","Мотоцикл","Прицеп","Другой")
+    assert e["vehicleType"] in ("passenger","lightCommercial","commercial","motorcycle","trailer")
+    assert all(isinstance(alias, str) and alias.strip() for alias in e.get("modelAliases", []))
     assert e["id"] not in ids and e["file"] not in files
     ids.add(e["id"])
     files.add(e["file"])

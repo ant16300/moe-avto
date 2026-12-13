@@ -631,9 +631,15 @@ public class MainActivity extends Activity {
 
  void applyCatalogPhoto(JSONObject record,JSONObject entry,String photo) {
   if(car()==null || !record.optString("id").equals(car().optString("id")))return;
+  if(!VehiclePhotos.matchesVariant(entry,record) ||
+     VehiclePhotos.forVehicleType(java.util.Collections.singletonList(entry),record.optString("type")).isEmpty()){
+   Toast.makeText(this,"Изображение не соответствует модели, году или кузову",Toast.LENGTH_LONG).show();
+   return;
+  }
   JSONArray regions=HeadlightPhoto.encode(HeadlightPhoto.read(entry));
   if(persist(()->{
    record.put(PhotoSupport.KEY,photo);record.put(VehiclePhotos.CREDIT,entry);
+   record.put("bodyType",entry.optString("bodyType"));
    if(regions.length()>0)record.put(HeadlightPhoto.KEY,regions);
    else record.remove(HeadlightPhoto.KEY);
   })) {
@@ -775,6 +781,11 @@ public class MainActivity extends Activity {
   hours.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
   EditText year = field(fields, "Год выпуска", true);
   year.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+  text(fields,"Тип кузова",13,secondary,false);
+  Spinner body=new Spinner(this);
+  body.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,VehiclePhotos.BODY_TYPES));
+  body.setSelection(existing==null?0:Math.max(0,java.util.Arrays.asList(VehiclePhotos.BODY_TYPES).indexOf(existing.optString("bodyType"))));
+  fields.addView(body);
   EditText vin = field(fields, "VIN", false);
   EditText number = field(fields, "Госномер", false);
   EditText engine = field(fields, "Двигатель", false);
@@ -828,14 +839,20 @@ public class MainActivity extends Activity {
       year.setError("Проверьте год выпуска");
       return;
      }
+     String bodyType=body.getSelectedItemPosition()==0?"":body.getSelectedItem().toString();
+     String vehicleType=type.getSelectedItem().toString();
+     boolean identityChanged=existing==null||!model.equals(existing.optString("name"))||
+       !productionYear.equals(existing.optString("year"))||!bodyType.equals(existing.optString("bodyType"))||
+       !vehicleType.equals(existing.optString("type"));
      if (persist(() -> {
       JSONObject updated = existing == null ? new JSONObject() : new JSONObject(existing.toString());
-      if(existing!=null && updated.has(VehiclePhotos.CREDIT) && (!model.equals(existing.optString("name")) || !productionYear.equals(existing.optString("year")))) {
+      if(existing!=null && updated.has(VehiclePhotos.CREDIT) && identityChanged) {
        updated.remove(VehiclePhotos.CREDIT);updated.remove(PhotoSupport.KEY);updated.remove(HeadlightPhoto.KEY);
       }
       updated.put("name", model);
-      updated.put("type", type.getSelectedItem().toString());
+      updated.put("type", vehicleType);
       updated.put("year", productionYear);
+      if(bodyType.isEmpty())updated.remove("bodyType");else updated.put("bodyType",bodyType);
       // Preserve any legacy body metadata in existing records for backup compatibility.
       if (engineHours < 0) updated.remove("hours");
       else updated.put("hours", engineHours);
@@ -857,7 +874,7 @@ public class MainActivity extends Activity {
       dialog.dismiss();
        greetGarage = existing == null;
        show();
-       if (existing == null && car() != null) VehiclePhotos.offer(this, car());
+       if (identityChanged && car() != null && !car().has(PhotoSupport.KEY)) VehiclePhotos.offer(this, car());
       }
      }));
    dialog.show();
