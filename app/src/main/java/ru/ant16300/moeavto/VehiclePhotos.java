@@ -321,6 +321,12 @@ final class VehiclePhotos {
         // broad, potentially misleading photo suggestion.
         String query=normalize(car.optString("name"));
         if(matches.isEmpty() || matches.stream().anyMatch(e->query.equals(normalize(e.optString("brand")))))return;
+        // A single catalog result is not proof that the real car has this exact
+        // generation or market variant. Show one confirmation, not two pickers.
+        if(matches.size()==1){
+            preview(activity,car,matches.get(0));
+            return;
+        }
         new AlertDialog.Builder(activity).setTitle("Фото автомобиля")
             .setMessage("Найдены фотографии вашей модели: "+matches.size()+". Проверьте кузов и поколение.")
             .setPositiveButton("Выбрать фото",(dialog,which)->choose(activity,car))
