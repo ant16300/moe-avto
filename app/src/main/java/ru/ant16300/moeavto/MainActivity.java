@@ -285,7 +285,7 @@ public class MainActivity extends Activity {
      if("car".equals(kind))PhotoSupport.confirmPersonalPhoto(this,image,chosen->saveImportedPhoto(kind,id,chosen),PhotoBackground.create(this));
      else saveImportedPhoto(kind,id,image);
     });
-   } catch (java.io.IOException | RuntimeException error) {
+   } catch (java.io.IOException | RuntimeException | OutOfMemoryError error) {
     runOnUiThread(() -> {
      if (!isFinishing() && !isDestroyed()) {
       Toast.makeText(this, "Не удалось открыть выбранное фото", Toast.LENGTH_LONG).show();
