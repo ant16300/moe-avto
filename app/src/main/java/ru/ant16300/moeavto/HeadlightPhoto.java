@@ -96,12 +96,8 @@ final class HeadlightPhoto extends View {
             ((GarageArtwork)v).flash();
         } else if(v instanceof HeadlightPhoto && !((HeadlightPhoto)v).regions.isEmpty()) {
             ((HeadlightPhoto)v).flash();
-        } else {
-            // No reliable headlight geometry: acknowledge selection without inventing lights.
-            ValueAnimator neutral=ValueAnimator.ofFloat(0f,1f);
-            neutral.setDuration(1100);neutral.addUpdateListener(a->v.setAlpha(1f-.10f*intensity((Float)a.getAnimatedValue())));
-            neutral.start();
         }
+        // No calibrated optics: leave the picture still.
     }
     private void flash() {
         if(animator!=null) animator.cancel();
