@@ -59,7 +59,7 @@ final class PhotoSupport {
                 if (rotated != resized && resized != sourceBitmap) resized.recycle();
                 resized = rotated;
             }
-            return encode(resized);
+            return encodeArtwork(resized);
         } finally {
             if (resized != sourceBitmap) resized.recycle();
             sourceBitmap.recycle();
@@ -70,7 +70,7 @@ final class PhotoSupport {
         return encodeWithFormat(bitmap, Bitmap.CompressFormat.JPEG);
     }
 
-    /** Catalog cutouts must retain transparency when stored in the garage. */
+    /** Personal and catalog cutouts must retain transparency when stored in the garage. */
     @SuppressWarnings("deprecation") // WEBP supports alpha on all supported API levels.
     static String encodeArtwork(Bitmap bitmap) throws IOException {
         return encodeWithFormat(bitmap, bitmap.hasAlpha()
@@ -142,7 +142,7 @@ final class PhotoSupport {
             reset.setEnabled(false);crop.setEnabled(false);
             new Thread(()->{
                 String result=null;
-                try{result=encode(cropped);}catch(IOException|RuntimeException ignored){}
+                try{result=encodeArtwork(cropped);}catch(IOException|RuntimeException ignored){}
                 finally{cropped.recycle();}
                 final String ready=result;
                 activity.runOnUiThread(()->{
