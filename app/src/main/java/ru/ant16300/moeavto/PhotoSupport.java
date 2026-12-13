@@ -29,6 +29,17 @@ final class PhotoSupport {
 
     private PhotoSupport() {}
 
+    // Share the bounded worker with background removal so decoding and native
+    // inference cannot allocate their largest buffers concurrently.
+    static boolean enqueuePhotoTask(Runnable task) {
+        try {
+            PHOTO_TASKS.execute(task);
+            return true;
+        }catch(java.util.concurrent.RejectedExecutionException busy){
+            return false;
+        }
+    }
+
     static String copy(ContentResolver resolver, Uri source) throws IOException {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
