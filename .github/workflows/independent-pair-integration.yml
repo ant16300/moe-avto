@@ -1,19 +1,14 @@
 name: Real white photo integration (debug only)
+# Historical stock-photo experiment. Keep its recipe for reproducibility,
+# but never start it automatically or inject stock photos into the active release branch.
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/independent-pair-integration.yml'
-      - 'scripts/prepare-independent-pair-fixture.py'
-      - 'scripts/check-calibrated-photo-review.py'
-      - 'docs/photo-recipes/granta-drive-active-ai-review.json'
-      - 'app/src/androidTest/java/ru/ant16300/moeavto/HeadlightPhotoTest.java'
-      - 'app/src/androidTest/java/ru/ant16300/moeavto/VehiclePhotosTest.java'
 permissions:
   contents: read
   actions: read
 jobs:
   integration:
+    if: github.ref == 'refs/heads/fix/artwork-source-integrity'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
