@@ -39,6 +39,46 @@ public final class PersonalPhotoMaskTest {
             assertEquals(Color.WHITE,image.getPixel(0,0));
         }finally{image.recycle();}
     }
+    @Test public void foregroundPlateDetailsSurviveMaskAndStorage() throws Exception {
+        Bitmap image=Bitmap.createBitmap(320,320,Bitmap.Config.ARGB_8888);
+        Bitmap cut=null,stored=null;
+        try{
+            image.eraseColor(0xff406040);
+            android.graphics.Canvas canvas=new android.graphics.Canvas(image);
+            android.graphics.Paint paint=new android.graphics.Paint();
+            paint.setColor(0xff284050);
+            canvas.drawRect(60,90,260,230,paint);
+            paint.setColor(Color.WHITE);
+            canvas.drawRect(112,164,208,190,paint);
+            paint.setColor(Color.BLACK);
+            // Synthetic high-contrast plate characters: no real registration data.
+            for(int x=120;x<=192;x+=12)canvas.drawRect(x,169,x+5,185,paint);
+            float[] mask=new float[320*320];
+            for(int y=90;y<230;y++)for(int x=60;x<260;x++)mask[y*320+x]=1;
+            cut=PersonalPhotoMask.apply(image,mask);
+            for(int y=164;y<190;y++)for(int x=112;x<208;x++)
+                assertEquals("Foreground detail changed",image.getPixel(x,y),cut.getPixel(x,y));
+            assertEquals(0,Color.alpha(cut.getPixel(0,0)));
+            org.json.JSONObject car=new org.json.JSONObject().put(PhotoSupport.KEY,PhotoSupport.encodeArtwork(cut));
+            stored=PhotoSupport.bitmap(car);
+            assertNotNull(stored);
+            assertEquals(0,Color.alpha(stored.getPixel(0,0)));
+            // Lossy storage can change RGB slightly, but must preserve legible contrast.
+            for(int x=120;x<=192;x+=12){
+                int ink=stored.getPixel(x+2,177),paper=stored.getPixel(x+8,177);
+                assertEquals(255,Color.alpha(ink));
+                assertEquals(255,Color.alpha(paper));
+                assertTrue(Color.red(paper)-Color.red(ink)>140);
+                assertTrue(Color.green(paper)-Color.green(ink)>140);
+                assertTrue(Color.blue(paper)-Color.blue(ink)>140);
+            }
+        }finally{
+            if(stored!=null)stored.recycle();
+            if(cut!=null)cut.recycle();
+            image.recycle();
+        }
+    }
+
     private static float[] invalidMask(){
         float[] mask=new float[320*320];
         mask[0]=Float.NaN;
