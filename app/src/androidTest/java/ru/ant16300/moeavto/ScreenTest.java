@@ -101,6 +101,26 @@ public final class ScreenTest {
                 finish(instrumentation,activity);
                 activity=null;
             }
+            // Exercise the explicitly selected hatchback, not an ambiguous
+            // Kalina family name. Save the actual UI on both themes.
+            for(String theme:new String[]{"dark","light"}){
+                try(GarageStore store=new GarageStore(context)){
+                    GarageStore.Snapshot fixture=store.load();
+                    org.json.JSONObject car=fixture.cars.getJSONObject(0);
+                    car.put("name","Lada Kalina 2");
+                    car.put("year","2015");
+                    car.put("bodyType","Хэтчбек");
+                    car.put(GarageArtwork.BODY_KEY,"hatch");
+                    store.save(fixture.cars,fixture.events,fixture.selected,theme);
+                }
+                activity=launch(instrumentation,context);
+                assertVisible(instrumentation,activity,"Lada Kalina 2");
+                assertVisible(instrumentation,activity,"Условная иллюстрация · не фото модели");
+                screenshot(instrumentation,activity,output,
+                    "dark".equals(theme)?"09-kalina-2-dark.png":"10-kalina-2-light.png");
+                finish(instrumentation,activity);
+                activity=null;
+            }
         } finally {
             if (activity != null) finish(instrumentation, activity);
             try (GarageStore store = new GarageStore(context)) {
