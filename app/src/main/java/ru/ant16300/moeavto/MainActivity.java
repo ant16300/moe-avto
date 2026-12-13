@@ -105,8 +105,17 @@ public class MainActivity extends Activity {
   boolean changed=false;
   for(int i=0;i<cars.length();i++){
    JSONObject vehicle=cars.optJSONObject(i);
-   if(vehicle==null || vehicle.has(HeadlightPhoto.KEY))continue;
+   if(vehicle==null)continue;
    JSONObject credit=vehicle.optJSONObject(VehiclePhotos.CREDIT);
+   // Remove only catalog-supplied legacy images, never a user's own photo.
+   if(credit!=null && !"generated".equals(credit.optString("sourceType"))){
+    vehicle.remove(PhotoSupport.KEY);
+    vehicle.remove(HeadlightPhoto.KEY);
+    vehicle.remove(VehiclePhotos.CREDIT);
+    changed=true;
+    continue;
+   }
+   if(vehicle.has(HeadlightPhoto.KEY))continue;
    if(credit==null || credit.optBoolean("manualHeadlights") || !HeadlightPhoto.read(credit).isEmpty())continue;
    String saved=vehicle.optString(PhotoSupport.KEY);
    String id=credit.optString("id");

@@ -17,7 +17,7 @@ import java.util.*;
 
 final class VehiclePhotos {
     static final String CREDIT="photoCredit";
-    private static final String[] ROOTS={"vehicle-render-library","vehicle-photo-seed","vehicle-photo-library"};
+    private static final String[] ROOTS={"vehicle-render-library"};
     private VehiclePhotos(){}
 
     static List<JSONObject> load(Context context){
@@ -29,16 +29,10 @@ final class VehiclePhotos {
                     JSONObject e=list.optJSONObject(i);
                     if(e==null||!e.optString("file").matches("[A-Za-z0-9_-]+\\.(webp|jpg)")
                         ||e.optString("name").isEmpty())continue;
-                    boolean generated="vehicle-render-library".equals(root);
-                    if(generated){
-                        // Only reviewed, project-generated images belong in the new library.
-                        if(!"generated".equals(e.optString("sourceType"))
-                            ||!e.optBoolean("reviewed")||e.optString("generationMethod").isEmpty()
-                            ||e.optString("id").isEmpty()||e.optString("brand").isEmpty()
-                            ||HeadlightPhoto.read(e).isEmpty())continue;
-                    }else if(e.optString("author").isEmpty()
-                        ||!e.optString("source").startsWith("https://commons.wikimedia.org/wiki/File:")
-                        ||!e.optString("licenseUrl").startsWith("https://creativecommons.org/"))continue;
+                    if(!"generated".equals(e.optString("sourceType"))
+                        ||!e.optBoolean("reviewed")||e.optString("generationMethod").isEmpty()
+                        ||e.optString("id").isEmpty()||e.optString("brand").isEmpty()
+                        ||HeadlightPhoto.read(e).isEmpty())continue;
                     e.put("root",root);
                     entries.putIfAbsent(e.optString("id"),e);
                 }

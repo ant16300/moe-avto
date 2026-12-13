@@ -43,6 +43,7 @@ jobs:
             jq -e '.jobs | any(.name == "Verify update from published APK" and .conclusion == "success")'
           signed_sha="$(jq -r .head_sha <<< "$signed")"
           quality_sha="$(jq -r .head_sha <<< "$quality")"
+          [[ "$signed_sha" == "$GITHUB_SHA" && "$quality_sha" == "$GITHUB_SHA" ]]
           git diff --exit-code "$signed_sha" "$quality_sha" -- app/src/main app/build.gradle build.gradle settings.gradle gradle.properties
           draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish)"
           jq -e --arg sha "$signed_sha" '.isDraft and .targetCommitish == $sha' <<< "$draft"
