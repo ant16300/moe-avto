@@ -1,0 +1,29 @@
+name: CC BY photo source review
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'docs/photo-pair-candidates/cc-by-first-batch.tsv'
+      - 'scripts/commons_photo_license.py'
+      - 'scripts/test-commons-photo-license.py'
+      - '.github/workflows/cc-by-source-review.yml'
+permissions:
+  contents: read
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/test-commons-photo-license.py
+      - run: python -m pip install Pillow==11.3.0
+      - run: python scripts/stage-cc0-vehicle-candidates.py --input docs/photo-pair-candidates/cc-by-first-batch.tsv --out cc-by-review --allow-cc-by
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cc-by-sources-unapproved
+          path: cc-by-review/
+          retention-days: 7

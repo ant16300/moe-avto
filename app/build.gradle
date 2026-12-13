@@ -9,7 +9,14 @@ def releaseSigning = [
     keyPassword: System.getenv('MOE_AVTO_KEY_PASSWORD')
 ]
 
+// The model is opt-in and debug-only until its distribution rights are cleared.
+def photoSegmentationPilot = providers.gradleProperty('photoSegmentationPilot').orNull == 'true'
+
 android {
+    sourceSets {
+        debug.java.srcDir(photoSegmentationPilot ? 'src/segmentation/java' : 'src/noSegmentation/java')
+        release.java.srcDir('src/noSegmentation/java')
+    }
     namespace 'ru.ant16300.moeavto'
     compileSdk 35
 
@@ -54,6 +61,9 @@ dependencies {
 }
 
 dependencies {
+    if (photoSegmentationPilot) {
+        debugImplementation 'com.microsoft.onnxruntime:onnxruntime-android:1.22.0'
+    }
     implementation 'androidx.core:core:1.13.1'
     implementation 'androidx.exifinterface:exifinterface:1.3.7'
     implementation 'cz.adaptech.tesseract4android:tesseract4android:4.9.0'
@@ -68,40 +78,58 @@ if (providers.gradleProperty('ciUpgradeVersionCode').isPresent()) {
 }
 
 
-// Owner requires original generated vehicle artwork, not third-party photographs.
-// Keep debug migration/testing possible, but fail closed for a distributable APK.
+// No stock photo catalog in distributable APKs. Keep saved-photo compatibility
+// and test-only fixtures, but prevent retired stock resources from returning.
 tasks.register('verifyGeneratedVehicleArtwork') {
     doLast {
         def assets = file('src/main/assets')
-        def legacy = ['vehicle-photo-seed', 'vehicle-photo-library'].findAll { name ->
-            new File(assets, name).exists() &&
-                !fileTree(new File(assets, name)).matching { include '**/*.webp', '**/*.jpg', '**/*.jpeg', '**/*.png' }.isEmpty()
-        }
-        if (!legacy.isEmpty()) {
-            throw new GradleException("Third-party vehicle photo assets must be replaced before release: " + legacy.join(', '))
-        }
-        def manifest = new File(assets, 'vehicle-render-library/index.json')
-        if (!manifest.isFile()) {
-            throw new GradleException('Generated vehicle artwork catalog is not ready for release.')
-        }
-        def entries = new groovy.json.JsonSlurper().parse(manifest)
-        if (!(entries instanceof List) || entries.isEmpty() || entries.any { item ->
-            item.fixtureOnly == true ||
-            !(item.sourceType in ['generated', 'cc0', 'public-domain']) || item.reviewed != true ||
-            (item.sourceType != 'generated' && (item.rightsVerified != true ||
-                !item.rightsEvidence || !(item.sourceSha256 ==~ /[a-f0-9]{64}/) ||
-                !item.sourceUrl?.startsWith('https://') ||
-                item.licenseUrl != (item.sourceType == 'cc0' ?
-                    'https://creativecommons.org/publicdomain/zero/1.0/' :
-                    'https://creativecommons.org/publicdomain/mark/1.0/'))) ||
-            !item.generationMethod || !item.headlightRegions ||
-            !(item.file ==~ /[A-Za-z0-9_-]+\.(webp|jpg)/) ||
-            !new File(manifest.parentFile, item.file).isFile()
-        }) {
-            throw new GradleException('Generated artwork catalog contains missing or unreviewed assets.')
+        ['vehicle-photo-seed','vehicle-photo-library','vehicle-render-library'].each { name ->
+            def directory = new File(assets, name)
+            if (directory.exists()) {
+                def remaining = fileTree(directory).files.findAll { it.name != 'index.json' }
+                if (!remaining.isEmpty()) {
+                    throw new GradleException('Retired stock photo resources: ' + name)
+                }
+                def index = new File(directory, 'index.json')
+                if (index.exists() && new groovy.json.JsonSlurper().parse(index) != []) {
+                    throw new GradleException('Stock photo catalog must remain empty: ' + name)
+                }
+            }
         }
     }
 }
 tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
     dependsOn tasks.named('verifyGeneratedVehicleArtwork')
+}
+
+if (photoSegmentationPilot) {
+    tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+        doFirst { throw new GradleException('Segmentation review build: release prohibited') }
+    }
+}
+
+// Fail closed if experimental model binaries or runtime libraries are accidentally
+// copied into a distributable source set before their rights are reviewed.
+tasks.register('verifyReleaseModelIsolation') {
+    doLast {
+        def forbidden = fileTree('src') {
+            include 'main/**/*.onnx', 'main/**/*.ort', 'main/**/*.tflite',
+                    'main/**/*.pt', 'main/**/*.pth', 'main/**/*.safetensors',
+                    'release/**/*.onnx', 'release/**/*.ort', 'release/**/*.tflite',
+                    'release/**/*.pt', 'release/**/*.pth', 'release/**/*.safetensors',
+                    'main/**/libonnxruntime*.so', 'release/**/libonnxruntime*.so'
+        }.files
+        if (!forbidden.isEmpty()) {
+            throw new GradleException('Unapproved experimental model files in release sources: ' +
+                    forbidden.collect { it.name }.sort().join(', '))
+        }
+        def components = configurations.getByName('releaseRuntimeClasspath')
+            .incoming.resolutionResult.allComponents
+        if (components.any { it.moduleVersion?.group == 'com.microsoft.onnxruntime' }) {
+            throw new GradleException('Experimental ONNX Runtime must not enter the release classpath')
+        }
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    dependsOn tasks.named('verifyReleaseModelIsolation')
 }

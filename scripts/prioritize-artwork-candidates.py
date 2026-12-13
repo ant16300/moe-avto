@@ -7,6 +7,7 @@ import re
 from collections import defaultdict, Counter
 from pathlib import Path
 from urllib.parse import unquote, urlparse
+from artwork_source_hash import normalize_sha1
 
 def source_key(url):
     p = urlparse(url)
@@ -31,24 +32,46 @@ def score(row):
     score = 10
     if re.search(r"\bfront\b",title): score += 12
     if re.search(r"\b(white|silver|белый|серебристый)\b",combined): score += 8
-    if re.search(r"\b(front left|front right|three quarter|3/4)\b",combined): score += 5
+    # Head-on or shallow-angle images are better candidates for two visible
+    # headlights. This is a metadata hint, not an actual visibility check.
+    if re.search(r"\b(front view|front on|head on|straight on|прямо спереди)\b",title): score += 9
+    elif re.search(r"\b(front left|front right|three quarter|3/4)\b",combined): score += 3
+    if re.search(r"\b(rally|dakar|wrc|race car|racing|concept|prototype)\b",title): score -= 18
+    if re.search(r"\b(headlights on|lights on|night|illuminated headlights)\b",combined): score -= 12
     if re.search(r"\b(19\d{2}|20\d{2})\b",title): score += 2
     return score
 
 def select(rows, existing, limit):
     known = {source_key(r["source"]) for r in existing}
     seen_hashes = set()
+    for existing_row in existing:
+        if existing_row.get("sourceSha1"):
+            try:
+                seen_hashes.add(normalize_sha1(existing_row["sourceSha1"]))
+            except ValueError:
+                continue
     grouped = defaultdict(list)
+    ranked = []
     for row in rows:
         k = source_key(row.get("source",""))
         s = score(row)
-        digest = row.get("sourceSha1","").lower()
-        if s is None or k in known or not re.fullmatch(r"[a-f0-9]{40}|[0-9a-z]{1,31}",digest) or digest in seen_hashes:
+        try:
+            digest = normalize_sha1(row.get("sourceSha1", ""))
+        except ValueError:
+            continue
+        if s is None or k in known or digest in seen_hashes:
             continue
         model = row.get("model","").strip()
         if not model: continue
+        ranked.append((s, k, digest, model, row))
+    # Prefer the highest-scoring metadata record of duplicate bytes, not
+    # whichever Wikimedia query happened to return first.
+    ranked.sort(key=lambda t:(-t[0],t[1],t[3].casefold(),t[3],t[2]))
+    for s,k,digest,model,row in ranked:
+        if k in known or digest in seen_hashes:
+            continue
         known.add(k); seen_hashes.add(digest)
-        grouped[model].append((s, row))
+        grouped[model].append((s, dict(row, sourceSha1=digest)))
     for group in grouped.values():
         group.sort(key=lambda t:(-t[0],source_key(t[1]["source"])))
     # Round-robin across models, instead of filling the batch with one make.
@@ -79,12 +102,13 @@ def main():
     rows=select(data["candidates"],existing,args.limit)
     args.out.mkdir(parents=True,exist_ok=True)
     with (args.out/"priority-candidates.tsv").open("w",encoding="utf-8",newline="") as f:
-        fields=["status","model","observed_year","body","license_claim","source"]
+        fields=["status","model","observed_year","body","license_claim","source","sourceSha1"]
         writer=csv.DictWriter(f,fieldnames=fields,delimiter="\t",extrasaction="ignore")
         writer.writeheader();writer.writerows(rows)
     (args.out/"priority-review.json").write_text(json.dumps(rows,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps({"selected":len(rows),"models":len(set(r["model"] for r in rows)),
         "by_model":dict(Counter(r["model"] for r in rows)),"approved":0},ensure_ascii=False))
-    if not rows: raise SystemExit("No new front-view metadata candidates")
+    if not rows and data.get("errors"):
+        raise SystemExit("No new front-view metadata candidates; search errors occurred")
 
 if __name__=="__main__": main()

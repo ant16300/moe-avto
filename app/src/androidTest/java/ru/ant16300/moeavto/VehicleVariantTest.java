@@ -26,5 +26,7 @@ public final class VehicleVariantTest {
         assertFalse(VehiclePhotos.matchesVariant(e,car));
         car.put("year","2020");
         assertFalse(VehiclePhotos.matchesVariant(e.put("color","black"),car));
+        assertTrue(VehiclePhotos.matchesVariant(e.put("color","white"),car));
+        assertFalse(VehiclePhotos.matchesVariant(e.put("color","red"),car));
     }
 }

@@ -1,0 +1,27 @@
+name: Openverse photo leads (review only)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/discover-openverse-photos.py'
+      - 'scripts/test-discover-openverse-photos.py'
+      - '.github/workflows/openverse-photo-discovery.yml'
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/test-discover-openverse-photos.py
+      - run: python scripts/discover-openverse-photos.py docs/photo-pair-candidates/priority-variants.tsv openverse-review --known docs/vehicle-image-candidates.tsv docs/photo-pair-candidates/rejected.tsv docs/photo-pair-candidates/pilot-followup.tsv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: openverse-leads-unapproved
+          path: openverse-review/
+          retention-days: 7

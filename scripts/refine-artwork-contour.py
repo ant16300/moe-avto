@@ -38,11 +38,22 @@ def refine(image, mask, radius=12):
     result = cv2.resize(foreground.astype(np.uint8)*255,(w,h),interpolation=cv2.INTER_LINEAR)
     return Image.fromarray(result).filter(ImageFilter.GaussianBlur(.6))
 
+def inward_only(mask, updated):
+    """Never expand beyond the manually traced, feathered outline."""
+    if mask.size != updated.size or mask.mode != "L" or updated.mode != "L":
+        raise ValueError("Contour masks must be matching grayscale images")
+    baseline = mask.filter(ImageFilter.GaussianBlur(.6))
+    result = np.minimum(np.asarray(baseline), np.asarray(updated))
+    if not np.any(result == 255):
+        raise ValueError("Refinement removed solid foreground")
+    return Image.fromarray(result)
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("staged",type=Path)
     parser.add_argument("recipe",type=Path)
     parser.add_argument("output",type=Path)
+    parser.add_argument("--inward-only", action="store_true", help="Constrain correction to the original contour")
     args = parser.parse_args()
     if "assets" in args.output.resolve().parts:
         raise SystemExit("Review only: no APK assets")
@@ -61,12 +72,16 @@ def main():
     mask = Image.new("L",image.size)
     ImageDraw.Draw(mask).polygon([tuple(p) for p in r["outline"]],fill=255)
     updated = refine(image,mask)
+    if args.inward_only:
+        updated = inward_only(mask,updated)
     background = Image.new("RGB",image.size,"#20272b")
     background.paste(image,(0,0),updated)
     args.output.mkdir(parents=True,exist_ok=True)
     background.save(args.output/"preview.webp",quality=90)
     updated.save(args.output/"outline-mask.png")
     report = {"id":r["id"],"reviewed":False,"rightsVerified":False,
+              "inwardOnly":args.inward_only,
+              "added_outline_pixels":int(np.count_nonzero((np.asarray(updated)>127)&(np.asarray(mask.filter(ImageFilter.GaussianBlur(.6)))<=127))),
               "changed_outline_pixels":int(np.count_nonzero((np.asarray(updated)>127)!=(np.asarray(mask)>127))),
               "files":{name:hashlib.sha256((args.output/name).read_bytes()).hexdigest() for name in ("preview.webp","outline-mask.png")}}
     (args.output/"contour-review.json").write_text(json.dumps(report,indent=2),encoding="utf-8")

@@ -1,0 +1,86 @@
+name: ONNX Android distribution notice audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/model-license-evidence]
+    paths:
+      - '.github/workflows/onnx-android-license-audit.yml'
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Resolve exact dependency using the same Gradle configuration as Android
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p review
+          gradle -PphotoSegmentationPilot=true :app:dependencies --configuration debugRuntimeClasspath > review/dependencies.txt
+          gradle -PphotoSegmentationPilot=true :app:assembleDebug --stacktrace
+          cache="$HOME/.gradle/caches/modules-2/files-2.1/com.microsoft.onnxruntime/onnxruntime-android/1.22.0"
+          find "$cache" -type f -print
+          for suffix in aar pom; do
+            mapfile -t matches < <(find "$cache" -type f -name "onnxruntime-android-1.22.0.$suffix")
+            test "${#matches[@]}" -eq 1
+            cp "${matches[0]}" "onnxruntime-android-1.22.0.$suffix"
+          done
+          python3 - <<'PY'
+          import hashlib,json,zipfile,io,xml.etree.ElementTree as ET
+          from pathlib import Path
+          stem=Path("onnxruntime-android-1.22.0")
+          def read(suffix):
+              data=Path(str(stem)+"."+suffix).read_bytes()
+              return data,hashlib.sha256(data).hexdigest()
+          aar,aar_hash=read("aar")
+          pom,pom_hash=read("pom")
+          ns={"m":"http://maven.apache.org/POM/4.0.0"}
+          project=ET.fromstring(pom)
+          def nodes(path,fields):
+              return [{k:x.findtext("m:"+k,default="",namespaces=ns) for k in fields}
+                      for x in project.findall(path,ns)]
+          licenses=nodes("m:licenses/m:license",["name","url","distribution"])
+          deps=nodes("m:dependencies/m:dependency",["groupId","artifactId","version","scope","optional"])
+          out=Path("review")
+          entries=[]
+          notices=[]
+          def inspect(z, prefix=""):
+              for item in z.infolist():
+                  name=item.filename
+                  entries.append({"path":prefix+name,"bytes":item.file_size})
+                  if item.is_dir():continue
+                  basename=name.rsplit("/",1)[-1].lower()
+                  if any(word in basename for word in ("license","licence","notice","copyright","copying")) and not basename.endswith(".class") and item.file_size<2000000:
+                      data=z.read(item)
+                      if b"\0" in data:continue
+                      destination=out/("notice-"+str(len(notices))+".txt")
+                      destination.write_bytes(data)
+                      notices.append({"path":prefix+name,"file":destination.name,"sha256":hashlib.sha256(data).hexdigest(),"bytes":len(data)})
+                  if name.endswith(".jar") and not prefix and item.file_size<50000000:
+                      with zipfile.ZipFile(io.BytesIO(z.read(item))) as jar:inspect(jar,name+"!/")
+          with zipfile.ZipFile(io.BytesIO(aar)) as z:inspect(z)
+          report={"coordinate":"com.microsoft.onnxruntime:onnxruntime-android:1.22.0",
+                  "aarSha256":aar_hash,"pomSha256":pom_hash,"resolvedViaActualGradleConfiguration":True,
+                  "pomLicenses":licenses,"pomDependencies":deps,"archiveEntries":entries,
+                  "embeddedNoticeFiles":notices,
+                  "upstreamNoticeSha256":hashlib.sha256(Path("docs/model-license-evidence/ONNXRuntime-1.22.0-ThirdPartyNotices.txt").read_bytes()).hexdigest(),
+                  "releaseApproved":False,
+                  "limitation":"Hashes identify resolved Gradle files; they do not prove model rights or all obligations of packaged native dependencies."}
+          (out/"report.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps({k:v for k,v in report.items() if k!="archiveEntries"},indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: onnx-android-license-inventory
+          path: review/
+          retention-days: 7

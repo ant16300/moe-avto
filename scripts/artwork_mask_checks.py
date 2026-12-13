@@ -1,6 +1,6 @@
 """Shared release and review mask rules. Coordinates follow Android HeadlightPhoto."""
 import math
-from PIL import ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 def pixel_box(region, size):
     w, h = size
@@ -31,3 +31,49 @@ def check_paint_mask(mask, size, regions):
     for region in regions:
         if mask.crop(pixel_box(region,size)).getextrema()[1] != 0:
             raise ValueError("Paint mask overlaps protected headlight region")
+
+def protected_polygons(size, polygons):
+    """Rasterize explicit non-paint geometry as a hard, independent exclusion mask."""
+    protected = Image.new("L", size)
+    draw = ImageDraw.Draw(protected)
+    for polygon in polygons:
+        if len(polygon) < 3:
+            raise ValueError("Invalid protected polygon")
+        draw.polygon([tuple(point) for point in polygon], fill=255)
+    return protected
+
+def protect_details(mask, protected):
+    if mask.mode != "L" or protected.mode != "L" or mask.size != protected.size:
+        raise ValueError("Protected details must match grayscale paint mask")
+    return ImageChops.multiply(mask, ImageChops.invert(protected))
+
+def check_protected_details(mask, protected):
+    if mask.mode != "L" or protected.mode != "L" or mask.size != protected.size:
+        raise ValueError("Protected details must match grayscale paint mask")
+    if ImageChops.multiply(mask, protected).getextrema()[1] != 0:
+        raise ValueError("Paint mask overlaps protected vehicle details")
+
+def check_release_cutout(image, mask, regions, vehicle_type):
+    """Check technical release requirements; visual and rights review remain separate."""
+    if image.format != "WEBP" or image.mode != "RGBA":
+        raise ValueError("Release artwork must be transparent WebP")
+    alpha = image.getchannel("A")
+    if alpha.getextrema() != (0,255):
+        raise ValueError("Artwork needs transparent background and solid foreground")
+    if any(alpha.getpixel(point) != 0 for point in
+           ((0,0),(image.width-1,0),(0,image.height-1),(image.width-1,image.height-1))):
+        raise ValueError("Artwork must have transparent corners")
+    check_paint_mask(mask, image.size, regions)
+    if ImageChops.subtract(mask, alpha).getextrema()[1] != 0:
+        raise ValueError("Paint extends beyond vehicle alpha")
+    if vehicle_type in ("passenger","lightCommercial","commercial") and len(regions) < 2:
+        raise ValueError("Road vehicle needs two separate visible headlight regions")
+    boxes = []
+    for region in regions:
+        box = pixel_box(region, image.size)
+        if alpha.crop(box).getextrema()[1] != 255:
+            raise ValueError("Headlight region lacks solid foreground")
+        for l,t,r,b in boxes:
+            if max(l,box[0]) < min(r,box[2]) and max(t,box[1]) < min(b,box[3]):
+                raise ValueError("Headlight regions overlap")
+        boxes.append(box)

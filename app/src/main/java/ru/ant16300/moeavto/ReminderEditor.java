@@ -81,7 +81,7 @@ final class ReminderEditor {
         }));dialog.show();
     }
 
-    private void actions(int index) {
+    void actions(int index) {
         JSONObject note = activity.notebook.optJSONObject(index);
         String[] items = note.optBoolean("completed")
                 ? new String[]{"Редактировать", "Удалить"}

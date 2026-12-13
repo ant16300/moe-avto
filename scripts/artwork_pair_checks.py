@@ -1,0 +1,55 @@
+"""One original white image per exact variant; no recoloring or paint masks."""
+from collections import defaultdict
+
+IDENTITY=("brand","model","generation","phase","market","bodyType","yearFrom","yearTo","vehicleType")
+
+CONTENT_CHECKS=("singleVehicle","noPeople","noVisiblePlateText","cleanBackground",
+                "completeVehicle","correctIdentity","correctColor","headlightsChecked","lightDarkChecked")
+
+def check_content_review(entry):
+    review=entry.get("contentReview")
+    if (not isinstance(review,dict) or not entry.get("sha256") or
+        review.get("sha256")!=entry["sha256"] or
+        any(review.get(key) is not True for key in CONTENT_CHECKS)):
+        raise ValueError("Missing or failed final image content review: "+str(entry.get("id","unknown")))
+
+def check_pairs(entries):
+    variants=set()
+    identities=set()
+    images=set()
+    originals=set()
+    for e in entries:
+        if e.get("color")!="white" or "paintMask" in e or not e.get("variantId"):
+            raise ValueError("Invalid white-only photo entry")
+        check_content_review(e)
+        identity=tuple(e.get(k) for k in IDENTITY)
+        if e["variantId"] in variants or identity in identities:
+            raise ValueError("Duplicate exact vehicle variant")
+        if e["sha256"] in images:
+            raise ValueError("Reused final image")
+        original=e.get("sourceSha256")
+        if original and original in originals:
+            raise ValueError("Reused original source")
+        variants.add(e["variantId"])
+        identities.add(identity)
+        images.add(e["sha256"])
+        if original:originals.add(original)
+
+def check_photo(image, regions, vehicle_type):
+    from artwork_mask_checks import pixel_box
+    if image.format!="WEBP" or image.mode!="RGBA":
+        raise ValueError("Transparent WebP required")
+    alpha=image.getchannel("A")
+    if alpha.getextrema()!=(0,255) or any(alpha.getpixel(p)!=0 for p in ((0,0),(image.width-1,0),(0,image.height-1),(image.width-1,image.height-1))):
+        raise ValueError("Transparent background required")
+    minimum=2 if vehicle_type in ("passenger","lightCommercial","commercial") else 1
+    if not minimum<=len(regions)<=6:
+        raise ValueError("Insufficient visible headlights")
+    boxes=[]
+    for region in regions:
+        box=pixel_box(region,image.size)
+        if alpha.crop(box).getextrema()[0]<250:
+            raise ValueError("Headlight rectangle extends outside nearly opaque vehicle pixels")
+        if any(max(l,box[0])<min(r,box[2]) and max(t,box[1])<min(b,box[3]) for l,t,r,b in boxes):
+            raise ValueError("Overlapping headlights")
+        boxes.append(box)

@@ -22,6 +22,7 @@ import org.json.JSONObject;
 
 public final class ReminderReceiver extends BroadcastReceiver {
     private static final String CHANNEL = "vehicle_reminders";
+    static final String OPEN_REMINDER = "ru.ant16300.moeavto.OPEN_REMINDER";
     private static final String ACTION = "ru.ant16300.moeavto.REMINDER_CHECK";
     private static final ExecutorService TASKS = Executors.newSingleThreadExecutor();
 
@@ -103,13 +104,18 @@ public final class ReminderReceiver extends BroadcastReceiver {
         }
     }
 
+    static Intent notificationIntent(Context context,String carId,String reminderId) {
+        android.net.Uri target=new android.net.Uri.Builder().scheme("moeavto").authority("reminder")
+                .appendPath(carId).appendPath(reminderId).build();
+        return new Intent(context,MainActivity.class).setAction(OPEN_REMINDER).setData(target)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    }
+
     private static void notify(Context context, NotificationManager manager,
             JSONObject car, JSONObject note, String summary) {
         manager.createNotificationChannel(new NotificationChannel(
                 CHANNEL, "Напоминания об автомобиле", NotificationManager.IMPORTANCE_DEFAULT));
-        Intent view = new Intent(context, MainActivity.class)
-                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra("reminder_screen", true);
+        Intent view = notificationIntent(context,car.optString("id"),note.optString("id"));
         PendingIntent tap = PendingIntent.getActivity(context, 2, view,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification notification = new Notification.Builder(context, CHANNEL)

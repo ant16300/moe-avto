@@ -1,0 +1,165 @@
+name: Offline photo segmentation Android pilot
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/artwork-source-integrity
+    paths:
+      - '.github/workflows/personal-photo-android-pilot.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-cutout-pilot-unapproved
+          run-id: 49111521869
+          github-token: ${{ github.token }}
+          path: photo-samples
+      - name: Prepare test-only model and exact sample
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/androidTest/assets/segmentation-pilot
+          out=app/src/androidTest/assets/segmentation-pilot
+          curl --fail --location --proto '=https' --proto-redir '=https' --max-filesize 6000000 --max-time 120 --retry 2 -o "$out/u2netp.onnx" https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx
+          echo "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8  $out/u2netp.onnx" | sha256sum --check
+          python - <<'PY'
+          import hashlib,json,shutil
+          from pathlib import Path
+          root=Path("photo-samples/sources")
+          rows=json.loads((root/"review.json").read_text())
+          matches=[r for r in rows if r.get("sourceSha256")=="be91c22f8dcff706cfc952c6360383ec0c197f747470f02a16fd3073b6d260ad" and r.get("status")=="staged_unreviewed"]
+          assert len(matches)==1
+          row=matches[0]
+          name=row["preview"]
+          assert Path(name).name==name
+          source=root/name
+          assert hashlib.sha256(source.read_bytes()).hexdigest()==row["previewSha256"]
+          shutil.copyfile(source,"app/src/androidTest/assets/segmentation-pilot/car.webp")
+          PY
+          cat >> app/build.gradle <<'EOF'
+
+          dependencies {
+              androidTestImplementation 'com.microsoft.onnxruntime:onnxruntime-android:1.22.0'
+          }
+          EOF
+          cat > app/src/androidTest/java/ru/ant16300/moeavto/PersonalPhotoInferencePilotTest.java <<'JAVA'
+          package ru.ant16300.moeavto;
+
+          import android.graphics.Bitmap;
+          import android.graphics.BitmapFactory;
+          import android.graphics.Color;
+          import android.os.SystemClock;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import ai.onnxruntime.*;
+          import java.io.InputStream;
+          import java.io.ByteArrayOutputStream;
+          import java.nio.FloatBuffer;
+          import java.util.Collections;
+          import org.junit.Test;
+          import static org.junit.Assert.*;
+
+          public final class PersonalPhotoInferencePilotTest {
+              @Test public void actualModelOnAndroidCpu() throws Exception {
+                  android.content.Context test=InstrumentationRegistry.getInstrumentation().getContext();
+                  byte[] model;
+                  try(InputStream in=test.getAssets().open("segmentation-pilot/u2netp.onnx");
+                      ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                      byte[] buf=new byte[8192];
+                      for(int n;(n=in.read(buf))!=-1;)out.write(buf,0,n);
+                      model=out.toByteArray();
+                  }
+                  Bitmap image;
+                  try(InputStream in=test.getAssets().open("segmentation-pilot/car.webp")){
+                      image=BitmapFactory.decodeStream(in);
+                  }
+                  assertNotNull(image);
+                  Bitmap cut=null;
+                  long start=SystemClock.elapsedRealtime();
+                  OrtEnvironment env=OrtEnvironment.getEnvironment();
+                  try(OrtSession.SessionOptions options=new OrtSession.SessionOptions()){
+                      options.setIntraOpNumThreads(2);
+                      options.setInterOpNumThreads(1);
+                      try(OrtSession session=env.createSession(model,options);
+                          OnnxTensor tensor=OnnxTensor.createTensor(env,PersonalPhotoMask.input(image),new long[]{1,3,320,320})){
+                          String input=session.getInputNames().iterator().next();
+                          String output=session.getOutputNames().iterator().next();
+                          long inferenceStart=SystemClock.elapsedRealtime();
+                          try(OrtSession.Result result=session.run(Collections.singletonMap(input,tensor),Collections.singleton(output))){
+                              Object value=result.get(0).getValue();
+                              assertTrue(value instanceof float[][][][]);
+                              float[][][][] raw=(float[][][][])value;
+                              assertEquals(1,raw.length);assertEquals(1,raw[0].length);
+                              assertEquals(320,raw[0][0].length);
+                              float[] mask=new float[320*320];
+                              for(int y=0;y<320;y++){
+                                  assertEquals(320,raw[0][0][y].length);
+                                  System.arraycopy(raw[0][0][y],0,mask,y*320,320);
+                              }
+                              long inferenceMs=SystemClock.elapsedRealtime()-inferenceStart;
+                              cut=PersonalPhotoMask.apply(image,mask);
+                              assertNotSame(image,cut);
+                              assertFalse(image.isRecycled());
+                              assertEquals(image.getWidth(),cut.getWidth());
+                              int opaque=0,clear=0,total=cut.getWidth()*cut.getHeight();
+                              int[] pixels=new int[total];
+                              cut.getPixels(pixels,0,cut.getWidth(),0,0,cut.getWidth(),cut.getHeight());
+                              for(int p:pixels){if(Color.alpha(p)>=240)opaque++;if(Color.alpha(p)<=15)clear++;}
+                              assertTrue(opaque>total/10);assertTrue(clear>total/10);
+                              android.util.Log.i("PhotoSegmentationPilot","inferenceMs="+inferenceMs+" totalMs="+(SystemClock.elapsedRealtime()-start)+" opaque="+opaque+" clear="+clear+" pixels="+total);
+                              android.content.Context target=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                              java.io.File dir=target.getFilesDir();
+                              assertTrue(dir.isDirectory()||dir.mkdirs());
+                              java.io.File file=new java.io.File(dir,"pilot-cutout.png");
+                              try(java.io.FileOutputStream out=new java.io.FileOutputStream(file)){assertTrue(cut.compress(Bitmap.CompressFormat.PNG,100,out));}
+                          }
+                      }
+                  }finally{if(cut!=null)cut.recycle();image.recycle();}
+              }
+          }
+          JAVA
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb shell cmd connectivity airplane-mode enable
+            adb shell svc wifi disable
+            adb shell svc data disable
+            gradle :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            mkdir -p pilot-report
+            adb shell am instrument -w -e class ru.ant16300.moeavto.PersonalPhotoInferencePilotTest ru.ant16300.moeavto.test/androidx.test.runner.AndroidJUnitRunner | tee pilot-report/instrumentation.txt
+            adb logcat -d -s PhotoSegmentationPilot:I > pilot-report/timing.txt
+            grep -Fq 'OK (1 test)' pilot-report/instrumentation.txt
+            adb exec-out run-as ru.ant16300.moeavto cat files/pilot-cutout.png > pilot-report/pilot-cutout.png
+            test -s pilot-report/pilot-cutout.png
+            adb shell dumpsys meminfo ru.ant16300.moeavto > pilot-report/memory-after.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-photo-segmentation-pilot-review-only
+          path: |
+            pilot-report/
+            app/build/reports/androidTests/connected/
+          retention-days: 7

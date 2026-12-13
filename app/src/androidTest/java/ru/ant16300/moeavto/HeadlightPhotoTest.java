@@ -5,6 +5,42 @@ import org.junit.Test;
 import java.util.Arrays;
 import static org.junit.Assert.*;
 public final class HeadlightPhotoTest {
+ @Test public void shadowOnlyForTransparentCutoutAndDoesNotMutateSource(){
+  android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(120,80,android.graphics.Bitmap.Config.ARGB_8888);
+  try{
+   image.eraseColor(android.graphics.Color.WHITE);
+   assertNull(HeadlightPhoto.transparentBounds(image));
+   image.eraseColor(android.graphics.Color.TRANSPARENT);
+   assertNull(HeadlightPhoto.transparentBounds(image));
+   android.graphics.Paint paint=new android.graphics.Paint();
+   paint.setColor(android.graphics.Color.WHITE);
+   new android.graphics.Canvas(image).drawRect(24,16,96,64,paint);
+   RectF bounds=HeadlightPhoto.transparentBounds(image);
+   assertNotNull(bounds);
+   assertEquals(.2f,bounds.left,.001f);
+   assertEquals(.2f,bounds.top,.001f);
+   assertEquals(.8f,bounds.right,.001f);
+   assertEquals(.8f,bounds.bottom,.001f);
+   assertEquals(android.graphics.Color.TRANSPARENT,image.getPixel(0,0));
+   assertEquals(android.graphics.Color.WHITE,image.getPixel(60,40));
+  }finally{image.recycle();}
+ }
+ @Test public void fullSizeCutoutBoundsPreserveGeometry(){
+  android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(1440,960,android.graphics.Bitmap.Config.ARGB_8888);
+  try{
+   android.graphics.Paint paint=new android.graphics.Paint();
+   paint.setColor(0xff87919a);
+   new android.graphics.Canvas(image).drawRect(144,144,1296,792,paint);
+   RectF bounds=HeadlightPhoto.transparentBounds(image);
+   assertNotNull(bounds);
+   assertEquals(.1f,bounds.left,.007f);
+   assertEquals(.15f,bounds.top,.011f);
+   assertEquals(.9f,bounds.right,.007f);
+   assertEquals(.825f,bounds.bottom,.011f);
+   assertEquals(0,image.getPixel(0,0));
+   assertEquals(0xff87919a,image.getPixel(720,480));
+  }finally{image.recycle();}
+ }
  @Test public void regionsRoundTrip() throws Exception {
   JSONObject car=new JSONObject();
   car.put(HeadlightPhoto.KEY,HeadlightPhoto.encode(Arrays.asList(
@@ -32,6 +68,71 @@ public final class HeadlightPhotoTest {
    above=v>.8f;
   }
   assertEquals(2,peaks);assertEquals(0f,HeadlightPhoto.intensity(0),0f);assertEquals(0f,HeadlightPhoto.intensity(1),0f);
+ }
+ @Test public void glowChangesOnlyCalibratedHeadlightPixels(){
+  android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(200,100,android.graphics.Bitmap.Config.ARGB_8888);
+  final int background=0xff203040;
+  RectF[] lamps={new RectF(20,35,60,48),new RectF(140,32,175,45)};
+  android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+  try{
+   for(float phase:new float[]{0f,.18f,.43f,.68f,.95f,1f}){
+    image.eraseColor(background);
+    android.graphics.Canvas canvas=new android.graphics.Canvas(image);
+    float intensity=HeadlightPhoto.intensity(phase);
+    for(RectF lamp:lamps)HeadlightPhoto.illuminate(canvas,lamp,paint,intensity);
+    int[] changes=new int[lamps.length];
+    for(int y=0;y<image.getHeight();y++)for(int x=0;x<image.getWidth();x++){
+     if(image.getPixel(x,y)==background)continue;
+     int lamp=-1;
+     for(int i=0;i<lamps.length;i++)if(lamps[i].contains(x+.5f,y+.5f))lamp=i;
+     assertTrue("Pixel outside calibrated optics changed",lamp>=0);
+     changes[lamp]++;
+    }
+    for(int changed:changes){
+     if(intensity>0)assertTrue("Each visible lamp must illuminate",changed>0);
+     else assertEquals(0,changed);
+    }
+   }
+  }finally{image.recycle();}
+ }
+ @Test public void calibratedWhitePhotoBothLampsFlashOnActualPhoto() throws Exception {
+  // Always verify real-photo rendering, even with no stock catalog in the APK.
+  // This calibrated test-only fixture checks the renderer, not AI detection.
+  for(JSONObject entry:java.util.Collections.singletonList(LegacyPhotoFixture.credit())){
+   byte[] bytes=android.util.Base64.decode(LegacyPhotoFixture.encoded(),android.util.Base64.NO_WRAP);
+   android.graphics.Bitmap original=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+   assertNotNull(original);
+   int w=original.getWidth(),h=original.getHeight();
+   java.util.List<RectF> lamps=new java.util.ArrayList<>();
+   for(RectF r:HeadlightPhoto.read(entry))lamps.add(HeadlightPhoto.map(r,new RectF(0,0,w,h)));
+   assertEquals(2,lamps.size());
+   int[] baseline=new int[w*h],pixels=new int[w*h];
+   original.getPixels(baseline,0,w,0,0,w,h);
+   android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+   try{
+    for(float phase:new float[]{0f,.18f,.43f,.68f,.95f,1f}){
+     android.graphics.Bitmap frame=original.copy(android.graphics.Bitmap.Config.ARGB_8888,true);
+     try{
+      float glow=HeadlightPhoto.intensity(phase);
+      android.graphics.Canvas canvas=new android.graphics.Canvas(frame);
+      for(RectF lamp:lamps)HeadlightPhoto.illuminate(canvas,lamp,paint,glow);
+      frame.getPixels(pixels,0,w,0,0,w,h);
+      int[] changed=new int[2];
+      for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+       int i=y*w+x;if(pixels[i]==baseline[i])continue;
+       int match=-1;
+       for(int k=0;k<2;k++){
+        RectF r=lamps.get(k);
+        if(x>=Math.floor(r.left)&&x<Math.ceil(r.right)&&y>=Math.floor(r.top)&&y<Math.ceil(r.bottom))match=k;
+       }
+       assertTrue("Unexpected pixel change outside calibrated lamp",match>=0);
+       changed[match]++;
+      }
+      for(int n:changed)if(glow>0)assertTrue("Actual lamp must visibly change",n>0);else assertEquals(0,n);
+     }finally{frame.recycle();}
+    }
+   }finally{original.recycle();}
+  }
  }
  @Test public void actualOfflineCatalogLoads(){
   android.content.Context context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();

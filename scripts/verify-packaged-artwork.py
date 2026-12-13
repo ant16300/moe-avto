@@ -3,8 +3,12 @@
 import argparse
 import hashlib
 import json
+import re
+from urllib.parse import urlparse
 from pathlib import Path
 from zipfile import ZipFile
+from artwork_pair_checks import check_pairs
+from artwork_rights import check_rights
 
 PREFIX = "assets/vehicle-render-library/"
 LEGACY = ("assets/vehicle-photo-seed/", "assets/vehicle-photo-library/")
@@ -16,13 +20,14 @@ def verify(apk, root, allow_empty=False):
         raise ValueError("No approved artwork for release")
     expected = {"index.json": hashlib.sha256(index).hexdigest()}
     for entry in entries:
+        if entry.get("fixtureOnly"):
+            raise ValueError("Debug fixture in production artwork")
         if entry.get("reviewed") is not True:
             raise ValueError("Unreviewed artwork")
+        check_rights(entry)
         resources = [entry]
         if "paintMask" in entry:
-            if entry["paintMask"].get("reviewed") is not True:
-                raise ValueError("Unreviewed paint mask")
-            resources.append(entry["paintMask"])
+            raise ValueError("Paint masks forbidden in independent photo catalog")
         for resource in resources:
             filename = resource["file"]
             if Path(filename).name != filename or filename in expected:
@@ -30,6 +35,7 @@ def verify(apk, root, allow_empty=False):
             expected[filename] = resource["sha256"]
             if hashlib.sha256((root / filename).read_bytes()).hexdigest() != expected[filename]:
                 raise ValueError("Source resource hash mismatch: " + filename)
+    check_pairs(entries)
     with ZipFile(apk) as archive:
         names = archive.namelist()
         if any(name.startswith(LEGACY) for name in names):

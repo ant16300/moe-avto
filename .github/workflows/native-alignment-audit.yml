@@ -1,0 +1,47 @@
+name: Native alignment regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/native-alignment-audit]
+    paths: ['ci/check-native-alignment.py', 'ci/check-apk.sh', '.github/workflows/native-alignment-audit.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Test native checker rejects 4 KiB aligned synthetic ELF
+        run: |
+          python3 - <<'PY'
+          import struct,zipfile
+          for name,alignment in [('good',16384),('bad',4096)]:
+              header=bytearray(64)
+              header[:6]=b'\x7fELF\x02\x01'
+              struct.pack_into('<Q',header,32,64)
+              struct.pack_into('<HH',header,54,56,1)
+              ph=struct.pack('<IIQQQQQQ',1,5,0,0,0,120,120,alignment)
+              with zipfile.ZipFile(name+'.apk','w') as archive:
+                  archive.writestr('lib/arm64-v8a/libsynthetic.so',header+ph)
+          PY
+          python3 ci/check-native-alignment.py good.apk
+          if python3 ci/check-native-alignment.py bad.apk > bad.log 2>&1; then
+            echo '4 KiB ELF incorrectly accepted'; exit 1
+          fi
+          grep -F 'incompatible PT_LOAD alignment 4096' bad.log
+      - name: Verify ordinary APK
+        run: |
+          gradle :app:assembleDebug --stacktrace
+          bash ci/check-apk.sh app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify experimental ONNX runtime APK separately
+        run: |
+          gradle -PphotoSegmentationPilot=true :app:assembleDebug --stacktrace
+          bash ci/check-apk.sh app/build/outputs/apk/debug/app-debug.apk

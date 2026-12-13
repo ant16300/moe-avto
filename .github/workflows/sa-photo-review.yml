@@ -1,0 +1,32 @@
+name: ShareAlike photo feasibility review
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/discover-sa-review.py'
+      - '.github/workflows/sa-photo-review.yml'
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/test-commons-photo-license.py
+      - run: python scripts/discover-sa-review.py docs/photo-pair-candidates/cc-by-author-variants.tsv sa-review --rejected docs/photo-pair-candidates/rejected.tsv
+      - name: Stage separately for feasibility review only
+        run: |
+          if [ "$(wc -l < sa-review/candidates.tsv)" -gt 1 ]; then
+            python -m pip install Pillow==11.3.0
+            python scripts/stage-cc0-vehicle-candidates.py --input sa-review/candidates.tsv --out sa-review/sources --allow-cc-by-sa-review
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sharealike-review-only
+          path: sa-review/
+          retention-days: 7

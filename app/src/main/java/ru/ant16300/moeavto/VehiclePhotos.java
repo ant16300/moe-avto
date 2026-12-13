@@ -19,7 +19,7 @@ final class VehiclePhotos {
     static final String CREDIT="photoCredit";
     private static final String[] ROOTS={"vehicle-render-library"};
     private VehiclePhotos(){}
-    private static final String[][] ALIASES={{"фольксваген","volkswagen"},{"фольцваген","volkswagen"},{"бмв","bmw"},{"мерседес бенц","mercedes benz"},{"мерседес","mercedes"},{"ауди","audi"},{"шкода","skoda"},{"киа","kia"},{"хендай","hyundai"},{"хёндай","hyundai"},{"хундай","hyundai"},{"хавал","haval"},{"рено","renault"},{"ниссан","nissan"},{"митсубиси","mitsubishi"},{"митсубиши","mitsubishi"},{"шевроле","chevrolet"},{"форд","ford"},{"мазда","mazda"},{"хонда","honda"},{"субару","subaru"},{"сузуки","suzuki"},{"опель","opel"},{"пежо","peugeot"},{"ситроен","citroen"},{"ситроэн","citroen"},{"вольво","volvo"},{"лексус","lexus"},{"чери тигго","chery tiggo"},{"чери","chery"},{"гольф","golf"},{"тигуан","tiguan"},{"поло","polo"},{"солярис","solaris"},{"рио","rio"},{"дастер","duster"},{"логан","logan"},{"октавия","octavia"},{"фокус","focus"},{"мондео","mondeo"},{"фиеста","fiesta"},{"транзит","transit"},{"сивик","civic"},{"цивик","civic"},{"аккорд","accord"},{"кашкай","qashqai"},{"джук","juke"},{"аутлендер","outlander"},{"лансер","lancer"},{"рапид","rapid"},{"суперб","superb"},{"круз","cruze"},{"авео","aveo"},{"лачетти","lacetti"},{"каптива","captiva"},{"сид","ceed"},{"церато","cerato"},{"серато","cerato"},{"спортейдж","sportage"},{"соренто","sorento"},{"селтос","seltos"},{"эльантра","elantra"},{"элантра","elantra"},{"соната","sonata"},{"туссан","tucson"},{"туcсан","tucson"},{"гетц","getz"},{"санта фе","santa fe"},{"рав4","rav4"},{"ленд крузер","land cruiser"},{"ланд крузер","land cruiser"},{"хайлюкс","hilux"},{"пассат","passat"},{"джетта","jetta"},{"туарег","touareg"},{"дачия","dacia"},{"бид","byd"},{"джип","jeep"},{"ленд ровер","land rover"}};
+    private static final String[][] ALIASES={{"фольксваген","volkswagen"},{"фольцваген","volkswagen"},{"бмв","bmw"},{"мерседес бенц","mercedes benz"},{"мерседес","mercedes"},{"ауди","audi"},{"шкода","skoda"},{"киа","kia"},{"хендай","hyundai"},{"хёндай","hyundai"},{"хундай","hyundai"},{"хавал","haval"},{"рено","renault"},{"ниссан","nissan"},{"митсубиси","mitsubishi"},{"митсубиши","mitsubishi"},{"шевроле","chevrolet"},{"форд","ford"},{"мазда","mazda"},{"хонда","honda"},{"субару","subaru"},{"сузуки","suzuki"},{"опель","opel"},{"пежо","peugeot"},{"ситроен","citroen"},{"ситроэн","citroen"},{"вольво","volvo"},{"лексус","lexus"},{"чери тигго","chery tiggo"},{"чери","chery"},{"гольф","golf"},{"тигуан","tiguan"},{"поло","polo"},{"солярис","solaris"},{"рио","rio"},{"дастер","duster"},{"логан","logan"},{"октавия","octavia"},{"фокус","focus"},{"мондео","mondeo"},{"фиеста","fiesta"},{"транзит","transit"},{"сивик","civic"},{"цивик","civic"},{"аккорд","accord"},{"кашкай","qashqai"},{"джук","juke"},{"аутлендер","outlander"},{"лансер","lancer"},{"рапид","rapid"},{"суперб","superb"},{"круз","cruze"},{"авео","aveo"},{"лачетти","lacetti"},{"каптива","captiva"},{"сид","ceed"},{"церато","cerato"},{"серато","cerato"},{"спортейдж","sportage"},{"соренто","sorento"},{"селтос","seltos"},{"эльантра","elantra"},{"элантра","elantra"},{"соната","sonata"},{"туссан","tucson"},{"туcсан","tucson"},{"гетц","getz"},{"санта фе","santa fe"},{"рав4","rav4"},{"ленд крузер","land cruiser"},{"ланд крузер","land cruiser"},{"хайлюкс","hilux"},{"пассат","passat"},{"джетта","jetta"},{"туарег","touareg"},{"дачия","dacia"},{"бид","byd"},{"джип","jeep"},{"ленд ровер","land rover"},{"кодиак","kodiaq"},{"фабия","fabia"},{"альмера","almera"},{"паджеро","pajero"},{"аурис","auris"},{"авенсис","avensis"},{"ярис","yaris"},{"оптима","optima"},{"кулрей","coolray"},{"кулрэй","coolray"},{"каптур","kaptur"},{"аркана","arkana"},{"меган","megane"},{"нива","niva"},{"приора","priora"},{"ларгус","largus"},{"самара","samara"},{"икс рей","xray"},{"икс трейл","x trail"},{"крета","creta"},{"к5","k5"},{"кросс","cross"}};
     private static final String[][] BASE_ALIASES={
         {"лада","lada"},{"ваз","lada"},{"калина","kalina"},{"веста","vesta"},{"гранта","granta"},
         {"джили","geely"},{"монджаро","monjaro"},{"монжаро","monjaro"},{"тойота","toyota"},
@@ -171,13 +171,16 @@ final class VehiclePhotos {
     private static final class IndexedPhoto {
         final JSONObject entry;
         final String label,name;
-        final int year;
+        final int yearFrom,yearTo;
         IndexedPhoto(JSONObject entry){
             this.entry=entry;
             name=normalize(entry.optString("name"));
-            label=" "+normalize(entry.optString("name")+" "+entry.optString("brand")+" "+entry.optString("aliases")+" "+entry.optString("generation")+" "+entry.optString("bodyType")+" "+entry.optString("phase")+" "+entry.optString("market"))+" ";
+            label=" "+normalize(entry.optString("name")+" "+entry.optString("brand")+" "+entry.optString("model")+" "+entry.optString("aliases")+" "+entry.optString("modelAliases")+" "+entry.optString("generation")+" "+entry.optString("bodyType")+" "+entry.optString("phase")+" "+entry.optString("market"))+" ";
             String y=entry.optString("year");
-            year=y.matches("[0-9]{4}")?Integer.parseInt(y):-1;
+            int legacy=y.matches("[0-9]{4}")?Integer.parseInt(y):-1;
+            int from=entry.optInt("yearFrom",legacy),to=entry.optInt("yearTo",legacy);
+            yearFrom=from>=1886&&to>=from?from:-1;
+            yearTo=yearFrom>=0?to:-1;
         }
     }
 
@@ -202,9 +205,9 @@ final class VehiclePhotos {
             found.sort(Comparator.comparingInt((IndexedPhoto row)->row.name.equals(q)?0:1)
                 .thenComparingInt(row->{
                     if(target<0)return 0;
-                    if(row.year<0)return 10000;
-                    int delta=target-row.year;
-                    return delta>=0?delta:5000-delta;
+                    if(row.yearFrom<0)return 10000;
+                    if(target>=row.yearFrom&&target<=row.yearTo)return 0;
+                    return 1+(target<row.yearFrom?row.yearFrom-target:target-row.yearTo);
                 }));
             for(IndexedPhoto row:found)result.add(row.entry);
             return result;
@@ -246,12 +249,22 @@ final class VehiclePhotos {
         if(entry==null)return false;
         String source=entry.optString("sourceType");
         if("generated".equals(source))return true;
-        if(!"cc0".equals(source)&&!"public-domain".equals(source))return false;
+        if(!"cc0".equals(source)&&!"public-domain".equals(source)&&!"cc-by".equals(source))return false;
         if(!entry.optBoolean("rightsVerified") ||
             !entry.optString("sourceSha256").matches("[a-f0-9]{64}") ||
             !entry.optString("sourceUrl").startsWith("https://") ||
             entry.optString("rightsEvidence").trim().isEmpty())return false;
         String license=entry.optString("licenseUrl");
+        if("cc-by".equals(source)){
+            if(!"https://creativecommons.org/licenses/by/4.0/".equals(license)||
+                !"CC BY 4.0".equals(entry.optString("license"))||
+                !Boolean.TRUE.equals(entry.opt("thirdPartyRightsReviewed")))return false;
+            for(String key:new String[]{"author","title","changes","attributionEvidence"})
+                if(!(entry.opt(key) instanceof String)||entry.optString(key).trim().isEmpty())return false;
+            for(String key:new String[]{"copyrightNotice","attributionNotice","disclaimerNotice","priorChanges"})
+                if(entry.has(key)&&!(entry.opt(key) instanceof String))return false;
+            return true;
+        }
         return "cc0".equals(source)
             ? "https://creativecommons.org/publicdomain/zero/1.0/".equals(license)
             : "https://creativecommons.org/publicdomain/mark/1.0/".equals(license);
@@ -301,227 +314,55 @@ final class VehiclePhotos {
     }
 
     // Never overwrite a personal photo or silently assume the generation.
-    static void offer(MainActivity activity,JSONObject car){
-        if(car.has(PhotoSupport.KEY))return;
-        List<JSONObject> matches=variantsFor(load(activity),car);
-        // A make alone is not a model: never interrupt data entry with a
-        // broad, potentially misleading photo suggestion.
-        String query=normalize(car.optString("name"));
-        if(matches.isEmpty() || matches.stream().anyMatch(e->query.equals(normalize(e.optString("brand")))))return;
-        new AlertDialog.Builder(activity).setTitle("Фото автомобиля")
-            .setMessage("Найдены фотографии вашей модели: "+matches.size()+". Проверьте кузов и поколение.")
-            .setPositiveButton("Выбрать фото",(dialog,which)->choose(activity,car))
-            .setNeutralButton("Своё фото",(dialog,which)->activity.pickPhoto("car",car.optString("id")))
-            .setNegativeButton("Позже",null).show();
-    }
-
-    static void choose(MainActivity activity,JSONObject car){
-        List<JSONObject> candidates=variantsFor(load(activity),car);
-        SuggestionIndex<JSONObject> index=new SuggestionIndex<>(candidates,e->
-            e.optString("brand")+" "+e.optString("model")+" "+e.optString("name")+" "+
-            e.optString("generation")+" "+e.optString("bodyType")+" "+e.optString("phase")+" "+
-            e.optString("market")+" "+e.optString("modelAliases"));
-        LinearLayout form=activity.fields();
-        activity.text(form,"Подходящие варианты: "+car.optString("name")+" · "+
-            (car.optString("year").isEmpty()?"год не указан":car.optString("year"))+
-            (car.optString("bodyType").isEmpty()?"":" · "+car.optString("bodyType")),14,activity.secondaryColor(),false);
-        EditText search=activity.field(form,"Уточнить поколение или кузов",false);
-        ListView list=new ListView(activity);
-        List<JSONObject> visible=new ArrayList<>();
-        ArtworkAdapter adapter=new ArtworkAdapter(activity,visible);
-        list.setAdapter(adapter);
-        form.addView(list,new LinearLayout.LayoutParams(-1,activity.dp(250)));
-        TextView status=activity.text(form,"",13,activity.secondaryColor(),false);
-        Button ownPhoto=new Button(activity);
-        ownPhoto.setText("Добавить своё фото");
-        form.addView(ownPhoto);
-        Runnable filter=()->{
-            String query=search.getText().toString().trim();
-            visible.clear();visible.addAll(query.isEmpty()?candidates:index.find(query,80));
-            adapter.notifyDataSetChanged();
-            status.setText(visible.isEmpty()?(car.optString("year").isEmpty()?
-                "Укажите год выпуска в карточке автомобиля или добавьте своё фото.":
-                "Точного изображения пока нет. Проверьте модель, год и кузов или добавьте своё фото."):
-                "Найдено: "+visible.size()+" · выберите точный вариант.");
-        };
-        search.addTextChangedListener(new TextWatcher(){
-            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-            public void onTextChanged(CharSequence s,int start,int before,int count){filter.run();}
-            public void afterTextChanged(Editable s){}
-        });
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Фотографии автомобилей")
-            .setView(form).setNegativeButton("Отмена",null).create();
-        ownPhoto.setOnClickListener(v->{dialog.dismiss();activity.pickPhoto("car",car.optString("id"));});
-        list.setOnItemClickListener((parent,v,pos,id)->{
-            if(pos<visible.size()){JSONObject entry=visible.get(pos);dialog.dismiss();preview(activity,car,entry);}
-        });
-        filter.run();dialog.show();
-    }
-
-    private static final class ArtworkAdapter extends BaseAdapter {
-        private final MainActivity activity;
-        private final List<JSONObject> entries;
-        private final android.util.LruCache<String,Bitmap> thumbnails=new android.util.LruCache<String,Bitmap>(4*1024*1024){
-            @Override protected int sizeOf(String key,Bitmap image){return image.getAllocationByteCount();}
-        };
-        ArtworkAdapter(MainActivity activity,List<JSONObject> entries){this.activity=activity;this.entries=entries;}
-        public int getCount(){return entries.size();}
-        public JSONObject getItem(int position){return entries.get(position);}
-        public long getItemId(int position){return position;}
-        private Bitmap thumbnail(JSONObject e){
-            String key=e.optString("id");
-            Bitmap cached=thumbnails.get(key);
-            if(cached!=null)return cached;
-            try{
-                byte[] bytes=read(activity,e.optString("root")+"/"+e.optString("file"),360*1024);
-                BitmapFactory.Options options=new BitmapFactory.Options();
-                options.inJustDecodeBounds=true;
-                BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
-                if(options.outWidth<=0||options.outHeight<=0||options.outWidth>1440||options.outHeight>1440)return null;
-                int sample=1;
-                while(Math.max(options.outWidth,options.outHeight)/sample>320)sample*=2;
-                options.inJustDecodeBounds=false;
-                options.inSampleSize=sample;
-                Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
-                if(bitmap!=null)thumbnails.put(key,bitmap);
-                return bitmap;
-            }catch(IOException|RuntimeException error){return null;}
-        }
-        @Override public android.view.View getView(int position,android.view.View recycled,android.view.ViewGroup parent){
-            LinearLayout row;
-            if(recycled instanceof LinearLayout)row=(LinearLayout)recycled;
-            else{
-                row=new LinearLayout(activity);
-                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                row.setPadding(activity.dp(4),activity.dp(6),activity.dp(4),activity.dp(6));
-                ImageView thumb=new ImageView(activity);
-                thumb.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                row.addView(thumb,new LinearLayout.LayoutParams(activity.dp(100),activity.dp(70)));
-                TextView label=new TextView(activity);
-                label.setTextColor(activity.foregroundColor());label.setTextSize(14);
-                label.setPadding(activity.dp(10),0,0,0);
-                row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-            }
-            JSONObject entry=getItem(position);
-            ((ImageView)row.getChildAt(0)).setImageBitmap(thumbnail(entry));
-            ((TextView)row.getChildAt(1)).setText(variantLabel(entry));
-            return row;
-        }
-    }
-
-    private static void preview(MainActivity activity,JSONObject car,JSONObject entry){
-        byte[] bytes;
-        try{bytes=read(activity,entry.optString("root")+"/"+entry.optString("file"),360*1024);}
-        catch(IOException e){Toast.makeText(activity,"Фото недоступно",Toast.LENGTH_LONG).show();return;}
-        Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
-        if(bitmap==null||bitmap.getWidth()>1440||bitmap.getHeight()>1440){
-            if(bitmap!=null)bitmap.recycle();
-            Toast.makeText(activity,"Фото не удалось открыть",Toast.LENGTH_LONG).show();return;
-        }
-        LinearLayout form=activity.fields();
-        List<android.graphics.RectF> regions=HeadlightPhoto.read(entry);
-        HeadlightPhoto image=new HeadlightPhoto(activity,bitmap,regions,false);
-        image.setContentDescription(entry.optString("name"));form.addView(image,new LinearLayout.LayoutParams(-1,activity.dp(210)));
-        final byte[] mask=VehiclePaint.loadMask(activity,entry);
-        final Bitmap[] shown={bitmap};
-        final String[] selectedPhoto={Base64.encodeToString(bytes,Base64.NO_WRAP)};
-        final int[] selectedColor={0};
-        Spinner colors=null;
-        if(mask!=null){
-            activity.text(form,"Цвет кузова",14,activity.secondaryColor(),false);
-            colors=new Spinner(activity);
-            colors.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,VehiclePaint.NAMES));
-            form.addView(colors);
-        }
-        if(!regions.isEmpty()){
-            Button previewLights=new Button(activity);
-            previewLights.setText("Проверить мигание фар");
-            previewLights.setEnabled(android.animation.ValueAnimator.areAnimatorsEnabled());
-            previewLights.setOnClickListener(v->image.preview());
-            form.addView(previewLights);
-        }else{
-            activity.text(form,"Автоматическая разметка фар пока отсутствует. Её можно настроить позже.",13,activity.secondaryColor(),false);
-        }
-        activity.text(form,variantLabel(entry),14,activity.secondaryColor(),false);
-        activity.text(form,"Подтвердите соответствие кузова, поколения и рестайлинга.",15,activity.foregroundColor(),true);
-        if(!approvedSource(entry)){
-            TextView credit=activity.text(form,"Сведения об изображении",12,activity.secondaryColor(),false);
-            credit.setOnClickListener(v->showCredit(activity,entry));
-        }
-        ScrollView scroll=new ScrollView(activity);scroll.addView(form);
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(entry.optString("name")).setView(scroll)
-            .setNegativeButton("Назад",(d,i)->choose(activity,car))
-            .setPositiveButton("Использовать фото",(d,i)->{
-                try{
-                    JSONObject chosen=new JSONObject(entry.toString());
-                    chosen.put("selectedColor",VehiclePaint.IDS[selectedColor[0]]);
-                    activity.applyCatalogPhoto(car,chosen,selectedPhoto[0]);
-                }catch(JSONException error){
-                    Toast.makeText(activity,"Не удалось выбрать изображение",Toast.LENGTH_LONG).show();
-                }
-            }).create();
-        dialog.setOnDismissListener(d->{
-            if(shown[0]!=bitmap)shown[0].recycle();
-            bitmap.recycle();
-        });
-        dialog.show();
-        if(colors!=null){
-            final Spinner selector=colors;
-            selector.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
-                public void onNothingSelected(android.widget.AdapterView<?> parent){}
-                public void onItemSelected(android.widget.AdapterView<?> parent,android.view.View v,int pos,long id){
-                    if(!dialog.isShowing()||pos==selectedColor[0])return;
-                    if(pos==0){
-                        Bitmap old=shown[0];shown[0]=bitmap;
-                        image.replaceBitmap(bitmap);
-                        if(old!=bitmap)old.recycle();
-                        selectedColor[0]=0;
-                        selectedPhoto[0]=Base64.encodeToString(bytes,Base64.NO_WRAP);
-                        return;
-                    }
-                    selector.setEnabled(false);
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-                    new Thread(()->{
-                        Bitmap painted=null;
-                        String encoded=null;
-                        try{
-                            painted=VehiclePaint.render(bytes,mask,pos);
-                            encoded=PhotoSupport.encode(painted);
-                        }catch(IOException|RuntimeException error){
-                            if(painted!=null)painted.recycle();
-                            painted=null;
-                        }
-                        final Bitmap ready=painted;
-                        final String data=encoded;
-                        activity.runOnUiThread(()->{
-                            if(activity.isDestroyed()||!dialog.isShowing()){
-                                if(ready!=null)ready.recycle();
-                                return;
-                            }
-                            if(ready==null){
-                                selector.setSelection(selectedColor[0]);
-                                selector.setEnabled(false);
-                                Toast.makeText(activity,"Маска окраски недоступна",Toast.LENGTH_LONG).show();
-                            }else{
-                                Bitmap old=shown[0];shown[0]=ready;image.replaceBitmap(ready);
-                                if(old!=bitmap)old.recycle();
-                                selectedColor[0]=pos;selectedPhoto[0]=data;
-                                selector.setEnabled(true);
-                            }
-                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-                        });
-                    },"recolor-vehicle").start();
-                }
-            });
-        }
-    }
-
-    private static String creditText(JSONObject e){
+    static String creditText(JSONObject e){
         if("generated".equals(e.optString("sourceType")))
             return e.optString("name")+"\nИзображение создано специально для приложения. Не является фотографией конкретного экземпляра автомобиля.";
-        return e.optString("title")+"\nАвтор: "+e.optString("author")+"\n"+e.optString("license")+" · "+e.optString("licenseUrl")
-            +"\nИсточник: "+e.optString("source")+"\nИзменения: "+e.optString("changes","Уменьшение размера; возможна визуальная подсветка фар.")
+        String details=e.optString("title",e.optString("name"))+"\nАвтор: "+e.optString("author")+"\n"+e.optString("license")+" · "+e.optString("licenseUrl")
+            +"\nИсточник: "+e.optString("sourceUrl",e.optString("source"))+"\nИзменения: "+e.optString("changes","Уменьшение размера; возможна визуальная подсветка фар.")
             +"\nФото из каталога, не фото конкретного экземпляра автомобиля.";
+        for(String key:new String[]{"copyrightNotice","attributionNotice","disclaimerNotice","priorChanges"}){
+            String notice=e.optString(key,"").trim();
+            if(!notice.isEmpty())details+="\n"+notice;
+        }
+        return details;
+    }
+
+    static List<JSONObject> sourceCredits(List<JSONObject> catalog,JSONArray cars){
+        Map<String,JSONObject> credits=new LinkedHashMap<>();
+        List<JSONObject> all=new ArrayList<>(catalog);
+        for(int i=0;i<cars.length();i++){
+            JSONObject car=cars.optJSONObject(i);
+            if(car!=null&&car.has(PhotoSupport.KEY)){
+                JSONObject credit=car.optJSONObject(CREDIT);
+                if(credit!=null)all.add(credit);
+            }
+        }
+        for(JSONObject e:all){
+            if(e.optBoolean("fixtureOnly")||"generated".equals(e.optString("sourceType"))||!approvedSource(e))continue;
+            String key=e.optString("sourceSha256")+"|"+e.optString("sha256")+"|"+creditText(e);
+            credits.putIfAbsent(key,e);
+        }
+        List<JSONObject> result=new ArrayList<>(credits.values());
+        result.sort(Comparator.comparing(e->e.optString("name",e.optString("title")),String.CASE_INSENSITIVE_ORDER));
+        return result;
+    }
+
+    static void showSources(MainActivity activity,JSONArray cars){
+        List<JSONObject> credits=sourceCredits(java.util.Collections.emptyList(),cars);
+        if(credits.isEmpty()){
+            new AlertDialog.Builder(activity).setTitle("Источники изображений")
+                .setMessage("Личные фотографии хранятся на устройстве. Сведений об источниках ранее сохранённых изображений нет.")
+                .setPositiveButton("Закрыть",null).show();
+            return;
+        }
+        String[] labels=new String[credits.size()];
+        for(int i=0;i<labels.length;i++){
+            JSONObject e=credits.get(i);
+            labels[i]=e.optString("name",e.optString("title"))+" · "+("black".equals(e.optString("color"))?"Чёрный":"Белый")
+                +"\n"+e.optString("author","")+" · "+e.optString("license","");
+        }
+        new AlertDialog.Builder(activity).setTitle("Источники изображений").setItems(labels,(dialog,i)->showCredit(activity,credits.get(i)))
+            .setPositiveButton("Закрыть",null).show();
     }
 
     static void showCredit(Context context,JSONObject entry){

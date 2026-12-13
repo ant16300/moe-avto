@@ -120,9 +120,12 @@ final class GarageArtwork extends View {
         c.save();
         c.translate((getWidth() - 284f * scale) / 2f, (getHeight() - 106f * scale) / 2f);
         c.scale(scale, scale);
-        paint.setColor(dark ? 0xff172732 : 0xffbfd4d5);
-        c.drawOval(9, 87, 275, 101, paint);
-        int color = profile == 0 ? 0xff668689 : 0xff8ea9ba;
+        paint.setShader(new android.graphics.RadialGradient(142,94,1f,
+            new int[]{dark?0x99101820:0x66526970,0x00000000},
+            null,Shader.TileMode.CLAMP));
+        c.save();c.translate(142,94);c.scale(137,9);c.translate(-142,-94);
+        c.drawCircle(142,94,1f,paint);c.restore();paint.setShader(null);
+        int color = 0xffc1cbd2;
         Path body = new Path();
         Path glass = new Path();
         if (profile == 7) {
@@ -144,6 +147,25 @@ final class GarageArtwork extends View {
                 body.lineTo(13, 46); body.lineTo(34, 20); body.lineTo(93, 20);
                 body.lineTo(93, 9); body.lineTo(253, 9); body.lineTo(263, 79);
                 glass.moveTo(27, 47); glass.lineTo(45, 25); glass.lineTo(80, 25); glass.lineTo(80, 47);
+            } else if (profile==10||profile==11||profile==16) {
+                // Taller body, shorter overhangs, pronounced hood and larger
+                // wheel arches distinguish an original SUV illustration.
+                boolean boxy=profile==11;
+                body.lineTo(12,53);
+                body.quadTo(13,44,28,42);
+                body.lineTo(62,40);
+                body.quadTo(77,boxy?8:12,113,boxy?8:12);
+                body.lineTo(boxy?229:215,boxy?8:12);
+                body.quadTo(239,boxy?9:14,251,boxy?26:33);
+                body.lineTo(268,43);
+                body.quadTo(275,50,275,68);
+                body.lineTo(270,78);
+                body.lineTo(19,78);
+                glass.moveTo(67,40);
+                glass.quadTo(85,boxy?13:17,113,boxy?13:17);
+                glass.lineTo(boxy?227:214,boxy?13:17);
+                glass.quadTo(232,boxy?14:19,244,36);
+                glass.lineTo(67,40);
             } else {
                 float roof=profile==14?35:profile==11||profile==18?9:profile==13?13:profile==3?20:profile==10||profile==16?17:profile==12?19:profile==2||profile==15?30:25;
                 float back=profile==12?155:profile==11||profile==18?246:profile==13?235:profile==3||profile==4||profile==10||profile==16?210:profile==9||profile==15?202:profile==2?170:181;
@@ -164,20 +186,50 @@ final class GarageArtwork extends View {
                 else glass.quadTo(back+8,roof+4,rear-8,45);
             }
             body.lineTo(19, 82); body.close(); glass.close();
-            paint.setShader(new LinearGradient(0, 20, 0, 85, 0xffbfd0dc, color, Shader.TileMode.CLAMP));
+            paint.setShader(new LinearGradient(0, 12, 0, 85,
+                new int[]{0xffffffff,0xfff1f5f7,0xffdce4e9,0xffaebdc6,0xff778b97},
+                new float[]{0f,.35f,.59f,.83f,1f}, Shader.TileMode.CLAMP));
             c.drawPath(body, paint);
             paint.setShader(null);
-            paint.setColor(0xff263c49);
+            c.save();c.clipPath(body);
+            // Lower body shading and the reflected shoulder line belong to
+            // the original drawing; they do not represent a particular make.
+            paint.setShader(new LinearGradient(0,60,0,84,
+                new int[]{0x00ffffff,0x3394a8b5,0x66485e6a},null,Shader.TileMode.CLAMP));
+            c.drawRect(10,60,278,85,paint);
+            paint.setShader(null);
+            paint.setColor(0x99ffffff);paint.setStrokeWidth(1.25f);
+            c.drawLine(18,55,269,55,paint);
+            c.restore();
+            paint.setShader(new LinearGradient(0,12,0,47,
+                new int[]{0xff829da9,0xff46616e,0xff203742},
+                null,Shader.TileMode.CLAMP));
             c.drawPath(glass, paint);
+            paint.setShader(null);
             if (profile != 6) {
-                paint.setColor(0xffb8ccd4); paint.setStrokeWidth(3);
-                c.drawLine(139, profile == 11 || profile == 18 ? 13 : profile == 13 ? 17 : profile == 10 || profile == 16 ? 21 : profile == 3 ? 24 : 34, 136, 45, paint);
+                c.save();c.clipPath(glass);
+                paint.setColor(0xff263b46);paint.setStrokeWidth(4);
+                c.drawLine(139,8,136,47,paint);
+                if(profile!=14&&profile!=12){
+                    paint.setStrokeWidth(2.5f);c.drawLine(201,8,197,47,paint);
+                }
+                paint.setColor(0x35ffffff);paint.setStrokeWidth(2);
+                c.drawLine(62,43,123,12,paint);
+                c.restore();
                 // Body crease, handles and rocker give the outline a more car-like appearance.
-                paint.setColor(0xff637b89);paint.setStrokeWidth(1.3f);
+                if(isTallUtility()){
+                    c.save();c.clipPath(body);
+                    paint.setColor(0xff455762);
+                    c.drawRect(10,73,276,83,paint);
+                    paint.setColor(0xffadbbc3);
+                    c.drawRect(84,74,198,76,paint);
+                    c.restore();
+                }
+                paint.setColor(0xff9aaab4);paint.setStrokeWidth(1.0f);
                 c.drawLine(48,65,247,65,paint);
                 c.drawLine(139,46,139,73,paint);
                 if(profile!=14&&profile!=12)c.drawLine(194,46,194,73,paint);
-                paint.setColor(0xffc7d7e0);paint.setStrokeWidth(2.2f);
+                paint.setColor(0xff8799a6);paint.setStrokeWidth(2.0f);
                 c.drawLine(126,54,137,54,paint);
                 if(profile!=14)c.drawLine(181,54,192,54,paint);
                 paint.setColor(0xff293c47);
@@ -195,7 +247,17 @@ final class GarageArtwork extends View {
                 paint.setColor(0xffb33e3d);
                 c.drawRoundRect(250, 56, 270, 61, 2, 2, paint);
             }
-            wheel(c, 60, 79); wheel(c, 223, 79);
+            c.save();c.clipPath(body);
+            paint.setColor(0xff536873);
+            float wheelY=isTallUtility()?77:79;
+            float archRadius=isTallUtility()?24:20;
+            c.drawCircle(60,wheelY,archRadius,paint);c.drawCircle(223,wheelY,archRadius,paint);
+            c.restore();
+            if(isTallUtility()){
+                largeWheel(c,60,wheelY);largeWheel(c,223,wheelY);
+            }else{
+                wheel(c,60,wheelY);wheel(c,223,wheelY);
+            }
         }
         // Illustrative lights on the drawing, not claimed as the real model geometry.
         if (hasLamps()) {
@@ -215,6 +277,14 @@ final class GarageArtwork extends View {
             }
         }
         c.restore();
+    }
+
+    private boolean isTallUtility(){return profile==10||profile==11||profile==16;}
+    private void largeWheel(Canvas canvas,float x,float y){
+        canvas.save();
+        canvas.scale(1.21f,1.21f,x,y);
+        wheel(canvas,x,y);
+        canvas.restore();
     }
 
     private float lampY(){return profile==5||profile==16||profile==11||profile==12?49:profile==10?51:56;}
@@ -241,11 +311,19 @@ final class GarageArtwork extends View {
     }
 
     private void wheel(Canvas canvas, float x, float y) {
-        paint.setColor(0xff152027);
-        canvas.drawCircle(x, y, 17, paint);
-        paint.setColor(0xff9eafb9);
-        canvas.drawCircle(x, y, 10, paint);
-        paint.setColor(0xff405966);
-        canvas.drawCircle(x, y, 6, paint);
+        paint.setShader(new LinearGradient(x,y-17,x,y+17,
+            new int[]{0xff41525d,0xff152027,0xff0a131a},null,Shader.TileMode.CLAMP));
+        canvas.drawCircle(x,y,17,paint);
+        paint.setShader(null);
+        paint.setColor(0xff6d818d);canvas.drawCircle(x,y,12,paint);
+        paint.setColor(0xff263942);canvas.drawCircle(x,y,10.5f,paint);
+        paint.setColor(0xffc7d4da);paint.setStrokeWidth(2.1f);
+        for(int i=0;i<5;i++){
+            double angle=i*Math.PI*2/5-Math.PI/2;
+            canvas.drawLine(x+(float)Math.cos(angle)*3,y+(float)Math.sin(angle)*3,
+                x+(float)Math.cos(angle)*9,y+(float)Math.sin(angle)*9,paint);
+        }
+        paint.setColor(0xff9fb0b9);canvas.drawCircle(x,y,3.8f,paint);
+        paint.setColor(0xff3e5560);canvas.drawCircle(x,y,1.9f,paint);
     }
 }

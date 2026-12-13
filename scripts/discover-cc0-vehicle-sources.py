@@ -69,6 +69,8 @@ if __name__=="__main__":
         parser.error("Use a batch of 1–40 queries with nonnegative offset")
     with args.input.open(encoding="utf-8") as source:
         rows=list(csv.DictReader(source,delimiter="\t"))[args.offset:args.offset+args.limit]
+    if not rows:
+        parser.error("Query offset is outside the priority list")
     args.out.mkdir(parents=True,exist_ok=True)
     results, errors, seen = [], [], set()
     for row in rows:
@@ -104,10 +106,10 @@ if __name__=="__main__":
             errors.append({"brand":brand,"model":model,"error":str(error)})
             print(f"{brand} {model}: {error}",flush=True)
         time.sleep(1)
-    (args.out/"discovery.json").write_text(json.dumps({"queries":len(rows),"candidates":results,"errors":errors},ensure_ascii=False,indent=2),encoding="utf-8")
+    (args.out/"discovery.json").write_text(json.dumps({"offset":args.offset,"queries":len(rows),"candidates":results,"errors":errors},ensure_ascii=False,indent=2),encoding="utf-8")
     with (args.out/"candidates.tsv").open("w",encoding="utf-8",newline="") as out:
         writer=csv.DictWriter(out,fieldnames=["status","model","observed_year","body","license_claim","source"],delimiter="\t",extrasaction="ignore")
         writer.writeheader();writer.writerows(results)
     print(f"Discovered {len(results)} unreviewed sources from {len(rows)} queries; errors: {len(errors)}.")
-    if not results:
-        raise SystemExit("No usable CC0 candidates discovered")
+    if not results and errors:
+        raise SystemExit("No usable CC0 candidates discovered; search errors occurred")

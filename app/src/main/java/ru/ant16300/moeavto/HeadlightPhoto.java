@@ -23,6 +23,12 @@ final class HeadlightPhoto extends View {
     private RectF pending;
     private float startX, startY, glow;
     private ValueAnimator animator;
+    private RectF cutoutBounds;
+    private boolean presentationEnabled;
+    private final Paint shadowPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Shader floorShadow=new RadialGradient(0,0,1,
+        new int[]{0x66000000,0x22000000,0x00000000},
+        new float[]{0f,.55f,1f},Shader.TileMode.CLAMP);
 
     HeadlightPhoto(Context context, Bitmap bitmap, List<RectF> regions, boolean editing) {
         super(context);
@@ -36,6 +42,7 @@ final class HeadlightPhoto extends View {
         if(replacement==null||replacement.isRecycled())return;
         if(animator!=null)animator.cancel();
         glow=0;bitmap=replacement;
+        cutoutBounds=presentationEnabled?transparentBounds(bitmap):null;
         image.set(fit(getWidth(),getHeight(),bitmap.getWidth(),bitmap.getHeight()));
         invalidate();
     }
@@ -96,13 +103,47 @@ final class HeadlightPhoto extends View {
             ((GarageArtwork)v).flash();
         } else if(v instanceof HeadlightPhoto && !((HeadlightPhoto)v).regions.isEmpty()) {
             ((HeadlightPhoto)v).flash();
-        } else {
-            // No reliable headlight geometry: acknowledge selection without inventing lights.
-            ValueAnimator neutral=ValueAnimator.ofFloat(0f,1f);
-            neutral.setDuration(1100);neutral.addUpdateListener(a->v.setAlpha(1f-.10f*intensity((Float)a.getAnimatedValue())));
-            neutral.start();
         }
+        // No calibrated optics: leave the picture still.
     }
+    void enablePresentation(){
+        presentationEnabled=true;
+        cutoutBounds=transparentBounds(bitmap);
+        invalidate();
+    }
+
+    // Only a genuinely transparent cutout gets a floor shadow. Original
+    // photographs retain their rectangle and are never artificially masked.
+    static RectF transparentBounds(Bitmap source){
+        if(!source.hasAlpha())return null;
+        int w=source.getWidth(),h=source.getHeight(),step=Math.max(1,Math.max(w,h)/160);
+        int left=w,top=h,right=-1,bottom=-1,clear=0,total=0;
+        // Read a sampled row at once rather than crossing JNI for every pixel.
+        int[] row=new int[w];
+        for(int y=0;y<h;y+=step){
+            source.getPixels(row,0,w,0,y,w,1);
+            for(int x=0;x<w;x+=step){
+                int a=Color.alpha(row[x]);total++;
+                if(a<=8)clear++;
+                if(a>=128){left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
+            }
+        }
+        if(clear<total*.05f||right<=left||bottom<=top)return null;
+        return new RectF(left/(float)w,top/(float)h,
+            Math.min(w,right+step)/(float)w,Math.min(h,bottom+step)/(float)h);
+    }
+
+    /** Short arrival movement, independent of the two calibrated lamp pulses. */
+    void present(){
+        if(!ValueAnimator.areAnimatorsEnabled())return;
+        animate().cancel();
+        setTranslationY(6*getResources().getDisplayMetrics().density);
+        setScaleX(.97f);setScaleY(.97f);setAlpha(.82f);
+        animate().translationY(0).scaleX(1).scaleY(1).alpha(1)
+            .setDuration(320).setInterpolator(new android.view.animation.DecelerateInterpolator())
+            .withEndAction(()->{if(isAttachedToWindow()&&!regions.isEmpty()&&ValueAnimator.areAnimatorsEnabled())flash();}).start();
+    }
+
     private void flash() {
         if(animator!=null) animator.cancel();
         animator=ValueAnimator.ofFloat(0f,1f);
@@ -118,13 +159,22 @@ final class HeadlightPhoto extends View {
         super.onDraw(c);
         if(bitmap.isRecycled()) return;
         paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);
+        if(cutoutBounds!=null){
+            RectF car=map(cutoutBounds,image);
+            float rx=car.width()*.48f,ry=Math.min(image.height()*.055f,car.height()*.10f);
+            if(rx>0&&ry>0){
+                c.save();c.clipRect(image);c.translate(car.centerX(),car.bottom-ry*.25f);c.scale(rx,ry);
+                shadowPaint.setShader(floorShadow);
+                c.drawCircle(0,0,1,shadowPaint);shadowPaint.setShader(null);c.restore();
+            }
+        }
         c.drawBitmap(bitmap,null,image,paint);
         c.save();c.clipRect(image);
         if(editing && glow<=0) {
             for(RectF r:regions) outline(c,r);
             if(pending!=null) outline(c,pending);
         } else if(glow>0) {
-            for(RectF r:regions) illuminate(c,map(r,image));
+            for(RectF r:regions) illuminate(c,map(r,image),paint,glow);
         }
         c.restore();
     }
@@ -134,11 +184,15 @@ final class HeadlightPhoto extends View {
         paint.setColor(0xff78ffbc);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(3);
         c.drawRect(target,paint);paint.setStyle(Paint.Style.FILL);
     }
-    private void illuminate(Canvas c,RectF r) {
-        // Follow the aspect ratio of the reviewed lamp, rather than painting
-        // a broad circle across the bonnet on slim modern headlights.
-        float rx=r.width()*.72f, ry=r.height()*.82f;
+    static void illuminate(Canvas c,RectF r,Paint paint,float glow) {
+        // Keep the soft highlight strictly within the calibrated lens rectangle.
+        // Clipping also covers the core and protects adjacent bodywork.
+        if(glow<=0)return;
+        glow=Math.min(1f,glow);
+        float rx=r.width()*.50f, ry=r.height()*.50f;
         if(rx<=0||ry<=0)return;
+        c.save();
+        c.clipRect(r);
         c.save();
         c.translate(r.centerX(),r.centerY());
         c.scale(rx,ry);
@@ -151,6 +205,7 @@ final class HeadlightPhoto extends View {
         // Keep the photo's original lamp details visible through the core.
         paint.setColor(0xfffff8eb);paint.setAlpha(Math.round(glow*95));
         c.drawOval(r,paint);paint.setAlpha(255);
+        c.restore();
     }
     @Override public boolean onTouchEvent(MotionEvent e) {
         if(!editing)return super.onTouchEvent(e);
@@ -178,9 +233,17 @@ final class HeadlightPhoto extends View {
     }
     @Override public boolean performClick(){super.performClick();return true;}
     void preview(){if(!regions.isEmpty()&&ValueAnimator.areAnimatorsEnabled())flash();}
+    void undoRegion(){
+        if(animator!=null)animator.cancel();
+        glow=0;pending=null;
+        if(!regions.isEmpty())regions.remove(regions.size()-1);
+        invalidate();
+    }
     void clearRegions(){if(animator!=null)animator.cancel();glow=0;regions.clear();pending=null;invalidate();}
     @Override protected void onDetachedFromWindow(){
         if(animator!=null){animator.cancel();animator=null;}
-        glow=0;animate().cancel();super.onDetachedFromWindow();
+        glow=0;animate().withEndAction(null).cancel();
+        setTranslationY(0);setScaleX(1);setScaleY(1);setAlpha(1);
+        super.onDetachedFromWindow();
     }
 }

@@ -1,0 +1,82 @@
+name: AI cutout pilot (review only)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/batch-photo-cutouts.py'
+      - 'scripts/photo_mask_cache.py'
+      - 'scripts/test-photo-mask-cache.py'
+      - 'scripts/photo_object_screen.py'
+      - 'scripts/photo_plate_screen.py'
+      - 'scripts/test-photo-plate-screen.py'
+      - 'scripts/test-photo-object-screen.py'
+      - 'scripts/test-batch-photo-cutouts.py'
+      - 'docs/photo-pair-candidates/white-first-selected.tsv'
+      - '.github/workflows/photo-ai-pilot.yml'
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: '2'
+      HF_HOME: ${{ github.workspace }}/.review-hf
+      U2NET_HOME: ${{ github.workspace }}/.review-models
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: .github/workflows/photo-ai-pilot.yml
+      - run: python -m pip install Pillow==11.3.0 'rembg[cpu]==2.0.67'
+      - run: python scripts/test-batch-photo-cutouts.py
+      - run: python scripts/test-photo-mask-cache.py
+      - run: python scripts/test-photo-object-screen.py
+      - run: python -m pip install opencv-python-headless==4.12.0.88
+      - run: python scripts/test-photo-plate-screen.py
+      - run: python -m pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install transformers==4.52.4 timm==1.0.15
+      - uses: actions/cache@v4
+        with:
+          path: .review-hf
+          key: detr-resnet50-ebd6633-v2
+      - uses: actions/cache@v4
+        with:
+          path: .review-models
+          key: birefnet-general-rembg-2.0.67-v1
+      - uses: actions/cache@v4
+        with:
+          path: .review-mask-cache
+          key: photo-masks-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            photo-masks-v1-
+      - name: Verify pinned detector weights before staging sources
+        run: |
+          python - <<'PY'
+          import sys
+          sys.path.insert(0,"scripts")
+          from huggingface_hub import hf_hub_download
+          from photo_object_screen import MODEL,REVISION
+          from safetensors import safe_open
+          path=hf_hub_download(MODEL,"model.safetensors",revision=REVISION)
+          with safe_open(path,framework="pt",device="cpu") as weights:
+              assert len(weights.keys())>0
+          print("Pinned SafeTensors checkpoint available")
+          PY
+      - uses: actions/cache@v4
+        with:
+          path: .review-source-cache
+          key: photo-originals-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            photo-originals-v1-
+      - run: python scripts/test-photo-source-cache.py
+      - run: python scripts/stage-cc0-vehicle-candidates.py --input docs/photo-pair-candidates/white-first-selected.tsv --out ai-review/sources --source-cache .review-source-cache
+      - run: python scripts/batch-photo-cutouts.py ai-review/sources ai-review/cutouts --object-screen --plate-screen --mask-cache .review-mask-cache
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ai-cutout-pilot-unapproved
+          path: ai-review/
+          retention-days: 7

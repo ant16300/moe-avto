@@ -1,7 +1,7 @@
 name: Android build
 on:
   push:
-    branches: [main, feature/garage-headlight-greeting]
+    branches: [main, feature/garage-headlight-greeting, fix/offline-photo-integration, fix/photo-processing-lifecycle, fix/garage-combined-validation, fix/bounded-photo-decode, fix/quality-first-integration, fix/photo-exif-orientation, fix/photo-import-queue, fix/photo-quality-final-integration, fix/simple-photo-fallback, fix/personal-photo-entrance, fix/personal-photo-only, fix/remove-stock-photo-ui, fix/remove-stock-photo-assets, fix/personal-photo-dashboard-review, fix/real-photo-flash-regression]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   group: android-build-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: false
+  # A newer PR revision supersedes an older one. Main/release checks stay intact.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   photos:
@@ -48,7 +49,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest --stacktrace
+      - run: gradle :app:verifyGeneratedVehicleArtwork :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest --stacktrace
       - name: Verify APK alignment, permissions and exact artwork resources
         run: |
           bash ci/check-apk.sh app/build/outputs/apk/debug/app-debug.apk

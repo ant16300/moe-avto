@@ -13,11 +13,19 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 from PIL import Image, ImageOps, ImageDraw
+from artwork_source_hash import require_source_revision
+from artwork_recipe_sources import select_recipe_rows, load_recipes
+from photo_source_cache import load as load_source, save as save_source
+from commons_photo_license import source_params, check_license
 
 BASE = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("--input", type=Path, default=BASE/"docs/vehicle-image-candidates.tsv")
 parser.add_argument("--out", type=Path, default=BASE/"artwork-review")
+parser.add_argument("--recipes", type=Path, nargs="+", help="Download only exact sources required by these review recipes")
+parser.add_argument("--source-cache", type=Path, help="Reuse exact original bytes; always check current source metadata")
+parser.add_argument("--allow-cc-by",action="store_true",help="Review only; require author and exact CC BY 4.0 declaration")
+parser.add_argument("--allow-cc-by-sa-review",action="store_true",help="Review only, no release authorization")
 args = parser.parse_args()
 OUT = args.out
 if "assets" in OUT.resolve().parts:
@@ -52,45 +60,56 @@ def download(url, host, limit):
 def plain(value):
     return html.unescape(re.sub(r"<[^>]*>", "", value)).strip()
 
-def metadata(title):
+def metadata(locator,claim):
     params = {"action":"query","format":"json","formatversion":"2",
-              "titles":title,"prop":"imageinfo","iiprop":"url|sha1|extmetadata|mime"}
+              "prop":"imageinfo|categories","cllimit":"max","iiprop":"url|sha1|extmetadata|mime",**locator}
     url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(params)
     page = json.loads(download(url, "commons.wikimedia.org", 2_000_000))["query"]["pages"][0]
     info = page["imageinfo"][0]
     meta = info["extmetadata"]
     def value(key):
         return plain(meta.get(key, {}).get("value", ""))
-    if value("LicenseShortName").upper() not in ("CC0", "CC0 1.0"):
-        raise ValueError("individual file is not CC0")
-    license_url = urllib.parse.urlparse(value("LicenseUrl"))
-    if license_url.scheme not in ("http", "https") or license_url.hostname != "creativecommons.org" or not re.fullmatch(r"/publicdomain/zero/1\.0(?:/deed(?:\.[a-zA-Z-]+)?|/legalcode(?:\.[a-zA-Z-]+)?)?/?", license_url.path):
-        raise ValueError("license URL mismatch")
-    if value("AttributionRequired").lower() != "false":
-        raise ValueError("attribution condition not confirmed")
-    if not value("Artist"):
-        raise ValueError("uploader/author metadata missing")
-    if info["mime"] not in ("image/jpeg", "image/png"):
+    if page.get("ns")!=6 or not page.get("title","").startswith("File:"):
+        raise ValueError("Not a Commons file")
+    fields=("LicenseShortName","LicenseUrl","Artist","Credit","ImageDescription","AttributionRequired","Restrictions","Copyrighted","Attribution","CopyrightNotice","Disclaimer","ObjectName")
+    evidence={k:value(k) for k in fields}
+    check_license(evidence,claim,args.allow_cc_by,args.allow_cc_by_sa_review)
+    if claim in ("CC BY 4.0","CC BY-SA 4.0") and any("license review needed" in c.get("title","").casefold() or "copyright violations" in c.get("title","").casefold() or "deletion requests" in c.get("title","").casefold() for c in page.get("categories",[])):
+        raise ValueError("Source page flagged for rights review")
+    if info["mime"] not in ("image/jpeg","image/png"):
         raise ValueError("unsupported format")
-    return info, {k: value(k) for k in ("LicenseShortName", "LicenseUrl", "Artist", "Credit", "ImageDescription", "AttributionRequired", "Restrictions")}
+    canonical="https://commons.wikimedia.org/wiki/"+urllib.parse.quote(page["title"].replace(" ","_"),safe=":")
+    return info,evidence,canonical,{k:meta[k] for k in fields if k in meta}
 
-rows = list(csv.DictReader(args.input.open(encoding="utf-8"), delimiter="\t"))
+with args.input.open(encoding="utf-8") as source:
+    rows = list(csv.DictReader(source, delimiter="\t"))
+if args.recipes:
+    rows = select_recipe_rows(rows, load_recipes(args.recipes))
+    print(f"Targeted recipe staging: {len(rows)} distinct sources", flush=True)
 report, thumbs = [], []
 for n, row in enumerate(rows, 1):
     if row["status"] != "candidate":
         continue
     record = dict(row, reviewed=False, rightsVerified=False)
     try:
-        page_url = urllib.parse.urlparse(row["source"])
-        if page_url.hostname != "commons.wikimedia.org" or not page_url.path.startswith("/wiki/File:"):
-            raise ValueError("unsupported candidate URL")
-        title = urllib.parse.unquote(page_url.path.removeprefix("/wiki/"))
-        info, meta = metadata(title)
-        data = download(info["url"], "upload.wikimedia.org", 16 * 1024 * 1024)
+        locator=source_params(row["source"])
+        info,meta,canonical,raw_meta=metadata(locator,row["license_claim"])
+        record["canonicalSource"]=canonical
+        record["sourceMetadataEvidence"]=raw_meta
+        pinned_sha1 = (row.get("sourceSha1") or "").strip()
+        expected_sha1 = require_source_revision(info["sha1"], pinned_sha1)
+        if pinned_sha1 and meta["Credit"] != "Own work":
+            raise ValueError("source credit changed since discovery")
+        # Revalidate metadata and source revision above even on a cache hit.
+        original_url=urllib.parse.urlparse(info["url"])
+        if original_url.scheme!="https" or original_url.hostname!="upload.wikimedia.org":
+            raise ValueError("unexpected source host")
+        data=load_source(args.source_cache,expected_sha1) if args.source_cache else None
+        record["sourceCacheHit"]=data is not None
+        if data is None:
+            data=download(info["url"],"upload.wikimedia.org",16*1024*1024)
+            if args.source_cache:save_source(args.source_cache,expected_sha1,data)
         digest = hashlib.sha1(data).hexdigest()
-        expected_sha1 = info["sha1"].lower()
-        if not re.fullmatch(r"[a-f0-9]{40}", expected_sha1) and re.fullmatch(r"[0-9a-z]{1,31}", expected_sha1):
-            expected_sha1 = f"{int(expected_sha1,36):040x}"
         if digest != expected_sha1:
             raise ValueError("source SHA-1 mismatch")
         with Image.open(io.BytesIO(data)) as original:
@@ -119,6 +138,19 @@ if thumbs:
         sheet.paste(thumb, (x+(320-thumb.width)//2, y))
         draw.text((x+10, y+184), f"candidate-{n:03d} / NOT APPROVED", fill="white")
     sheet.save(OUT / "contact-sheet.jpg", quality=90)
+    # Additional bounded pages for rapid inspection of large discovery batches.
+    if len(thumbs)>12:
+        for start in range(0,len(thumbs),12):
+            page_thumbs=thumbs[start:start+12]
+            page=Image.new("RGB",(960,((len(page_thumbs)+2)//3)*210),"#20272b")
+            page_draw=ImageDraw.Draw(page)
+            for i,(n,thumb) in enumerate(page_thumbs):
+                x,y=(i%3)*320,(i//3)*210
+                page.paste(thumb,(x+(320-thumb.width)//2,y))
+                page_draw.text((x+10,y+184),f"candidate-{n:03d} / NOT APPROVED",fill="white")
+            page.save(OUT/f"contact-page-{start//12+1:02d}.jpg",quality=90)
 print(f"Staged {len(thumbs)} of {len(report)} candidates; none approved for APK.")
 if not thumbs:
     raise SystemExit("No usable candidate files retrieved")
+if args.recipes and len(thumbs) != len(rows):
+    raise SystemExit("Required recipe source unavailable; inspect review.json")
