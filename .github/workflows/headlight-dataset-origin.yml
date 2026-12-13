@@ -1,4 +1,4 @@
-name: Headlight dataset provenance and duplicate audit
+name: Headlight training data duplicate and annotation audit
 on:
   workflow_dispatch:
   push:
@@ -15,14 +15,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install datasets==4.0.0 huggingface_hub==0.33.4 Pillow==11.3.0 numpy==2.2.6
-      - name: Fetch publisher's dataset archive, not an anonymous mirror
-        run: |
-          mkdir -p review
-          curl --fail --location --proto '=https' --proto-redir '=https' --max-filesize 3000000000 --max-time 300 --retry 1 \
-            -o original.zip 'https://www.kaggle.com/api/v1/datasets/download/humansintheloop/car-parts-and-car-damages'
-          sha256sum original.zip > review/original-archive-sha256.txt
-          unzip -tq original.zip
-      - name: Compare original images to pinned training mirror and check near duplicates
+      - name: Check pinned mirror without claiming original provenance
         env:
           HF_HUB_DISABLE_TELEMETRY: '1'
           HF_HUB_DISABLE_XET: '1'
@@ -36,25 +29,20 @@ jobs:
           from datasets import load_dataset
           rev='546ad3733efa983d17195e28b0bd645798e27e7c'
           ds=load_dataset('moondream/car_part_damage',revision=rev)
-          wanted={str(r) for split in ds.values() for r in split['image_id']}
-          matches=defaultdict(set)
-          with zipfile.ZipFile('original.zip') as archive:
-              for item in archive.infolist():
-                  name=PurePosixPath(item.filename).name
-                  if name not in wanted or item.is_dir() or item.file_size>20000000:continue
-                  with Image.open(io.BytesIO(archive.read(item))) as img:
-                      rgb=img.convert('RGB')
-                      matches[name].add((rgb.size,hashlib.sha256(rgb.tobytes()).hexdigest()))
           rows={}
-          discrepancies=[]
+          polygon_counts=defaultdict(int)
           for split,records in ds.items():
               rows[split]=[]
               for row in records:
                   img=row['image'].convert('RGB')
-                  identity=(img.size,hashlib.sha256(img.tobytes()).hexdigest())
-                  name=row['image_id']
-                  if identity not in matches[name]:
-                      discrepancies.append({'id':name,'split':split,'status':'different pixels' if matches[name] else 'missing'})
+                  name=str(row['image_id'])
+                  for annotation in row['annotations']:
+                      if annotation['category'] not in ('Headlight','Tail-light'):continue
+                      polygons=annotation['segmentation']
+                      polygon_counts['annotations']+=1
+                      if len(polygons)>1:polygon_counts['multiple_polygons']+=1
+                      for p in polygons:
+                          if len(p)<6 or len(p)%2:polygon_counts['invalid_polygons']+=1
                   def dhash(image):
                       v=np.asarray(image.convert('L').resize((9,8),Image.Resampling.LANCZOS))
                       return int.from_bytes(np.packbits(v[:,1:]>v[:,:-1]).tobytes(),'big')
@@ -67,15 +55,17 @@ jobs:
                       candidates.append({'train':name,'test':other,'distance':distance})
           report={'publisher':'Humans in the Loop','publisherLicense':'CC0 1.0',
               'publisherSource':'https://humansintheloop.org/resources/datasets/car-parts-and-car-damages-dataset/',
-              'archiveSource':'https://www.kaggle.com/api/v1/datasets/download/humansintheloop/car-parts-and-car-damages',
+              'officialAccess':'publisher form; original archive not obtained',
               'mirrorRevision':rev,'mirrorDeclaredLicense':'unknown','total':sum(map(len,rows.values())),
-              'exactPixelMismatches':discrepancies,'nearDuplicateCandidates':candidates,
-              'limitations':['Matching pixels do not establish original third-party photo rights or annotation equivalence',
+              'originalProvenanceVerified':False,'polygonCounts':dict(polygon_counts),
+              'nearDuplicateCandidates':candidates,
+              'limitations':['Publisher license does not independently verify mirror provenance or third-party photo rights',
                              'Perceptual hash candidates require visual review and do not exclude every near duplicate'],
               'releaseApproved':False}
+          Path('review').mkdir(exist_ok=True)
           Path('review/report.json').write_text(json.dumps(report,indent=2))
-          print(json.dumps({k:v for k,v in report.items() if k not in ('exactPixelMismatches','nearDuplicateCandidates')}))
-          print('mismatches:',len(discrepancies),'near duplicate candidates:',len(candidates))
+          print(json.dumps({k:v for k,v in report.items() if k!='nearDuplicateCandidates'}))
+          print('near duplicate candidates:',len(candidates))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
