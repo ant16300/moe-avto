@@ -68,7 +68,7 @@ if (providers.gradleProperty('ciUpgradeVersionCode').isPresent()) {
 }
 
 
-// Owner requires original generated vehicle artwork, not third-party photographs.
+// Release requires reviewed original artwork or verified CC0/public-domain cutouts.
 // Keep debug migration/testing possible, but fail closed for a distributable APK.
 tasks.register('verifyGeneratedVehicleArtwork') {
     doLast {
@@ -95,7 +95,11 @@ tasks.register('verifyGeneratedVehicleArtwork') {
                     'https://creativecommons.org/publicdomain/zero/1.0/' :
                     'https://creativecommons.org/publicdomain/mark/1.0/'))) ||
             !item.generationMethod || !item.headlightRegions ||
-            !(item.file ==~ /[A-Za-z0-9_-]+\.(webp|jpg)/) ||
+            (item.vehicleType in ['passenger', 'lightCommercial', 'commercial'] && item.headlightRegions.size() < 2) ||
+            item.paintMask?.reviewed != true ||
+            !(item.paintMask?.file ==~ /[A-Za-z0-9_-]+\.png/) ||
+            !new File(manifest.parentFile, item.paintMask.file).isFile() ||
+            !(item.file ==~ /[A-Za-z0-9_-]+\.webp/) ||
             !new File(manifest.parentFile, item.file).isFile()
         }) {
             throw new GradleException('Generated artwork catalog contains missing or unreviewed assets.')

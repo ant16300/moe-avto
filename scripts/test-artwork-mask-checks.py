@@ -1,7 +1,7 @@
 import unittest
 from PIL import Image, ImageDraw, ImageFilter
 from artwork_mask_checks import (check_paint_mask, protect_headlights,
-    protected_polygons, protect_details, check_protected_details)
+    protected_polygons, protect_details, check_protected_details, check_release_cutout)
 
 class MaskTests(unittest.TestCase):
     def test_overlap_rejected_and_removed(self):
@@ -36,6 +36,31 @@ class MaskTests(unittest.TestCase):
         self.assertEqual(result.getpixel((50,50)),255)
         with self.assertRaises(ValueError):
             protect_details(result,Image.new("L",(10,10)))
+
+    def test_release_cutout_requirements(self):
+        import io
+        image = Image.new("RGBA",(100,100))
+        ImageDraw.Draw(image).rectangle((10,10,89,89),fill=(160,160,160,255))
+        stream = io.BytesIO()
+        image.save(stream,"WEBP",lossless=True)
+        stream.seek(0)
+        with Image.open(stream) as decoded:
+            lamps = [[.2,.3,.3,.4],[.7,.3,.8,.4]]
+            paint = protect_headlights(decoded.getchannel("A"),lamps)
+            check_release_cutout(decoded,paint,lamps,"passenger")
+            with self.assertRaisesRegex(ValueError,"two separate"):
+                check_release_cutout(decoded,paint,lamps[:1],"passenger")
+            check_release_cutout(decoded,paint,lamps[:1],"motorcycle")
+            with self.assertRaisesRegex(ValueError,"overlap"):
+                check_release_cutout(decoded,paint,[lamps[0],lamps[0]],"passenger")
+            with self.assertRaisesRegex(ValueError,"solid foreground"):
+                check_release_cutout(decoded,paint,[[.01,.01,.05,.05],lamps[1]],"passenger")
+            outside=paint.copy()
+            outside.putpixel((0,0),255)
+            with self.assertRaisesRegex(ValueError,"beyond vehicle alpha"):
+                check_release_cutout(decoded,outside,lamps,"passenger")
+            with self.assertRaisesRegex(ValueError,"transparent WebP"):
+                check_release_cutout(decoded.convert("RGB"),paint,lamps,"passenger")
 
 if __name__ == "__main__":
     unittest.main()

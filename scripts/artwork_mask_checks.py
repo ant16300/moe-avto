@@ -52,3 +52,28 @@ def check_protected_details(mask, protected):
         raise ValueError("Protected details must match grayscale paint mask")
     if ImageChops.multiply(mask, protected).getextrema()[1] != 0:
         raise ValueError("Paint mask overlaps protected vehicle details")
+
+def check_release_cutout(image, mask, regions, vehicle_type):
+    """Check technical release requirements; visual and rights review remain separate."""
+    if image.format != "WEBP" or image.mode != "RGBA":
+        raise ValueError("Release artwork must be transparent WebP")
+    alpha = image.getchannel("A")
+    if alpha.getextrema() != (0,255):
+        raise ValueError("Artwork needs transparent background and solid foreground")
+    if any(alpha.getpixel(point) != 0 for point in
+           ((0,0),(image.width-1,0),(0,image.height-1),(image.width-1,image.height-1))):
+        raise ValueError("Artwork must have transparent corners")
+    check_paint_mask(mask, image.size, regions)
+    if ImageChops.subtract(mask, alpha).getextrema()[1] != 0:
+        raise ValueError("Paint extends beyond vehicle alpha")
+    if vehicle_type in ("passenger","lightCommercial","commercial") and len(regions) < 2:
+        raise ValueError("Road vehicle needs two separate visible headlight regions")
+    boxes = []
+    for region in regions:
+        box = pixel_box(region, image.size)
+        if alpha.crop(box).getextrema()[1] != 255:
+            raise ValueError("Headlight region lacks solid foreground")
+        for l,t,r,b in boxes:
+            if max(l,box[0]) < min(r,box[2]) and max(t,box[1]) < min(b,box[3]):
+                raise ValueError("Headlight regions overlap")
+        boxes.append(box)
