@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'docs/photo-pair-candidates/priority-variants.tsv'
+      - 'docs/photo-pair-candidates/priority-batch-02.tsv'
       - 'docs/photo-pair-candidates/rejected.tsv'
       - 'scripts/discover-photo-pairs.py'
       - 'scripts/test-discover-photo-pairs.py'
@@ -13,14 +13,14 @@ permissions:
 jobs:
   discover:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python scripts/test-discover-photo-pairs.py
-      - run: python scripts/discover-photo-pairs.py docs/photo-pair-candidates/priority-variants.tsv pair-review --per-color 3
+      - run: python scripts/discover-photo-pairs.py docs/photo-pair-candidates/priority-batch-02.tsv pair-review --per-color 2
       - name: Stage distinct candidate sources
         run: |
           if [ "$(wc -l < pair-review/candidates.tsv)" -gt 1 ]; then

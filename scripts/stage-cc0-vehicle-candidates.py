@@ -127,6 +127,17 @@ if thumbs:
         sheet.paste(thumb, (x+(320-thumb.width)//2, y))
         draw.text((x+10, y+184), f"candidate-{n:03d} / NOT APPROVED", fill="white")
     sheet.save(OUT / "contact-sheet.jpg", quality=90)
+    # Additional bounded pages for rapid inspection of large discovery batches.
+    if len(thumbs)>12:
+        for start in range(0,len(thumbs),12):
+            page_thumbs=thumbs[start:start+12]
+            page=Image.new("RGB",(960,((len(page_thumbs)+2)//3)*210),"#20272b")
+            page_draw=ImageDraw.Draw(page)
+            for i,(n,thumb) in enumerate(page_thumbs):
+                x,y=(i%3)*320,(i//3)*210
+                page.paste(thumb,(x+(320-thumb.width)//2,y))
+                page_draw.text((x+10,y+184),f"candidate-{n:03d} / NOT APPROVED",fill="white")
+            page.save(OUT/f"contact-page-{start//12+1:02d}.jpg",quality=90)
 print(f"Staged {len(thumbs)} of {len(report)} candidates; none approved for APK.")
 if not thumbs:
     raise SystemExit("No usable candidate files retrieved")

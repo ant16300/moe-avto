@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Find color-specific candidates, never infer exact generation/color or approve a pair."""
-import argparse,csv,importlib.util,json,re,time
+import argparse,csv,importlib.util,json,re,time,unicodedata
 from pathlib import Path
 from urllib.parse import quote,urlencode
 from urllib.request import Request,urlopen
@@ -9,16 +9,25 @@ from urllib.error import HTTPError,URLError
 spec=importlib.util.spec_from_file_location("commons",Path(__file__).with_name("discover-cc0-vehicle-sources.py"))
 commons=importlib.util.module_from_spec(spec);spec.loader.exec_module(commons)
 
-def score(title,color,hint):
-    words=re.sub(r"[^a-z0-9]+"," ",title.casefold()).split()
+def title_words(value):
+    folded=unicodedata.normalize("NFKD",value.casefold())
+    folded="".join(c for c in folded if not unicodedata.combining(c))
+    return re.findall(r"[a-z0-9]+",folded)
+
+def score(title,color,hint,model=""):
+    words=title_words(title)
+    # Reject unrelated model names (e.g. Datsun in Granta results).
+    if model and not set(title_words(model)).issubset(words):return -100
     if any(w in words for w in ("rear","back","interior","engine","dashboard","wheel","logo","brochure","render")):
         return -100
     other="black" if color=="white" else "white"
     if other in words:return -100
     points=5 if color in words else 0
     points+=6 if "front" in words else 0
+    points+=3 if "frontal" in words or "head on" in " ".join(words) else 0
     if "front" in words and ("left" in words or "right" in words):points+=1
-    if hint and hint.casefold() in words:points+=3
+    hint_words=title_words(hint)
+    if hint_words and set(hint_words).issubset(words):points+=3
     if "side" in words and "front" not in words:points-=4
     return points
 
@@ -41,12 +50,12 @@ def search(query):
             if i==2 or isinstance(err,HTTPError) and err.code not in (429,500,502,503,504):raise
             time.sleep(5*(i+1))
 
-def rank(pages,color,hint,rejected=frozenset()):
+def rank(pages,color,hint,rejected=frozenset(),model=""):
     rows={}
     for page in pages:
         title=page.get("title","")
         if not title.startswith("File:"):continue
-        points=score(title,color,hint)
+        points=score(title,color,hint,model)
         if points<0:continue
         for info in page.get("imageinfo",[]):
             if not commons.eligible(info):continue
@@ -84,7 +93,7 @@ def main():
                 try:pages+=search(q)
                 except Exception as error:errors.append({"query":q,"error":str(error)})
                 time.sleep(1)
-            candidates=rank(pages,color,hint,rejected)[:a.per_color]
+            candidates=rank(pages,color,hint,rejected,model=variant["model"])[:a.per_color]
             result["requestedColors"][color]=candidates
             for row in candidates:
                 staging.setdefault(row["sourceSha1"],{"status":"candidate","model":model,"observed_year":"",

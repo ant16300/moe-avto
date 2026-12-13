@@ -7,6 +7,12 @@ class Tests(unittest.TestCase):
         self.assertGreater(m.score("File:Nissan Juke F15 black front.jpg","black","F15"),m.score("File:Nissan Juke black.jpg","black","F15"))
         for title in ("File:Nissan Juke white front.jpg","File:Nissan Juke black rear.jpg","File:Nissan Juke black interior.jpg"):
             self.assertLess(m.score(title,"black","F15"),0)
+    def test_model_tokens_and_diacritics(self):
+        self.assertLess(m.score("File:Datsun on-DO black front.jpg","black","","Granta"),0)
+        self.assertLess(m.score("File:BMW X10 white front.jpg","white","","X1"),0)
+        self.assertGreater(m.score("File:Škoda Octavia white front.jpg","white","","Octavia"),0)
+        self.assertGreater(m.score("File:Lada Granta Cross white front.jpg","white","","Granta Cross"),0)
+        self.assertLess(m.score("File:Lada Granta white front.jpg","white","","Granta Cross"),0)
     def test_rank_requires_license_and_source(self):
         def page(title,sha,credit="Own work",license="CC0"):
             return {"title":title,"imageinfo":[{"sha1":sha,"mime":"image/jpeg","extmetadata":{k:{"value":v} for k,v in {
