@@ -314,156 +314,6 @@ final class VehiclePhotos {
     }
 
     // Never overwrite a personal photo or silently assume the generation.
-    static void offer(MainActivity activity,JSONObject car){
-        if(car.has(PhotoSupport.KEY))return;
-        List<JSONObject> matches=variantsFor(load(activity),car);
-        // A make alone is not a model: never interrupt data entry with a
-        // broad, potentially misleading photo suggestion.
-        String query=normalize(car.optString("name"));
-        if(matches.isEmpty() || matches.stream().anyMatch(e->query.equals(normalize(e.optString("brand")))))return;
-        // A single catalog result is not proof that the real car has this exact
-        // generation or market variant. Show one confirmation, not two pickers.
-        if(matches.size()==1){
-            preview(activity,car,matches.get(0));
-            return;
-        }
-        new AlertDialog.Builder(activity).setTitle("Фото автомобиля")
-            .setMessage("Найдены фотографии вашей модели: "+matches.size()+". Проверьте кузов и поколение.")
-            .setPositiveButton("Выбрать фото",(dialog,which)->choose(activity,car))
-            .setNeutralButton("Своё фото",(dialog,which)->activity.pickPhoto("car",car.optString("id")))
-            .setNegativeButton("Позже",null).show();
-    }
-
-    static void choose(MainActivity activity,JSONObject car){
-        List<JSONObject> candidates=variantsFor(load(activity),car);
-        SuggestionIndex<JSONObject> index=new SuggestionIndex<>(candidates,e->
-            e.optString("brand")+" "+e.optString("model")+" "+e.optString("name")+" "+
-            e.optString("generation")+" "+e.optString("bodyType")+" "+e.optString("phase")+" "+
-            e.optString("market")+" "+e.optString("modelAliases")+" белый white");
-        LinearLayout form=activity.fields();
-        activity.text(form,"Подходящие варианты: "+car.optString("name")+" · "+
-            (car.optString("year").isEmpty()?"год не указан":car.optString("year"))+
-            (car.optString("bodyType").isEmpty()?"":" · "+car.optString("bodyType")),14,activity.secondaryColor(),false);
-        EditText search=activity.field(form,"Уточнить поколение или кузов",false);
-        ListView list=new ListView(activity);
-        List<JSONObject> visible=new ArrayList<>();
-        ArtworkAdapter adapter=new ArtworkAdapter(activity,visible);
-        list.setAdapter(adapter);
-        form.addView(list,new LinearLayout.LayoutParams(-1,activity.dp(250)));
-        TextView status=activity.text(form,"",13,activity.secondaryColor(),false);
-        Button ownPhoto=new Button(activity);
-        ownPhoto.setText("Добавить своё фото");
-        form.addView(ownPhoto);
-        Runnable filter=()->{
-            String query=search.getText().toString().trim();
-            visible.clear();visible.addAll(query.isEmpty()?candidates:index.find(query,80));
-            adapter.notifyDataSetChanged();
-            status.setText(visible.isEmpty()?(car.optString("year").isEmpty()?
-                "Укажите год выпуска в карточке автомобиля или добавьте своё фото.":
-                "Точного изображения пока нет. Проверьте модель, год и кузов или добавьте своё фото."):
-                "Найдено: "+visible.size()+" · выберите точный вариант.");
-        };
-        search.addTextChangedListener(new TextWatcher(){
-            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-            public void onTextChanged(CharSequence s,int start,int before,int count){filter.run();}
-            public void afterTextChanged(Editable s){}
-        });
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Фотографии автомобилей")
-            .setView(form).setNegativeButton("Отмена",null).create();
-        ownPhoto.setOnClickListener(v->{dialog.dismiss();activity.pickPhoto("car",car.optString("id"));});
-        list.setOnItemClickListener((parent,v,pos,id)->{
-            if(pos<visible.size()){JSONObject entry=visible.get(pos);dialog.dismiss();preview(activity,car,entry);}
-        });
-        filter.run();dialog.show();
-    }
-
-    private static final class ArtworkAdapter extends BaseAdapter {
-        private final MainActivity activity;
-        private final List<JSONObject> entries;
-        private final android.util.LruCache<String,Bitmap> thumbnails=new android.util.LruCache<String,Bitmap>(4*1024*1024){
-            @Override protected int sizeOf(String key,Bitmap image){return image.getAllocationByteCount();}
-        };
-        ArtworkAdapter(MainActivity activity,List<JSONObject> entries){this.activity=activity;this.entries=entries;}
-        public int getCount(){return entries.size();}
-        public JSONObject getItem(int position){return entries.get(position);}
-        public long getItemId(int position){return position;}
-        private Bitmap thumbnail(JSONObject e){
-            String key=e.optString("id");
-            Bitmap cached=thumbnails.get(key);
-            if(cached!=null)return cached;
-            try{
-                byte[] bytes=read(activity,e.optString("root")+"/"+e.optString("file"),360*1024);
-                BitmapFactory.Options options=new BitmapFactory.Options();
-                options.inJustDecodeBounds=true;
-                BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
-                if(options.outWidth<=0||options.outHeight<=0||options.outWidth>1440||options.outHeight>1440)return null;
-                int sample=1;
-                while(Math.max(options.outWidth,options.outHeight)/sample>320)sample*=2;
-                options.inJustDecodeBounds=false;
-                options.inSampleSize=sample;
-                Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
-                if(bitmap!=null)thumbnails.put(key,bitmap);
-                return bitmap;
-            }catch(IOException|RuntimeException error){return null;}
-        }
-        @Override public android.view.View getView(int position,android.view.View recycled,android.view.ViewGroup parent){
-            LinearLayout row;
-            if(recycled instanceof LinearLayout)row=(LinearLayout)recycled;
-            else{
-                row=new LinearLayout(activity);
-                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                row.setPadding(activity.dp(4),activity.dp(6),activity.dp(4),activity.dp(6));
-                ImageView thumb=new ImageView(activity);
-                thumb.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                row.addView(thumb,new LinearLayout.LayoutParams(activity.dp(100),activity.dp(70)));
-                TextView label=new TextView(activity);
-                label.setTextColor(activity.foregroundColor());label.setTextSize(14);
-                label.setPadding(activity.dp(10),0,0,0);
-                row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-            }
-            JSONObject entry=getItem(position);
-            ((ImageView)row.getChildAt(0)).setImageBitmap(thumbnail(entry));
-            ((TextView)row.getChildAt(1)).setText(variantLabel(entry));
-            return row;
-        }
-    }
-
-    private static void preview(MainActivity activity,JSONObject car,JSONObject entry){
-        byte[] bytes;
-        try{bytes=read(activity,entry.optString("root")+"/"+entry.optString("file"),360*1024);}
-        catch(IOException e){Toast.makeText(activity,"Фото недоступно",Toast.LENGTH_LONG).show();return;}
-        Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
-        if(bitmap==null||bitmap.getWidth()>1440||bitmap.getHeight()>1440){
-            if(bitmap!=null)bitmap.recycle();
-            Toast.makeText(activity,"Фото не удалось открыть",Toast.LENGTH_LONG).show();return;
-        }
-        LinearLayout form=activity.fields();
-        List<android.graphics.RectF> regions=HeadlightPhoto.read(entry);
-        HeadlightPhoto image=new HeadlightPhoto(activity,bitmap,regions,false);
-        image.setContentDescription(entry.optString("name"));form.addView(image,new LinearLayout.LayoutParams(-1,activity.dp(210)));
-        final String selectedPhoto=Base64.encodeToString(bytes,Base64.NO_WRAP);
-        activity.text(form,variantLabel(entry),14,activity.secondaryColor(),false);
-        activity.text(form,"Подтвердите соответствие кузова, поколения и рестайлинга.",15,activity.foregroundColor(),true);
-        if(!"generated".equals(entry.optString("sourceType"))){
-            TextView credit=activity.text(form,"Сведения об изображении",12,activity.secondaryColor(),false);
-            credit.setOnClickListener(v->showCredit(activity,entry));
-        }
-        ScrollView scroll=new ScrollView(activity);scroll.addView(form);
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(entry.optString("name")).setView(scroll)
-            .setNegativeButton("Назад",(d,i)->choose(activity,car))
-            .setPositiveButton("Использовать фото",(d,i)->{
-                try{
-                    JSONObject chosen=new JSONObject(entry.toString());
-                    chosen.put("selectedColor",entry.optString("color"));
-                    activity.applyCatalogPhoto(car,chosen,selectedPhoto);
-                }catch(JSONException error){
-                    Toast.makeText(activity,"Не удалось выбрать изображение",Toast.LENGTH_LONG).show();
-                }
-            }).create();
-        dialog.setOnDismissListener(d->bitmap.recycle());
-        dialog.show();
-    }
-
     static String creditText(JSONObject e){
         if("generated".equals(e.optString("sourceType")))
             return e.optString("name")+"\nИзображение создано специально для приложения. Не является фотографией конкретного экземпляра автомобиля.";
@@ -498,10 +348,10 @@ final class VehiclePhotos {
     }
 
     static void showSources(MainActivity activity,JSONArray cars){
-        List<JSONObject> credits=sourceCredits(load(activity),cars);
+        List<JSONObject> credits=sourceCredits(java.util.Collections.emptyList(),cars);
         if(credits.isEmpty()){
             new AlertDialog.Builder(activity).setTitle("Источники изображений")
-                .setMessage("В приложении пока нет фотографий каталога, требующих указания источника. Личные фотографии хранятся на устройстве.")
+                .setMessage("Личные фотографии хранятся на устройстве. Сведений об источниках ранее сохранённых изображений нет.")
                 .setPositiveButton("Закрыть",null).show();
             return;
         }
