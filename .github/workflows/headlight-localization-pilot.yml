@@ -1,0 +1,99 @@
+name: Automatic headlight localization research
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/artwork-source-integrity
+    paths:
+      - '.github/workflows/headlight-localization-pilot.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install transformers==4.51.3 Pillow==11.3.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-cutout-pilot-unapproved
+          run-id: 49111521869
+          github-token: ${{ github.token }}
+          path: photo-samples
+      - name: Evaluate semantic headlight detection, review only
+        env:
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          TOKENIZERS_PARALLELISM: 'false'
+        run: |
+          python - <<'PY'
+          import hashlib,json,time
+          from pathlib import Path
+          import torch
+          from PIL import Image,ImageDraw,ImageOps
+          from transformers import AutoProcessor,AutoModelForZeroShotObjectDetection
+          torch.set_num_threads(2)
+          model_id="IDEA-Research/grounding-dino-tiny"
+          revision="a2bb814dd30d776dcf7e30523b00659f4f141c71"
+          processor=AutoProcessor.from_pretrained(model_id,revision=revision,trust_remote_code=False)
+          model=AutoModelForZeroShotObjectDetection.from_pretrained(model_id,revision=revision,trust_remote_code=False,use_safetensors=True).eval()
+          root=Path("photo-samples/sources")
+          output=Path("headlight-review")
+          output.mkdir()
+          samples=[]
+          for row in json.loads((root/"review.json").read_text()):
+              if row.get("status")!="staged_unreviewed":continue
+              name=row["preview"]
+              assert Path(name).name==name
+              path=root/name
+              assert hashlib.sha256(path.read_bytes()).hexdigest()==row["previewSha256"]
+              with Image.open(path) as raw:
+                  image=raw.convert("RGB")
+              samples.append((row["sourceSha256"][:16],image,False))
+          assert samples,"No real sample images"
+          samples.append(("negative_blank",Image.new("RGB",(640,400),"#b9bec5"),True))
+          report=[]
+          sheet=Image.new("RGB",(800,310*len(samples)),"#233540")
+          draw=ImageDraw.Draw(sheet)
+          query="car headlight. car tail light. car fog light. car wheel. car side mirror. license plate."
+          for i,(key,image,negative) in enumerate(samples):
+              inputs=processor(images=image,text=query,return_tensors="pt")
+              start=time.monotonic()
+              with torch.inference_mode():
+                  result=model(**inputs)
+              elapsed=time.monotonic()-start
+              results=processor.post_process_grounded_object_detection(result,inputs.input_ids,threshold=0.25,text_threshold=0.25,target_sizes=[(image.height,image.width)])[0]
+              labels=results.get("text_labels",results.get("labels"))
+              detections=[]
+              annotated=image.copy()
+              pen=ImageDraw.Draw(annotated)
+              for score,label,box in zip(results["scores"],labels,results["boxes"]):
+                  score=float(score)
+                  label=str(label)
+                  x1,y1,x2,y2=box.tolist()
+                  bounds=[max(0,min(1,x1/image.width)),max(0,min(1,y1/image.height)),max(0,min(1,x2/image.width)),max(0,min(1,y2/image.height))]
+                  if bounds[2]<=bounds[0] or bounds[3]<=bounds[1]:continue
+                  detections.append({"label":label,"score":round(score,4),"normalizedBox":bounds})
+                  color="lime" if label.strip().lower()=="car headlight" else "orange"
+                  pen.rectangle((x1,y1,x2,y2),outline=color,width=max(2,image.width//250))
+                  pen.text((x1,max(0,y1-16)),f"{label} {score:.2f}",fill=color,stroke_width=1,stroke_fill="black")
+              report.append({"sample":key,"negativeControl":negative,"cpuSeconds":round(elapsed,3),"detections":detections,"releaseApproved":False})
+              draw.text((10,i*310+8),key+" / REVIEW ONLY",fill="white")
+              for j,pic in enumerate((image,annotated)):
+                  thumb=ImageOps.contain(pic,(390,275))
+                  sheet.paste(thumb,(j*400+(400-thumb.width)//2,i*310+30))
+          sheet.save(output/"comparison.jpg",quality=92)
+          (output/"report.json").write_text(json.dumps({"model":model_id,"revision":revision,"query":query,"samples":report,"releaseApproved":False},indent=2))
+          print(json.dumps(report))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: headlight-localization-review-only
+          path: headlight-review/
+          retention-days: 7
