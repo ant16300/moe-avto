@@ -37,12 +37,12 @@ def candidate(row,variant,color,known):
     archive=set(words(unquote(row.get("carimages_url",""))))
     model=set(words(variant["model"]))
     if not model or not (model.issubset(tokens) or model.issubset(archive)):return None
-    if tokens & {"rear","back","interior","dashboard","engine","brochure","render","logo","wheel"}:return None
+    if tokens & {"rear","back","interior","dashboard","engine","brochure","render","logo","wheel","heck","hinten","arriere","trasera","posterior","side","seitenansicht","profil"}:return None
     other="black" if color=="white" else "white"
     color_words={"white":{"white","weiss","blanc","blanco","bianco","wit"},
                  "black":{"black","schwarz","noir","negro","nero","zwart"}}
     if tokens & color_words[other] or not tokens & color_words[color]:return None
-    if not tokens & {"front","frontal","frontansicht","vorne","avant","delantera"}:return None
+    explicit_front=bool(tokens & {"front","frontal","frontansicht","vorne","avant","delantera"})
     # Broad model-only hints require the make as well. Variant identity, year
     # and body are still unverified until the original is independently reviewed.
     if variant.get("modelOnly"):
@@ -50,14 +50,14 @@ def candidate(row,variant,color,known):
         make=variant["brand"].casefold()
         if not (tokens|archive) & aliases.get(make,set(words(make))):return None
     hint=set(words(variant.get("generationHint","")))
-    score=10+3*bool(hint and hint.issubset(tokens|archive))+2*(license=="CC0")
+    score=10+8*explicit_front+3*bool(hint and hint.issubset(tokens|archive))+2*(license=="CC0")
     if tokens & {"night","taxi","police","rally","race","side"}:score-=5
     try:
         if max(int(row["width"]),int(row["height"]))<1200:return None
     except (ValueError,KeyError):return None
     return dict(sourcePage=url,title=title,licenseClaim=license,licenseUrl=row["license_url"],
         creator=row.get("creator_name"),creditText=row.get("credit_text"),sourceSha256Hint=row.get("sha256"),
-        archivePage=row.get("carimages_url"),requestedColor=color,score=score,
+        archivePage=row.get("carimages_url"),requestedColor=color,score=score,angleHint="front" if explicit_front else "unverified",
         rightsVerified=False,visualApproved=False,releaseApproved=False)
 
 def main():
@@ -97,11 +97,10 @@ def main():
         for row in reader:
             total+=1
             if license_claim(row) is None:continue
-            # Cheap color/angle prefilter before model matching across the index.
+            # Cheap color prefilter; unknown angles are review leads only.
             title=row.get("source_filename","") or unquote(urlparse(row.get("source_page_url","")).path)
             tokens=set(words(title))
             if not tokens & {"white","weiss","blanc","blanco","bianco","wit"}:continue
-            if not tokens & {"front","frontal","frontansicht","vorne","avant","delantera"}:continue
             for v in variants:
                 lead=candidate(row,v,"white",known)
                 if lead:results[(v["variantHint"],"white")].append(lead)
