@@ -120,6 +120,47 @@ public final class VehiclePhotosTest {
   assertEquals(1,VehiclePhotos.sourceCredits(Collections.emptyList(),new JSONArray().put(saved)).size());
   assertEquals(0,VehiclePhotos.sourceCredits(Collections.emptyList(),new JSONArray().put(new JSONObject().put(PhotoSupport.KEY,"personal"))).size());
  }
+ @Test public void transparentPersonalPhotoSurvivesImportCropAndBackup() throws Exception {
+  Context c=context();
+  Bitmap original=Bitmap.createBitmap(120,80,Bitmap.Config.ARGB_8888);
+  java.io.File file=java.io.File.createTempFile("personal-alpha-",".png",c.getCacheDir());
+  Bitmap decoded=null,cropped=null,restored=null;
+  try {
+   original.eraseColor(android.graphics.Color.TRANSPARENT);
+   android.graphics.Paint paint=new android.graphics.Paint();
+   paint.setColor(0xffe6e9eb);
+   new android.graphics.Canvas(original).drawRect(30,20,90,60,paint);
+   try(java.io.FileOutputStream out=new java.io.FileOutputStream(file)){
+    assertTrue(original.compress(Bitmap.CompressFormat.PNG,100,out));
+   }
+   String imported=PhotoSupport.copy(c.getContentResolver(),android.net.Uri.fromFile(file));
+   JSONObject car=new JSONObject().put("id","alpha-test").put("km",15000).put(PhotoSupport.KEY,imported);
+   decoded=PhotoSupport.bitmap(car);
+   assertNotNull(decoded);
+   assertEquals(0,android.graphics.Color.alpha(decoded.getPixel(0,0)));
+   assertEquals(255,android.graphics.Color.alpha(decoded.getPixel(60,40)));
+   cropped=Bitmap.createBitmap(decoded,10,10,100,60);
+   car.put(PhotoSupport.KEY,PhotoSupport.encodeArtwork(cropped));
+   GarageStore.Snapshot snapshot=new GarageStore.Snapshot(new JSONArray().put(car),new JSONArray(),0,"dark");
+   java.io.ByteArrayOutputStream archive=new java.io.ByteArrayOutputStream();
+   BackupArchive.write(archive,snapshot,"alpha-test-password".toCharArray());
+   GarageStore.Snapshot recovered=BackupArchive.read(new java.io.ByteArrayInputStream(archive.toByteArray()),"alpha-test-password".toCharArray());
+   JSONObject saved=recovered.cars.getJSONObject(0);
+   assertFalse(saved.has(VehiclePhotos.CREDIT));
+   assertEquals(15000,saved.getInt("km"));
+   assertEquals(car.getString(PhotoSupport.KEY),saved.getString(PhotoSupport.KEY));
+   restored=PhotoSupport.bitmap(saved);
+   assertNotNull(restored);
+   assertEquals(100,restored.getWidth());assertEquals(60,restored.getHeight());
+   assertEquals(0,android.graphics.Color.alpha(restored.getPixel(0,0)));
+   assertEquals(255,android.graphics.Color.alpha(restored.getPixel(50,30)));
+  }finally{
+   if(restored!=null)restored.recycle();
+   if(cropped!=null&&cropped!=decoded)cropped.recycle();
+   if(decoded!=null)decoded.recycle();
+   original.recycle();file.delete();
+  }
+ }
  @Test public void missingPhotoShowsLabeledIllustrationWithoutSavingFakePhoto() throws Exception {
   Context c=context();
   android.app.Instrumentation ins=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
