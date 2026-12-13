@@ -25,6 +25,7 @@ parser.add_argument("--out", type=Path, default=BASE/"artwork-review")
 parser.add_argument("--recipes", type=Path, nargs="+", help="Download only exact sources required by these review recipes")
 parser.add_argument("--source-cache", type=Path, help="Reuse exact original bytes; always check current source metadata")
 parser.add_argument("--allow-cc-by",action="store_true",help="Review only; require author and exact CC BY 4.0 declaration")
+parser.add_argument("--allow-cc-by-sa-review",action="store_true",help="Review only, no release authorization")
 args = parser.parse_args()
 OUT = args.out
 if "assets" in OUT.resolve().parts:
@@ -72,8 +73,8 @@ def metadata(locator,claim):
         raise ValueError("Not a Commons file")
     fields=("LicenseShortName","LicenseUrl","Artist","Credit","ImageDescription","AttributionRequired","Restrictions","Copyrighted","Attribution","CopyrightNotice","Disclaimer","ObjectName")
     evidence={k:value(k) for k in fields}
-    check_license(evidence,claim,args.allow_cc_by)
-    if claim=="CC BY 4.0" and any("license review needed" in c.get("title","").casefold() or "copyright violations" in c.get("title","").casefold() or "deletion requests" in c.get("title","").casefold() for c in page.get("categories",[])):
+    check_license(evidence,claim,args.allow_cc_by,args.allow_cc_by_sa_review)
+    if claim in ("CC BY 4.0","CC BY-SA 4.0") and any("license review needed" in c.get("title","").casefold() or "copyright violations" in c.get("title","").casefold() or "deletion requests" in c.get("title","").casefold() for c in page.get("categories",[])):
         raise ValueError("Source page flagged for rights review")
     if info["mime"] not in ("image/jpeg","image/png"):
         raise ValueError("unsupported format")

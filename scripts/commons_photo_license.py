@@ -17,18 +17,19 @@ def source_params(url):
         if match:return {"pageids":match.group(1)}
     raise ValueError("Unsupported Commons file reference")
 
-def check_license(meta,claim,allow_by=False):
+def check_license(meta,claim,allow_by=False,allow_sa=False):
     by=claim=="CC BY 4.0" and allow_by
-    if not by and claim!="CC0":raise ValueError("License not allowed in this review")
+    sa=claim=="CC BY-SA 4.0" and allow_sa
+    if not (by or sa) and claim!="CC0":raise ValueError("License not allowed in this review")
     name=meta.get("LicenseShortName","").upper()
-    if name not in (("CC BY 4.0",) if by else ("CC0","CC0 1.0")):
+    if name not in (("CC BY-SA 4.0",) if sa else ("CC BY 4.0",) if by else ("CC0","CC0 1.0")):
         raise ValueError("Individual file license mismatch")
     url=urlparse(meta.get("LicenseUrl",""))
-    prefix=r"/licenses/by/4\.0" if by else r"/publicdomain/zero/1\.0"
+    prefix=r"/licenses/by-sa/4\.0" if sa else r"/licenses/by/4\.0" if by else r"/publicdomain/zero/1\.0"
     if (url.scheme not in ("https","http") or url.hostname!="creativecommons.org" or url.username or url.password or
         not re.fullmatch(prefix+r"(?:/deed(?:\.[a-zA-Z-]+)?|/legalcode(?:\.[a-zA-Z-]+)?)?/?",url.path)):
         raise ValueError("License URL mismatch")
-    if meta.get("AttributionRequired","").lower()!=("true" if by else "false"):
+    if meta.get("AttributionRequired","").lower()!=("true" if by or sa else "false"):
         raise ValueError("Attribution condition not confirmed")
     if not meta.get("Artist","").strip():raise ValueError("Missing author")
-    if by and meta.get("Credit","")!="Own work":raise ValueError("CC BY source authorship requires independent review")
+    if (by or sa) and meta.get("Credit","")!="Own work":raise ValueError("CC BY source authorship requires independent review")

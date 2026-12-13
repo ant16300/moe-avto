@@ -14,4 +14,11 @@ class Tests(unittest.TestCase):
         for key,value in (("LicenseShortName","CC BY-SA 4.0"),("LicenseUrl","https://creativecommons.org/licenses/by-nc/4.0/"),("Artist",""),("Credit","Unknown"),("AttributionRequired","false")):
             with self.assertRaises(ValueError):check_license(dict(meta,**{key:value}),"CC BY 4.0",True)
         check_license(dict(meta,LicenseShortName="CC0",LicenseUrl="https://creativecommons.org/publicdomain/zero/1.0/",AttributionRequired="false"),"CC0")
+    def test_sa_separate_opt_in_and_review_only(self):
+        meta=dict(LicenseShortName="CC BY-SA 4.0",LicenseUrl="https://creativecommons.org/licenses/by-sa/4.0/",AttributionRequired="true",Artist="Author",Credit="Own work")
+        check_license(meta,"CC BY-SA 4.0",allow_sa=True)
+        for kwargs in ({},{"allow_by":True}):
+            with self.assertRaises(ValueError):check_license(meta,"CC BY-SA 4.0",**kwargs)
+        for bad in (dict(meta,Credit="External"),dict(meta,LicenseUrl="https://creativecommons.org/licenses/by-nc-sa/4.0/")):
+            with self.assertRaises(ValueError):check_license(bad,"CC BY-SA 4.0",allow_sa=True)
 if __name__=="__main__":unittest.main()
