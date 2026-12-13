@@ -6,13 +6,12 @@ on:
     paths:
       - 'docs/release-1.1.1.md'
       - 'ci/test-signed-upgrade.py'
-      - 'scripts/prepare-vehicle-photos.py'
+      - 'scripts/verify-personal-photo-package.py'
+      - 'scripts/test-personal-photo-package.py'
+      - 'docs/model-license-evidence/**'
       - 'scripts/verify-approved-icon.py'
       - 'docs/approved-app-icon.json'
       - 'docs/rustore-icon.png'
-      - 'scripts/artwork_mask_checks.py'
-      - 'scripts/verify-packaged-artwork.py'
-      - 'scripts/test-packaged-artwork.py'
       - 'app/src/main/**'
       - 'app/build.gradle'
       - '.github/workflows/signed-release.yml'
@@ -49,9 +48,13 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install Pillow==11.3.0
-      - run: python scripts/test-packaged-artwork.py
-      - name: Validate reviewed artwork before signing
-        run: python scripts/prepare-vehicle-photos.py
+      - run: python scripts/test-personal-photo-package.py
+      - name: Verify personal-photo-only sources before signing
+        run: python scripts/verify-personal-photo-package.py
+      - name: Block release while production AI and model rights remain unresolved
+        run: |
+          echo "::error::Release blocked: production background removal, automatic headlight detection, quality validation and distribution rights are not yet approved."
+          exit 1
       - name: Verify owner-approved launcher and RuStore icon
         run: python scripts/verify-approved-icon.py
       - name: Check release sources
@@ -92,7 +95,7 @@ jobs:
           gradle --no-daemon :app:assembleRelease --stacktrace
           apk=app/build/outputs/apk/release/app-release.apk
           bash ci/check-apk.sh "$apk"
-          python3 scripts/verify-packaged-artwork.py "$apk"
+          python3 scripts/verify-personal-photo-package.py "$apk"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           verified="$("$apksigner" verify --verbose --print-certs "$apk")"
           printf '%s\n' "$verified"
