@@ -33,6 +33,16 @@ final class GarageArtwork extends View {
     private static final String[] BODY_IDS={"","sedan","hatch","estate","fastback","crossover","suv","pickup","minivan","coupe","van"};
     private static final int[] BODY_PROFILES={-1,0,9,4,17,10,11,12,13,14,18};
     static String bodyId(int position){return position>=0&&position<BODY_IDS.length?BODY_IDS[position]:"";}
+    // The form's persisted bodyType is authoritative; legacy artwork metadata
+    // must not override a user-selected vehicle body.
+    static String selectedBodyId(String bodyType){
+        if("Кабриолет".equals(bodyType))return "coupe";
+        return bodyId(java.util.Arrays.asList(BODY_NAMES).indexOf(bodyType));
+    }
+    static GarageArtwork forVehicle(Context context,org.json.JSONObject vehicle,boolean dark){
+        return new GarageArtwork(context,vehicle.optString("name"),vehicle.optInt("year"),
+            vehicle.optString("type"),dark,selectedBodyId(vehicle.optString("bodyType")));
+    }
     static int bodyPosition(String id){for(int i=1;i<BODY_IDS.length;i++)if(BODY_IDS[i].equals(id))return i;return 0;}
     static int resolvedProfile(String name,int year,String type,String bodyId){
         int automatic=profile(name,year,type);
