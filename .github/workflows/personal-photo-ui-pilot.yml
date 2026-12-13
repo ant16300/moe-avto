@@ -5,6 +5,7 @@ on:
     branches:
       - fix/artwork-source-integrity
       - fix/offline-photo-integration
+      - fix/photo-native-lifecycle-test
     paths:
       - '.github/workflows/personal-photo-ui-pilot.yml'
 permissions:
@@ -229,8 +230,8 @@ jobs:
             bash ci/check-apk.sh app/build/outputs/apk/debug/app-debug.apk > ui-pilot-report/apk-check.txt
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -e class ru.ant16300.moeavto.RealSegmentationPreviewTest ru.ant16300.moeavto.test/androidx.test.runner.AndroidJUnitRunner | tee ui-pilot-report/instrumentation.txt
-            grep -Fq 'OK (2 tests)' ui-pilot-report/instrumentation.txt
+            adb shell am instrument -w -e class ru.ant16300.moeavto.RealSegmentationPreviewTest,ru.ant16300.moeavto.PersonalPhotoPreviewTest ru.ant16300.moeavto.test/androidx.test.runner.AndroidJUnitRunner | tee ui-pilot-report/instrumentation.txt
+            grep -Fq 'OK (5 tests)' ui-pilot-report/instrumentation.txt
             adb exec-out run-as ru.ant16300.moeavto cat files/ui-pilot-cutout.png > ui-pilot-report/ui-pilot-cutout.png
             test -s ui-pilot-report/ui-pilot-cutout.png
       - uses: actions/upload-artifact@v4
