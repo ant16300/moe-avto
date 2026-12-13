@@ -115,6 +115,10 @@ final class PhotoSupport {
 
     static void confirmPersonalPhoto(MainActivity activity,String encoded,java.util.function.Consumer<String> save,
             BackgroundRemover remover){
+        if(remover!=null){
+            automaticPhoto(activity,encoded,save,remover);
+            return;
+        }
         Bitmap bitmap;
         try{
             byte[] data=Base64.decode(encoded,Base64.NO_WRAP);
@@ -133,62 +137,10 @@ final class PhotoSupport {
         reset.setText("Фото целиком");
         reset.setOnClickListener(v->crop.reset());
         form.addView(reset);
-        android.widget.Button remove=new android.widget.Button(activity);
-        remove.setText("Удалить фон");
-        if(remover!=null)form.addView(remove);
         AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Ваше фото")
             .setView(form).setNegativeButton("Отмена",null)
             .setPositiveButton("Использовать фото",null).create();
         dialog.setOnDismissListener(d->{crop.release();preview.recycle();});
-        if(remover!=null)remove.setOnClickListener(v->{
-            android.graphics.Rect area=crop.pixelRect();
-            Bitmap selected=null;
-            Bitmap work;
-            try{
-                selected=Bitmap.createBitmap(preview,area.left,area.top,area.width(),area.height());
-                work=selected.copy(Bitmap.Config.ARGB_8888,false);
-                if(work==null)throw new IllegalArgumentException("Cannot copy image");
-            }catch(RuntimeException|OutOfMemoryError error){
-                android.widget.Toast.makeText(activity,"Не удалось подготовить фото",android.widget.Toast.LENGTH_LONG).show();
-                return;
-            }finally{
-                if(selected!=null&&selected!=preview)selected.recycle();
-            }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-            reset.setEnabled(false);crop.setEnabled(false);remove.setEnabled(false);
-            remove.setText("Обработка…");
-            new Thread(()->{
-                String processed=null;
-                Bitmap result=null;
-                try{
-                    result=remover.remove(work);
-                    if(result!=null&&result!=work&&result.hasAlpha()
-                            &&result.getWidth()==work.getWidth()&&result.getHeight()==work.getHeight()){
-                        processed=encodeArtwork(result);
-                    }
-                }catch(Exception|LinkageError|OutOfMemoryError ignored){}
-                finally{
-                    if(result!=null&&result!=work&&!result.isRecycled())result.recycle();
-                    work.recycle();
-                }
-                final String ready=processed;
-                activity.runOnUiThread(()->{
-                    if(activity.isFinishing()||activity.isDestroyed()||!dialog.isShowing())return;
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-                    reset.setEnabled(true);crop.setEnabled(true);remove.setEnabled(true);
-                    remove.setText("Удалить фон");
-                    if(ready==null){
-                        android.widget.Toast.makeText(activity,"Не удалось удалить фон. Исходное фото сохранено.",android.widget.Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    previewProcessed(activity,ready,()->{
-                        if(!dialog.isShowing()||activity.isFinishing()||activity.isDestroyed())return;
-                        save.accept(ready);
-                        dialog.dismiss();
-                    });
-                });
-            },"remove-car-photo-background").start();
-        });
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             android.graphics.Rect area=crop.pixelRect();
             if(area.left==0&&area.top==0&&area.right==preview.getWidth()&&area.bottom==preview.getHeight()){
@@ -201,7 +153,7 @@ final class PhotoSupport {
             }
             // The background encoder owns this separate bitmap, even if the dialog closes.
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-            reset.setEnabled(false);crop.setEnabled(false);remove.setEnabled(false);
+            reset.setEnabled(false);crop.setEnabled(false);
             new Thread(()->{
                 String result=null;
                 try{result=encodeArtwork(cropped);}catch(IOException|RuntimeException ignored){}
@@ -212,7 +164,7 @@ final class PhotoSupport {
                     if(ready!=null){save.accept(ready);dialog.dismiss();}
                     else{
                         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-                        reset.setEnabled(true);crop.setEnabled(true);remove.setEnabled(true);
+                        reset.setEnabled(true);crop.setEnabled(true);
                         android.widget.Toast.makeText(activity,"Не удалось сохранить обрезку",android.widget.Toast.LENGTH_LONG).show();
                     }
                 });
@@ -221,31 +173,86 @@ final class PhotoSupport {
         dialog.show();
     }
 
-    private static void previewProcessed(MainActivity activity,String encoded,Runnable accept){
-        byte[] bytes;
-        Bitmap image;
+
+    /** One preview: process automatically; original remains available even during inference. */
+    private static void automaticPhoto(MainActivity activity,String encoded,
+            java.util.function.Consumer<String> save,BackgroundRemover remover){
+        Bitmap original;
         try{
-            bytes=Base64.decode(encoded,Base64.NO_WRAP);
-            image=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
-        }catch(RuntimeException|OutOfMemoryError error){image=null;}
-        if(image==null){
-            android.widget.Toast.makeText(activity,"Не удалось открыть результат",android.widget.Toast.LENGTH_LONG).show();
+            byte[] data=Base64.decode(encoded,Base64.NO_WRAP);
+            original=BitmapFactory.decodeByteArray(data,0,data.length);
+        }catch(RuntimeException|OutOfMemoryError error){original=null;}
+        if(original==null){
+            android.widget.Toast.makeText(activity,"Не удалось открыть фото",android.widget.Toast.LENGTH_LONG).show();
             return;
         }
-        final Bitmap preview=image;
+        final Bitmap source=original;
+        final Bitmap[] displayed={source};
+        final String[] chosen={encoded};
         android.widget.LinearLayout form=activity.fields();
-        activity.text(form,"Проверьте контуры автомобиля. Если фон удалён неточно, вернитесь к исходному фото.",14,activity.secondaryColor(),false);
+        android.widget.TextView status=activity.text(form,"Подготавливаем фото…",14,activity.secondaryColor(),false);
         ImageView view=new ImageView(activity);
-        view.setImageBitmap(preview);
+        view.setImageBitmap(source);
         view.setScaleType(ImageView.ScaleType.FIT_CENTER);
         view.setBackgroundColor(0xff233540);
-        view.setContentDescription("Фото после удаления фона");
+        view.setContentDescription("Фото автомобиля");
         form.addView(view,new android.widget.LinearLayout.LayoutParams(-1,activity.dp(240)));
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Предпросмотр без фона")
-            .setView(form).setNegativeButton("К исходному фото",null)
-            .setPositiveButton("Использовать результат",(d,w)->accept.run()).create();
-        dialog.setOnDismissListener(d->{view.setImageDrawable(null);preview.recycle();});
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Фото автомобиля").setView(form)
+            .setNegativeButton("Отмена",null)
+            .setNeutralButton("Исходное фото",(d,w)->save.accept(encoded))
+            .setPositiveButton("Сохранить",(d,w)->save.accept(chosen[0])).create();
+        dialog.setOnDismissListener(d->{
+            view.setImageDrawable(null);
+            if(displayed[0]!=source)displayed[0].recycle();
+            source.recycle();
+        });
         dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        Bitmap work;
+        try{work=source.copy(Bitmap.Config.ARGB_8888,false);}
+        catch(RuntimeException|OutOfMemoryError error){work=null;}
+        if(work==null){
+            status.setText("Используем исходное фото");
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
+            return;
+        }
+        final Bitmap owned=work;
+        new Thread(()->{
+            String processed=null;
+            Bitmap result=null;
+            try{
+                result=remover.remove(owned);
+                if(result!=null&&result!=owned&&result.hasAlpha()
+                    &&result.getWidth()==owned.getWidth()&&result.getHeight()==owned.getHeight())
+                    processed=encodeArtwork(result);
+            }catch(Exception|LinkageError|OutOfMemoryError ignored){}
+            finally{
+                if(result!=null&&result!=owned&&!result.isRecycled())result.recycle();
+                if(!owned.isRecycled())owned.recycle();
+            }
+            final String ready=processed;
+            activity.runOnUiThread(()->{
+                if(activity.isFinishing()||activity.isDestroyed()||!dialog.isShowing())return;
+                Bitmap cut=null;
+                if(ready!=null){
+                    try{
+                        byte[] bytes=Base64.decode(ready,Base64.NO_WRAP);
+                        cut=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+                    }catch(RuntimeException|OutOfMemoryError ignored){}
+                }
+                if(cut!=null){
+                    displayed[0]=cut;
+                    chosen[0]=ready;
+                    view.setImageBitmap(cut);
+                    status.setText("Фото готово");
+                }else{
+                    status.setText("Используем исходное фото");
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
+                }
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+            });
+        },"prepare-car-photo").start();
     }
 
     static void preview(MainActivity activity, JSONObject record) {
