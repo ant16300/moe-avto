@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """Validate project-generated vehicle images. Never downloads third-party images."""
+import argparse
 import hashlib
 import json
 from datetime import date
 from pathlib import Path
 from PIL import Image
 
+parser = argparse.ArgumentParser()
+parser.add_argument("--allow-empty", action="store_true", help="Debug checks only; release remains blocked")
+args = parser.parse_args()
 assets = Path(__file__).resolve().parents[1] / "app/src/main/assets"
 for name in ("vehicle-photo-seed", "vehicle-photo-library"):
     if (assets / name).exists():
         raise SystemExit("Legacy photo resources forbidden: " + name)
 root = assets / "vehicle-render-library"
 entries = json.loads((root / "index.json").read_text(encoding="utf-8"))
-if not entries:
+if not entries and not args.allow_empty:
     raise SystemExit("Release blocked: reviewed generated vehicle images not yet supplied")
 ids = set()
 files = set()

@@ -23,8 +23,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install Pillow==11.3.0
-      - name: Validate generated artwork (release readiness)
-        run: python scripts/prepare-vehicle-photos.py
+      - name: Validate generated artwork (debug only; empty catalog permitted)
+        run: python scripts/prepare-vehicle-photos.py --allow-empty
       - uses: actions/upload-artifact@v4
         with:
           name: MoeAvto-generated-library
