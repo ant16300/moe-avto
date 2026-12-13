@@ -96,12 +96,10 @@ public final class HeadlightPhotoTest {
   }finally{image.recycle();}
  }
  @Test public void calibratedWhitePhotoBothLampsFlashOnActualPhoto() throws Exception {
-  android.content.Context context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
-  if(!"true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("requireArtworkFixture")))return;
-  java.util.List<JSONObject> entries=VehiclePhotos.load(context);
-  assertEquals(Integer.parseInt(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("expectedArtworkFixtures","1")),entries.size());
-  for(JSONObject entry:entries){
-   byte[] bytes=VehiclePhotos.read(context,entry.getString("root")+"/"+entry.getString("file"),360*1024);
+  // Always verify real-photo rendering, even with no stock catalog in the APK.
+  // This calibrated test-only fixture checks the renderer, not AI detection.
+  for(JSONObject entry:java.util.Collections.singletonList(LegacyPhotoFixture.credit())){
+   byte[] bytes=android.util.Base64.decode(LegacyPhotoFixture.encoded(),android.util.Base64.NO_WRAP);
    android.graphics.Bitmap original=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length);
    assertNotNull(original);
    int w=original.getWidth(),h=original.getHeight();
