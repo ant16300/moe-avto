@@ -60,35 +60,53 @@ jobs:
           # This review does not authorize or modify the release model.
           original_export_hash='d01db6790c563c9c550cb1946eaab2f5775212432f97d723110d7a615a3fcfbd'
           onnx.checker.check_model('direct.onnx',full_check=True)
-          with ZipFile('annotations.zip') as archive:
-              item=archive.getinfo('annotations/instances_val2017.json')
-              assert item.file_size<50000000
-              data=json.loads(archive.read(item))
-          categories={a['name']:a['id'] for a in data['categories']}
-          car=categories['car']
-          vehicle={categories[k] for k in ('car','truck','bus','motorcycle','bicycle','train','boat','airplane')}
-          annotations=defaultdict(list)
-          for a in data['annotations']: annotations[a['image_id']].append(a)
-          # Only use images listed with CC BY / CC BY-SA or public-domain-type
-          # licenses; do not redistribute images or derived masks. See COCO terms.
-          accepted={l['id'] for l in data['licenses'] if any(s in l['name'].lower() for s in ('attribution license','attribution-sharealike','public domain','no known copyright'))}
-          assert accepted
+          # Preserve the original license and minimum visible-area criteria.
+          # Supplement the validation pool with COCO train2017 only if needed;
+          # neither pool is used to train this model or select thresholds.
           groups={'single_car':[],'multiple_cars':[],'no_annotated_vehicle':[]}
-          for im in data['images']:
-              if im['license'] not in accepted: continue
-              anns=annotations[im['id']]
-              cars=[a for a in anns if a['category_id']==car and not a['iscrowd']]
-              if any(a['category_id']==car and a['iscrowd'] for a in anns):continue
-              area=im['width']*im['height']
-              if len(cars)==1 and cars[0]['area']>=area*.10: groups['single_car'].append(im)
-              elif len(cars)>1 and sum(a['area'] for a in cars)>=area*.10: groups['multiple_cars'].append(im)
-              elif anns and not any(a['category_id'] in vehicle for a in anns): groups['no_annotated_vehicle'].append(im)
+          eligible_counts={}
+          selected_annotations={}
+          seen=set()
           rng=random.Random(831)
-          for g in groups:
-              groups[g].sort(key=lambda im:im['id'])
-              rng.shuffle(groups[g])
-              assert len(groups[g])>=20,(g,len(groups[g]))
-              groups[g]=groups[g][:20]
+          with ZipFile('annotations.zip') as archive:
+              for split in ('val2017','train2017'):
+                  if all(len(rows)==20 for rows in groups.values()): break
+                  item=archive.getinfo('annotations/instances_'+split+'.json')
+                  assert item.file_size<600000000
+                  with archive.open(item) as stream:
+                      data=json.load(stream)
+                  categories={a['name']:a['id'] for a in data['categories']}
+                  car=categories['car']
+                  vehicle={categories[k] for k in ('car','truck','bus','motorcycle','bicycle','train','boat','airplane')}
+                  accepted={l['id'] for l in data['licenses'] if any(s in l['name'].lower() for s in ('attribution license','attribution-sharealike','public domain','no known copyright'))}
+                  assert accepted
+                  annotations=defaultdict(list)
+                  for a in data['annotations']: annotations[a['image_id']].append(a)
+                  candidates={g:[] for g in groups}
+                  for im in data['images']:
+                      if im['license'] not in accepted or im['id'] in seen: continue
+                      anns=annotations[im['id']]
+                      cars=[a for a in anns if a['category_id']==car and not a['iscrowd']]
+                      if any(a['category_id']==car and a['iscrowd'] for a in anns):continue
+                      area=im['width']*im['height']
+                      if len(cars)==1 and cars[0]['area']>=area*.10: candidates['single_car'].append(im)
+                      elif len(cars)>1 and sum(a['area'] for a in cars)>=area*.10: candidates['multiple_cars'].append(im)
+                      elif anns and not any(a['category_id'] in vehicle for a in anns): candidates['no_annotated_vehicle'].append(im)
+                  eligible_counts[split]={g:len(rows) for g,rows in candidates.items()}
+                  print('Eligible samples',split,eligible_counts[split],flush=True)
+                  for g,rows in candidates.items():
+                      rows.sort(key=lambda im:im['id'])
+                      rng.shuffle(rows)
+                      for im in rows[:20-len(groups[g])]:
+                          im=dict(im,sourceSplit=split)
+                          assert im['id'] not in seen
+                          seen.add(im['id'])
+                          groups[g].append(im)
+                          selected_annotations[im['id']]=annotations[im['id']]
+                  del data,annotations,candidates
+          assert all(len(rows)==20 for rows in groups.values()),{g:len(rows) for g,rows in groups.items()}
+          assert len(seen)==60
+          annotations=selected_annotations
           options=ort.SessionOptions()
           options.intra_op_num_threads=2
           options.inter_op_num_threads=1
@@ -99,7 +117,8 @@ jobs:
               for im in images:
                   name=im['file_name']
                   assert name==f"{im['id']:012d}.jpg"
-                  url='https://s3.amazonaws.com/images.cocodataset.org/val2017/'+name
+                  assert im['sourceSplit'] in ('val2017','train2017')
+                  url='https://s3.amazonaws.com/images.cocodataset.org/'+im['sourceSplit']+'/'+name
                   with urllib.request.urlopen(url,timeout=25) as response:
                       raw=response.read(5000001)
                   assert len(raw)<=5000000
@@ -133,7 +152,7 @@ jobs:
                   union=np.logical_or(gt,binary).sum()
                   iou=float(np.logical_and(gt,binary).sum()/union) if union else None
                   best=max((float(np.logical_and(m,binary).sum()/max(1,np.logical_or(m,binary).sum())) for m in masks),default=None)
-                  records.append({'group':group,'id':im['id'],'license':im['license'],
+                  records.append({'group':group,'id':im['id'],'sourceSplit':im['sourceSplit'],'license':im['license'],
                       'sha256':hashlib.sha256(raw).hexdigest(),'foregroundFraction':fraction,
                       'passesBasicMaskGate':bool(accepted_mask),'unionCarIoU':iou,'bestSingleCarIoU':best,'secondsCPU':elapsed})
           summary={}
@@ -143,7 +162,7 @@ jobs:
               summary[group]={'count':len(rows),'passesBasicMaskGate':sum(r['passesBasicMaskGate'] for r in rows),
                   'medianBestSingleCarIoU':float(np.median(values)) if values else None,
                   'medianCPUSeconds':float(np.median([r['secondsCPU'] for r in rows]))}
-          report={'modelSha256':digest,'source':'COCO val2017, https://cocodataset.org/dataset/termsofuse.htm',
+          report={'modelSha256':digest,'source':'COCO val2017 and train2017 supplemental evaluation only, https://cocodataset.org/dataset/termsofuse.htm','eligibleCounts':eligible_counts,
               'annotationArchiveSha256':hashlib.sha256(Path('annotations.zip').read_bytes()).hexdigest(),
               'previousExportSha256':original_export_hash,'byteReproducible':digest==original_export_hash,
               'conversionChecks':len(conversion_checks),'maxConversionError':max(conversion_checks),
