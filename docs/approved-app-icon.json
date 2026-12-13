@@ -1,0 +1,13 @@
+{
+  "variant": 2,
+  "approvedOn": "2026-12-13",
+  "originalSha256": "f9922977eb448932176d1a51c7f9a7bbdd903f207a746760f91d77e4c1946edf",
+  "files": {
+    "docs/rustore-icon.png": "74992ac8c8bfd9627c1db3ab234d53aeae7b07663f038d10f92ad4233313b0ab",
+    "app/src/main/res/mipmap-mdpi/ic_car.png": "a39e3ccb8533aef09eba826fbbbc623079f67e783fc3fa3185a06ef7206c769c",
+    "app/src/main/res/mipmap-xxxhdpi/ic_car.png": "3e8fcc1113c7e46f4b1bd3cc822cfdb1a3799aaa3a9c07a9ff502fcc03d2a756",
+    "app/src/main/res/mipmap-xxhdpi/ic_car.png": "b39d8909fccc48ec220e9e629dc981c5ccb894b7b0c5c533f583626536acc00e",
+    "app/src/main/res/mipmap-xhdpi/ic_car.png": "52d2d20091d9ff98e8eb08317395e1940b60e1b940b49f979a7b69f5e651c2d3",
+    "app/src/main/res/mipmap-hdpi/ic_car.png": "6698a566f681ba9a6a3f70e19fb537b8dc45a3fb2eff67da593e8759021aea2f"
+  }
+}

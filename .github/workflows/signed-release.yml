@@ -49,6 +49,8 @@ jobs:
       - run: python scripts/test-packaged-artwork.py
       - name: Validate reviewed artwork before signing
         run: python scripts/prepare-vehicle-photos.py
+      - name: Verify owner-approved launcher and RuStore icon
+        run: python scripts/verify-approved-icon.py
       - name: Check release sources
         run: gradle :app:lintRelease --stacktrace
       - name: Build and verify signed APK
