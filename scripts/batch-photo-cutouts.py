@@ -68,7 +68,7 @@ def main():
     from rembg import new_session,remove
     detector=None
     if args.object_screen:
-        from photo_object_screen import Detector,screen
+        from photo_object_screen import Detector,screen,source_blockers
         detector=Detector()
     plate_screen=None
     if args.plate_screen:
@@ -98,7 +98,8 @@ def main():
                 source_flags=screen(source_detections)
                 report["sourceDetections"]=source_detections
                 report["sourceObjectFlags"]=source_flags
-                if source_flags:
+                blockers=source_blockers(source_flags)
+                if blockers:
                     report.update(status="held_for_visual_review",flags=source_flags,seconds=round(time.monotonic()-start,2))
                     records.append(report)
                     print(json.dumps(report,ensure_ascii=False),flush=True)
@@ -106,6 +107,7 @@ def main():
             if session is None:session=new_session("birefnet-general",providers=["CPUExecutionProvider"])
             mask=remove(src,session=session,only_mask=True,post_process_mask=False)
             result,flags,area=cutout(src,mask)
+            flags.extend(report.get("sourceObjectFlags",[]))
             result, framing=normalize_frame(result)
             if framing["contentSize"][0]<800:flags.append("Low effective vehicle width")
             key=row["sourceSha256"][:16]
@@ -115,9 +117,14 @@ def main():
                 if decoded.getchannel("A").tobytes()!=result.getchannel("A").tobytes():
                     raise ValueError("Encoded alpha changed")
             if detector is not None:
-                final_detections=detector.detect(composite(result,"#f4f4f4"))
+                with Image.open(path) as decoded:
+                    encoded=decoded.convert("RGBA")
+                final_detections=detector.detect(composite(encoded,"#f4f4f4"))
                 final_flags=screen(final_detections,final=True)
+                dark_detections=detector.detect(composite(encoded,"#202529"))
+                final_flags=list(dict.fromkeys(final_flags+screen(dark_detections,final=True)))
                 report["finalDetections"]=final_detections
+                report["finalDarkDetections"]=dark_detections
                 report["finalObjectFlags"]=final_flags
                 flags.extend(final_flags)
             if plate_screen is not None:

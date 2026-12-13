@@ -27,6 +27,11 @@ def screen(detections,final=False):
             flags.append("Person overlapping primary vehicle in source")
     return flags
 
+def source_blockers(flags):
+    # A bounding rectangle includes background beyond the vehicle outline.
+    # Overlapping car boxes alone do not prove contamination of the cutout.
+    return [flag for flag in flags if flag!="Overlapping vehicles in source"]
+
 class Detector:
     def __init__(self):
         import torch
