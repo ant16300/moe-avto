@@ -49,7 +49,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest --stacktrace
+      - run: gradle :app:verifyGeneratedVehicleArtwork :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest --stacktrace
       - name: Verify APK alignment, permissions and exact artwork resources
         run: |
           bash ci/check-apk.sh app/build/outputs/apk/debug/app-debug.apk
