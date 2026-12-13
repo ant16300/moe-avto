@@ -138,6 +138,17 @@ public final class VehiclePhotosTest {
     "true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("requireArtworkFixture")));
    return;
   }
+  if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("requireArtworkFixture"))){
+   int expected=Integer.parseInt(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("expectedArtworkFixtures","1"));
+   assertEquals(expected,entries.size());
+   for(JSONObject fixture:entries){
+    assertTrue(fixture.getBoolean("fixtureOnly"));
+    JSONObject exact=new JSONObject().put("name",fixture.getString("name")).put("year",Integer.toString(fixture.getInt("yearFrom"))).put("bodyType",fixture.getString("bodyType"));
+    assertTrue(VehiclePhotos.matchesVariant(fixture,exact));
+    exact.put("year",Integer.toString(fixture.getInt("yearFrom")-1));
+    assertFalse(VehiclePhotos.matchesVariant(fixture,exact));
+   }
+  }
   JSONObject entry=entries.get(0);
   android.app.Instrumentation ins=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
   GarageStore.Snapshot previous;

@@ -60,10 +60,14 @@ public final class VehiclePaintTest {
                 }
                 tested++;
             }finally{base.recycle();mask.recycle();}
-            // Full integration run uses one fixture; avoid decoding thousands of photos in this test.
-            break;
+            // Dedicated CI verifies every fixture. General smoke tests remain bounded.
+            if(!require)break;
         }
-        if(require)assertTrue("Actual paint mask must be exercised",tested>0);
+        if(require){
+            int expected=Integer.parseInt(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("expectedArtworkFixtures","1"));
+            assertEquals("All debug artwork fixtures must exercise paint masks",expected,tested);
+            assertEquals("Unexpected catalog entries",expected,entries.size());
+        }
     }
 
     @Test public void maskDimensionsAndCoverageAreRequired() throws Exception {

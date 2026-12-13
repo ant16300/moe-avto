@@ -81,7 +81,7 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          script: gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ru.ant16300.moeavto.VehiclePhotosTest,ru.ant16300.moeavto.VehiclePaintTest -Pandroid.testInstrumentationRunnerArguments.requireArtworkFixture=true --stacktrace
+          script: gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ru.ant16300.moeavto.VehiclePhotosTest,ru.ant16300.moeavto.VehiclePaintTest -Pandroid.testInstrumentationRunnerArguments.requireArtworkFixture=true -Pandroid.testInstrumentationRunnerArguments.expectedArtworkFixtures=5 --stacktrace
       - uses: actions/upload-artifact@v4
         if: always()
         with:
