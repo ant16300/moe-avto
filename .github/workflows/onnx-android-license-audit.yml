@@ -10,28 +10,36 @@ permissions:
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch and inventory exact Maven Android artifact (review only)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Resolve exact dependency using the same Gradle configuration as Android
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p review
-          base=https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.22.0/onnxruntime-android-1.22.0
-          for suffix in aar pom aar.sha1 pom.sha1; do
-            curl --fail --location --proto '=https' --proto-redir '=https' --max-filesize 300000000 --max-time 120 --retry 2 -o "onnxruntime-android-1.22.0.$suffix" "$base.$suffix"
+          gradle -PphotoSegmentationPilot=true :app:dependencies --configuration debugRuntimeClasspath > review/dependencies.txt
+          gradle -PphotoSegmentationPilot=true :app:assembleDebug --stacktrace
+          cache="$HOME/.gradle/caches/modules-2/files-2.1/com.microsoft.onnxruntime/onnxruntime-android/1.22.0"
+          find "$cache" -type f -print
+          for suffix in aar pom; do
+            mapfile -t matches < <(find "$cache" -type f -name "onnxruntime-android-1.22.0.$suffix")
+            test "${#matches[@]}" -eq 1
+            cp "${matches[0]}" "onnxruntime-android-1.22.0.$suffix"
           done
           python3 - <<'PY'
-          import hashlib,json,re,zipfile,io,xml.etree.ElementTree as ET
+          import hashlib,json,zipfile,io,xml.etree.ElementTree as ET
           from pathlib import Path
           stem=Path("onnxruntime-android-1.22.0")
           def read(suffix):
-              p=Path(str(stem)+"."+suffix)
-              data=p.read_bytes()
-              checksum=Path(str(p)+".sha1").read_text().strip().split()[0].lower()
-              assert re.fullmatch(r"[a-f0-9]{40}",checksum)
-              assert hashlib.sha1(data).hexdigest()==checksum
+              data=Path(str(stem)+"."+suffix).read_bytes()
               return data,hashlib.sha256(data).hexdigest()
           aar,aar_hash=read("aar")
           pom,pom_hash=read("pom")
@@ -61,12 +69,12 @@ jobs:
                       with zipfile.ZipFile(io.BytesIO(z.read(item))) as jar:inspect(jar,name+"!/")
           with zipfile.ZipFile(io.BytesIO(aar)) as z:inspect(z)
           report={"coordinate":"com.microsoft.onnxruntime:onnxruntime-android:1.22.0",
-                  "aarSha256":aar_hash,"pomSha256":pom_hash,"mavenSha1Matched":True,
+                  "aarSha256":aar_hash,"pomSha256":pom_hash,"resolvedViaActualGradleConfiguration":True,
                   "pomLicenses":licenses,"pomDependencies":deps,"archiveEntries":entries,
                   "embeddedNoticeFiles":notices,
                   "upstreamNoticeSha256":hashlib.sha256(Path("docs/model-license-evidence/ONNXRuntime-1.22.0-ThirdPartyNotices.txt").read_bytes()).hexdigest(),
                   "releaseApproved":False,
-                  "limitation":"Maven checksums verify download integrity, not model rights or all obligations of packaged native dependencies."}
+                  "limitation":"Hashes identify resolved Gradle files; they do not prove model rights or all obligations of packaged native dependencies."}
           (out/"report.json").write_text(json.dumps(report,indent=2))
           print(json.dumps({k:v for k,v in report.items() if k!="archiveEntries"},indent=2))
           PY
