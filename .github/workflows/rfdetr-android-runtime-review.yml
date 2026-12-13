@@ -44,6 +44,7 @@ jobs:
           options=ort.SessionOptions()
           options.intra_op_num_threads=2
           options.inter_op_num_threads=1
+          options.graph_optimization_level=ort.GraphOptimizationLevel.ORT_DISABLE_ALL
           session=ort.InferenceSession(str(p),sess_options=options,providers=['CPUExecutionProvider'])
           assert [(x.name,x.shape) for x in session.get_inputs()]==[('input',[1,3,432,432])]
           assert {o.name:tuple(o.shape) for o in session.get_outputs()}=={'dets':(1,200,4),'labels':(1,200,91),'masks':(1,200,108,108)}
@@ -81,7 +82,7 @@ jobs:
                   y.astype('<f4').tofile(root/(name+'-'+o.name+'.bin'))
           assert positive_fixtures>=2,'Insufficient positive car controls at the fixed 0.5 threshold'
           report={'checkpointSha256':digest,'exportSha256':model_hash,'exportBytes':(root/'model.onnx').stat().st_size,
-              'desktopRuntime':ort.__version__,'fixtureCount':len(fixtures),'photoSha256':photo_hashes,'positiveCarFixtures':positive_fixtures,
+              'desktopRuntime':ort.__version__,'graphOptimization':'disabled on both runtimes for diagnosis','fixtureCount':len(fixtures),'photoSha256':photo_hashes,'positiveCarFixtures':positive_fixtures,
               'releaseApproved':False,'scope':'Runtime tensor parity only; no Android photo decoding or final selection in this test.'}
           Path('export-report.json').write_text(json.dumps(report,indent=2))
           print(json.dumps(report))
@@ -169,6 +170,7 @@ jobs:
                       long loadStart=SystemClock.elapsedRealtime();
                       try(OrtSession.SessionOptions opts=new OrtSession.SessionOptions()){
                           opts.setIntraOpNumThreads(2);opts.setInterOpNumThreads(1);
+                          opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT);
                           try(OrtSession session=env.createSession(model.getAbsolutePath(),opts)){
                               Log.i(TAG,"MODEL bytes="+total+" sha256="+hex+" loadMs="+(SystemClock.elapsedRealtime()-loadStart));
                               for(String fixture:new String[]{"synthetic","photo","car-1","car-2","car-3","car-4"}){
@@ -181,6 +183,7 @@ jobs:
                                           mismatches+=compare(assets,result,fixture,"labels",200*91,new long[]{1,200,91});
                                           mismatches+=compare(assets,result,fixture,"masks",200*108*108,new long[]{1,200,108,108});
                                           compareCarMasks(assets,result,fixture);
+                                          diagnoseQueryOrdering(assets,result,fixture);
                                       }
                                   }
                               }
@@ -217,6 +220,34 @@ jobs:
                   }
                   Log.i(TAG,"PARITY fixture="+fixture+" tensor="+name+" count="+count+" maxAbs="+max+" outsideTolerance="+failures);
                   return failures;
+              }
+              // Diagnose whether a difference is due to changed query ordering.
+              // Match each Android query to the closest desktop query by box and
+              // class logits. This is diagnostic only; strict gate remains intact.
+              private static void diagnoseQueryOrdering(AssetManager assets,OrtSession.Result result,String fixture)throws Exception{
+                  FloatBuffer boxes=((OnnxTensor)result.get("dets").get()).getFloatBuffer();
+                  FloatBuffer refBoxes=read(assets,fixture+"-dets.bin",800);
+                  FloatBuffer labels=((OnnxTensor)result.get("labels").get()).getFloatBuffer();
+                  FloatBuffer refLabels=read(assets,fixture+"-labels.bin",18200);
+                  boolean[] used=new boolean[200];
+                  int reordered=0,collisions=0,close=0;
+                  double worstBox=0,worstLabel=0;
+                  for(int i=0;i<200;i++){
+                      int best=-1;double bestCost=Double.POSITIVE_INFINITY,bestBox=0,bestLabel=0;
+                      for(int j=0;j<200;j++){
+                          double box=0,label=0;
+                          for(int k=0;k<4;k++)box=Math.max(box,Math.abs((double)boxes.get(i*4+k)-refBoxes.get(j*4+k)));
+                          for(int k=0;k<91;k++)label=Math.max(label,Math.abs((double)labels.get(i*91+k)-refLabels.get(j*91+k)));
+                          double cost=box+label;
+                          if(cost<bestCost){best=j;bestCost=cost;bestBox=box;bestLabel=label;}
+                      }
+                      if(best!=i)reordered++;
+                      if(used[best])collisions++;
+                      used[best]=true;
+                      if(bestBox<=.001&&bestLabel<=.002)close++;
+                      worstBox=Math.max(worstBox,bestBox);worstLabel=Math.max(worstLabel,bestLabel);
+                  }
+                  Log.i(TAG,"QUERY_ORDER fixture="+fixture+" reordered="+reordered+" collisions="+collisions+" close="+close+" worstBox="+worstBox+" worstLabel="+worstLabel);
               }
               // Diagnostic only: compare raw class-3 logits at confidence 0.5
               // and corresponding native-resolution masks before postprocessing.
