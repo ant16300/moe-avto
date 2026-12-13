@@ -77,6 +77,30 @@ public final class ScreenTest {
             activity=launch(instrumentation,context);
             assertVisible(instrumentation,activity,"Добавить автомобиль");
             screenshot(instrumentation,activity,output,"06-garage-reviewed-photo.png");
+            finish(instrumentation,activity);
+            activity=null;
+
+            // Capture the real fallback separately, keeping all original screenshots.
+            for(String theme:new String[]{"dark","light"}){
+                try(GarageStore store=new GarageStore(context)){
+                    GarageStore.Snapshot fixture=store.load();
+                    org.json.JSONObject car=fixture.cars.getJSONObject(0);
+                    car.remove(PhotoSupport.KEY);
+                    car.remove(VehiclePhotos.CREDIT);
+                    car.remove(HeadlightPhoto.KEY);
+                    car.put("name","Geely Monjaro");
+                    car.put("year","2023");
+                    car.put("bodyType","Кроссовер");
+                    store.save(fixture.cars,fixture.events,fixture.selected,theme);
+                }
+                activity=launch(instrumentation,context);
+                assertVisible(instrumentation,activity,"Geely Monjaro");
+                assertVisible(instrumentation,activity,"Условная иллюстрация · не фото модели");
+                screenshot(instrumentation,activity,output,
+                    "dark".equals(theme)?"07-garage-illustration-dark.png":"08-garage-illustration-light.png");
+                finish(instrumentation,activity);
+                activity=null;
+            }
         } finally {
             if (activity != null) finish(instrumentation, activity);
             try (GarageStore store = new GarageStore(context)) {
