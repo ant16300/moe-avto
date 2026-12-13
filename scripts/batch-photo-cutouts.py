@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Review-only batch foreground extraction. No color transforms, no automatic approval."""
-import argparse,hashlib,json,time
+import argparse,hashlib,json,time,os
 from pathlib import Path
 from PIL import Image,ImageDraw,ImageOps
 
@@ -62,6 +62,7 @@ def main():
     parser.add_argument("staged",type=Path);parser.add_argument("output",type=Path)
     parser.add_argument("--object-screen",action="store_true")
     parser.add_argument("--plate-screen",action="store_true")
+    parser.add_argument("--mask-cache",type=Path)
     args=parser.parse_args()
     if "assets" in args.output.resolve().parts:raise SystemExit("Review only, never APK assets")
     args.output.mkdir(parents=True,exist_ok=True)
@@ -74,6 +75,9 @@ def main():
     if args.plate_screen:
         from photo_plate_screen import PlateScreen
         plate_screen=PlateScreen()
+    from photo_mask_cache import fingerprint,cache_key,load_mask,save_mask
+    model_path=Path(os.environ.get("U2NET_HOME",str(Path.home()/".u2net")))/"birefnet-general.onnx"
+    model_fingerprint=fingerprint(model_path) if args.mask_cache else None
     session=None
     records=[];items=[];seen=set()
     for row in json.loads((args.staged/"review.json").read_text(encoding="utf-8")):
@@ -104,8 +108,18 @@ def main():
                     records.append(report)
                     print(json.dumps(report,ensure_ascii=False),flush=True)
                     continue
-            if session is None:session=new_session("birefnet-general",providers=["CPUExecutionProvider"])
-            mask=remove(src,session=session,only_mask=True,post_process_mask=False)
+            key=cache_key(src,model_fingerprint) if args.mask_cache else None
+            mask=load_mask(args.mask_cache,key,src.size) if key else None
+            report["maskCacheHit"]=mask is not None
+            if mask is None:
+                if session is None:
+                    session=new_session("birefnet-general",providers=["CPUExecutionProvider"])
+                    if args.mask_cache and model_fingerprint is None:
+                        model_fingerprint=fingerprint(model_path)
+                mask=remove(src,session=session,only_mask=True,post_process_mask=False)
+                if args.mask_cache:
+                    key=cache_key(src,model_fingerprint)
+                    save_mask(args.mask_cache,key,mask)
             result,flags,area=cutout(src,mask)
             flags.extend(report.get("sourceObjectFlags",[]))
             result, framing=normalize_frame(result)

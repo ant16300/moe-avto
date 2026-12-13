@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   group: android-build-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: false
+  # A newer PR revision supersedes an older one. Main/release checks stay intact.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   photos:
