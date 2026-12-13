@@ -1,0 +1,34 @@
+name: Search independent photo pair candidates
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'docs/photo-pair-candidates/priority-variants.tsv'
+      - 'scripts/discover-photo-pairs.py'
+      - 'scripts/test-discover-photo-pairs.py'
+      - '.github/workflows/photo-pair-discovery.yml'
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/test-discover-photo-pairs.py
+      - run: python scripts/discover-photo-pairs.py docs/photo-pair-candidates/priority-variants.tsv pair-review --per-color 3
+      - name: Stage distinct candidate sources
+        run: |
+          if [ "$(wc -l < pair-review/candidates.tsv)" -gt 1 ]; then
+            python -m pip install Pillow==11.3.0
+            python scripts/stage-cc0-vehicle-candidates.py --input pair-review/candidates.tsv --out pair-review/sources
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independent-pair-candidates-unapproved
+          path: pair-review/
+          retention-days: 7

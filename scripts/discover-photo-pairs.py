@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Find color-specific candidates, never infer exact generation/color or approve a pair."""
+import argparse,csv,importlib.util,json,re,time
+from pathlib import Path
+from urllib.parse import quote,urlencode
+from urllib.request import Request,urlopen
+from urllib.error import HTTPError,URLError
+
+spec=importlib.util.spec_from_file_location("commons",Path(__file__).with_name("discover-cc0-vehicle-sources.py"))
+commons=importlib.util.module_from_spec(spec);spec.loader.exec_module(commons)
+
+def score(title,color,hint):
+    words=re.sub(r"[^a-z0-9]+"," ",title.casefold()).split()
+    if any(w in words for w in ("rear","back","interior","engine","dashboard","wheel","logo","brochure","render")):
+        return -100
+    other="black" if color=="white" else "white"
+    if other in words:return -100
+    points=5 if color in words else 0
+    points+=6 if "front" in words else 0
+    if "front" in words and ("left" in words or "right" in words):points+=1
+    if hint and hint.casefold() in words:points+=3
+    if "side" in words and "front" not in words:points-=4
+    return points
+
+def search(query):
+    params={"action":"query","format":"json","formatversion":"2","generator":"search",
+            "gsrnamespace":"6","gsrlimit":"30","gsrsearch":query,
+            "prop":"imageinfo","iiprop":"url|sha1|extmetadata|mime",
+            "iiextmetadatafilter":"LicenseShortName|LicenseUrl|AttributionRequired|Artist|Credit|ImageDescription|Restrictions"}
+    req=Request(commons.API+"?"+urlencode(params),headers={"User-Agent":commons.UA})
+    for i in range(3):
+        try:
+            with urlopen(req,timeout=40) as r:
+                if r.geturl().split("/")[2]!="commons.wikimedia.org":raise ValueError("Unexpected host")
+                raw=r.read(8*1024*1024+1)
+                if len(raw)>8*1024*1024:raise ValueError("Oversized response")
+                data=json.loads(raw)
+                if "error" in data:raise ValueError(str(data["error"]))
+                return data.get("query",{}).get("pages",[])
+        except (HTTPError,URLError,TimeoutError) as err:
+            if i==2 or isinstance(err,HTTPError) and err.code not in (429,500,502,503,504):raise
+            time.sleep(5*(i+1))
+
+def rank(pages,color,hint):
+    rows={}
+    for page in pages:
+        title=page.get("title","")
+        if not title.startswith("File:"):continue
+        points=score(title,color,hint)
+        if points<0:continue
+        for info in page.get("imageinfo",[]):
+            if not commons.eligible(info):continue
+            meta=info["extmetadata"]
+            if commons.text(meta,"Credit")!="Own work":continue
+            sha=info.get("sha1","")
+            if not re.fullmatch(r"[a-f0-9]{40}",sha):continue
+            candidate={"title":title,"sourceSha1":sha,"score":points,
+                "source":"https://commons.wikimedia.org/wiki/"+quote(title.replace(" ","_"),safe=":"),
+                "artist":commons.text(meta,"Artist"),"reviewed":False,"rightsVerified":False}
+            rows[sha]=candidate
+    return sorted(rows.values(),key=lambda row:(-row["score"],row["title"]))
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("input",type=Path);p.add_argument("out",type=Path)
+    p.add_argument("--per-color",type=int,default=3)
+    a=p.parse_args()
+    if not 1<=a.per_color<=5 or "assets" in a.out.resolve().parts:raise SystemExit("Invalid review batch")
+    with a.input.open(encoding="utf-8") as f:variants=list(csv.DictReader(f,delimiter="\t"))
+    if not 1<=len(variants)<=25:raise SystemExit("Use 1–25 variant hints per batch")
+    a.out.mkdir(parents=True,exist_ok=True)
+    records=[];staging={};errors=[]
+    for variant in variants:
+        model=variant["brand"]+" "+variant["model"]
+        hint=variant["generationHint"]
+        result={"variantHint":variant["variantHint"],"model":model,"requestedColors":{}}
+        for color in ("white","black"):
+            pages=[]
+            for q in (f'"{model}" {hint} {color} front filetype:bitmap',f'"{model}" {color} filetype:bitmap'):
+                try:pages+=search(q)
+                except Exception as error:errors.append({"query":q,"error":str(error)})
+                time.sleep(1)
+            candidates=rank(pages,color,hint)[:a.per_color]
+            result["requestedColors"][color]=candidates
+            for row in candidates:
+                staging.setdefault(row["sourceSha1"],{"status":"candidate","model":model,"observed_year":"",
+                    "body":variant["body"],"license_claim":"CC0","source":row["source"],"sourceSha1":row["sourceSha1"]})
+            print(model,color,len(candidates),flush=True)
+        records.append(result)
+    (a.out/"pair-discovery.json").write_text(json.dumps({"variants":records,"errors":errors,"approvedPairs":0},ensure_ascii=False,indent=2),encoding="utf-8")
+    fields=["status","model","observed_year","body","license_claim","source","sourceSha1"]
+    with (a.out/"candidates.tsv").open("w",encoding="utf-8",newline="") as f:
+        writer=csv.DictWriter(f,fieldnames=fields,delimiter="\t");writer.writeheader();writer.writerows(staging.values())
+    if not staging and errors:raise SystemExit("No candidates; search errors occurred")
+if __name__=="__main__":main()
