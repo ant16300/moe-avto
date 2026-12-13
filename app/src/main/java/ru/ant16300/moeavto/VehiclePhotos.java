@@ -121,10 +121,29 @@ final class VehiclePhotos {
         return new SearchIndex(entries).find(query,year);
     }
 
+    // Preserve compatibility with source-only seed images and older indices.
+    static List<JSONObject> forVehicleType(List<JSONObject> entries,String type){
+        List<JSONObject> result=new ArrayList<>();
+        for(JSONObject entry:entries){
+            String category=entry.optString("vehicleType");
+            if(category.isEmpty() && "vehicle-photo-seed".equals(entry.optString("root")))category="passenger";
+            boolean allowed;
+            switch(type){
+                case "Легковой": allowed="passenger".equals(category)||"lightCommercial".equals(category);break;
+                case "Грузовой": allowed="commercial".equals(category)||"lightCommercial".equals(category);break;
+                case "Мотоцикл": allowed="motorcycle".equals(category);break;
+                case "Прицеп": allowed="trailer".equals(category);break;
+                default: allowed=true;
+            }
+            if(allowed)result.add(entry);
+        }
+        return result;
+    }
+
     // Never overwrite a personal photo or silently assume the generation.
     static void offer(MainActivity activity,JSONObject car){
         if(car.has(PhotoSupport.KEY))return;
-        List<JSONObject> matches=matching(load(activity),car.optString("name"),car.optString("year"));
+        List<JSONObject> matches=matching(forVehicleType(load(activity),car.optString("type")),car.optString("name"),car.optString("year"));
         // A make alone is not a model: never interrupt data entry with a
         // broad, potentially misleading photo suggestion.
         String query=normalize(car.optString("name"));
@@ -137,7 +156,7 @@ final class VehiclePhotos {
     }
 
     static void choose(MainActivity activity,JSONObject car){
-        SearchIndex index=new SearchIndex(load(activity));
+        SearchIndex index=new SearchIndex(forVehicleType(load(activity),car.optString("type")));
         LinearLayout form=activity.fields();
         activity.text(form,"Выбирайте фото с нужным поколением и кузовом. Год автомобиля: "+
             (car.optString("year").isEmpty()?"не указан":car.optString("year"))+".",14,activity.secondaryColor(),false);
