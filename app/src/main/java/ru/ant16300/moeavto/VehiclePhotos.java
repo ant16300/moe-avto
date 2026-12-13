@@ -17,7 +17,7 @@ import java.util.*;
 
 final class VehiclePhotos {
     static final String CREDIT="photoCredit";
-    private static final String[] ROOTS={"vehicle-photo-seed","vehicle-photo-library"};
+    private static final String[] ROOTS={"vehicle-render-library","vehicle-photo-seed","vehicle-photo-library"};
     private VehiclePhotos(){}
 
     static List<JSONObject> load(Context context){
@@ -28,7 +28,15 @@ final class VehiclePhotos {
                 for(int i=0;i<list.length();i++){
                     JSONObject e=list.optJSONObject(i);
                     if(e==null||!e.optString("file").matches("[A-Za-z0-9_-]+\\.(webp|jpg)")
-                        ||e.optString("author").isEmpty()||e.optString("name").isEmpty()
+                        ||e.optString("name").isEmpty())continue;
+                    boolean generated="vehicle-render-library".equals(root);
+                    if(generated){
+                        // Only reviewed, project-generated images belong in the new library.
+                        if(!"generated".equals(e.optString("sourceType"))
+                            ||!e.optBoolean("reviewed")||e.optString("generationMethod").isEmpty()
+                            ||e.optString("id").isEmpty()||e.optString("brand").isEmpty()
+                            ||HeadlightPhoto.read(e).isEmpty())continue;
+                    }else if(e.optString("author").isEmpty()
                         ||!e.optString("source").startsWith("https://commons.wikimedia.org/wiki/File:")
                         ||!e.optString("licenseUrl").startsWith("https://creativecommons.org/"))continue;
                     e.put("root",root);
@@ -218,8 +226,10 @@ final class VehiclePhotos {
             activity.text(form,"Автоматическая разметка фар пока отсутствует. Её можно настроить позже.",13,activity.secondaryColor(),false);
         }
         activity.text(form,"Это именно ваш кузов и поколение? Проверьте фото перед сохранением.",15,activity.foregroundColor(),true);
-        TextView credit=activity.text(form,creditText(entry),12,activity.secondaryColor(),false);
-        Linkify.addLinks(credit,Linkify.WEB_URLS);
+        if(!"generated".equals(entry.optString("sourceType"))){
+            TextView credit=activity.text(form,"Сведения об изображении",12,activity.secondaryColor(),false);
+            credit.setOnClickListener(v->showCredit(activity,entry));
+        }
         ScrollView scroll=new ScrollView(activity);scroll.addView(form);
         AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(entry.optString("name")).setView(scroll)
             .setNegativeButton("Назад",(d,i)->choose(activity,car))
@@ -229,6 +239,8 @@ final class VehiclePhotos {
     }
 
     private static String creditText(JSONObject e){
+        if("generated".equals(e.optString("sourceType")))
+            return e.optString("name")+"\nИзображение создано специально для приложения. Не является фотографией конкретного экземпляра автомобиля.";
         return e.optString("title")+"\nАвтор: "+e.optString("author")+"\n"+e.optString("license")+" · "+e.optString("licenseUrl")
             +"\nИсточник: "+e.optString("source")+"\nИзменения: "+e.optString("changes","Уменьшение размера; возможна визуальная подсветка фар.")
             +"\nФото из каталога, не фото конкретного экземпляра автомобиля.";
