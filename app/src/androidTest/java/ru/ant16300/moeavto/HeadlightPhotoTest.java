@@ -25,6 +25,22 @@ public final class HeadlightPhotoTest {
    assertEquals(android.graphics.Color.WHITE,image.getPixel(60,40));
   }finally{image.recycle();}
  }
+ @Test public void fullSizeCutoutBoundsPreserveGeometry(){
+  android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(1440,960,android.graphics.Bitmap.Config.ARGB_8888);
+  try{
+   android.graphics.Paint paint=new android.graphics.Paint();
+   paint.setColor(0xff87919a);
+   new android.graphics.Canvas(image).drawRect(144,144,1296,792,paint);
+   RectF bounds=HeadlightPhoto.transparentBounds(image);
+   assertNotNull(bounds);
+   assertEquals(.1f,bounds.left,.007f);
+   assertEquals(.15f,bounds.top,.011f);
+   assertEquals(.9f,bounds.right,.007f);
+   assertEquals(.825f,bounds.bottom,.011f);
+   assertEquals(0,image.getPixel(0,0));
+   assertEquals(0xff87919a,image.getPixel(720,480));
+  }finally{image.recycle();}
+ }
  @Test public void regionsRoundTrip() throws Exception {
   JSONObject car=new JSONObject();
   car.put(HeadlightPhoto.KEY,HeadlightPhoto.encode(Arrays.asList(
