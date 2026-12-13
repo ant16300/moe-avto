@@ -1,0 +1,141 @@
+name: RF-DETR external Open Images masks (research only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/headlight-dataset-expansion]
+    paths: ['.github/workflows/rfdetr-openimages-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install torch==2.15.0 torchvision --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install rfdetr==1.13.1
+          python -m pip freeze > dependency-versions.txt
+      - name: Fetch audited test metadata
+        run: |
+          set -euo pipefail
+          base=https://storage.googleapis.com/openimages
+          curl -fL --proto '=https' --proto-redir '=https' --max-filesize 200000000 --max-time 180 -o masks.csv "$base/v5/test-annotations-object-segmentation.csv"
+          curl -fL --proto '=https' --proto-redir '=https' --max-filesize 150000000 --max-time 180 -o images.csv "$base/2018_04/test/test-images-with-rotation.csv"
+          echo '32d85cd4d566bb60cc3d427e26d6c9f9670c46acddac6ced70dacbf2e603e3b1  masks.csv' | sha256sum --check
+          echo 'de55c6b8cbda32a79f4a20f28572d54e9c49d527a4006725764074a51a36d  images.csv' | sha256sum --check
+      - name: Evaluate fixed external car-mask sample
+        run: |
+          python - <<'PY'
+          import csv,hashlib,io,json,random,re,subprocess,time,urllib.request
+          from collections import defaultdict
+          from pathlib import Path
+          from zipfile import ZipFile
+          import numpy as np
+          import torch
+          from PIL import Image,ImageOps
+          from rfdetr import RFDETRSegMedium
+          Image.MAX_IMAGE_PIXELS=25000000
+          torch.set_num_threads(2)
+          torch.set_num_interop_threads(1)
+          groups=defaultdict(list)
+          with open('masks.csv',newline='',encoding='utf-8-sig') as f:
+              for row in csv.DictReader(f):
+                  if row['LabelName']=='/m/0k4j':
+                      assert re.fullmatch('[0-9a-f]{16}',row['ImageID'])
+                      assert Path(row['MaskPath']).name==row['MaskPath']
+                      groups[row['ImageID']].append(row)
+          metadata={}
+          with open('images.csv',newline='',encoding='utf-8-sig') as f:
+              for row in csv.DictReader(f):
+                  if row['ImageID'] in groups and row['License']=='https://creativecommons.org/licenses/by/2.0/' and row.get('Author','').strip() and row.get('OriginalURL','').startswith('https://'):
+                      metadata[row['ImageID']]=row
+          def area(row):return (float(row['BoxXMax'])-float(row['BoxXMin']))*(float(row['BoxYMax'])-float(row['BoxYMin']))
+          single=sorted(k for k in metadata if len(groups[k])==1 and area(groups[k][0])>=.10)
+          multi=sorted(k for k in metadata if len(groups[k])>1 and sum(map(area,groups[k]))>=.10)
+          assert len(single)==486 and len(multi)==16
+          rng=random.Random(831)
+          rng.shuffle(single)
+          chosen=single[:60]+multi
+          assert len(set(chosen))==76
+          Path('selection.json').write_text(json.dumps(chosen))
+          model=RFDETRSegMedium(device='cpu')
+          checkpoint=Path.home()/'.cache/roboflow/models/rf-detr-seg-medium.pt'
+          with checkpoint.open('rb') as f: digest=hashlib.file_digest(f,'sha256').hexdigest()
+          assert digest=='3ad325094735f431aee9962a8d204d68eb5bfc393d53e7e836e70998fef5ea58'
+          records=[]
+          for suffix in sorted(set(k[0] for k in chosen)):
+              archive=Path('masks-'+suffix+'.zip')
+              url='https://storage.googleapis.com/openimages/v5/test-masks/test-masks-'+suffix+'.zip'
+              subprocess.run(['curl','-fL','--proto','=https','--proto-redir','=https','--max-filesize','350000000','--max-time','180','--retry','2','-o',str(archive),url],check=True)
+              with archive.open('rb') as f: archive_hash=hashlib.file_digest(f,'sha256').hexdigest()
+              with ZipFile(archive) as z:
+                  members={Path(n).name:n for n in z.namelist() if n.endswith('.png')}
+                  for k in [x for x in chosen if x.startswith(suffix)]:
+                      # Only source images and masks needed for this private evaluation.
+                      with urllib.request.urlopen('https://open-images-dataset.s3.amazonaws.com/test/'+k+'.jpg',timeout=30) as resp:
+                          raw=resp.read(12000001)
+                      assert len(raw)<=12000000
+                      with Image.open(io.BytesIO(raw)) as im:
+                          image=ImageOps.exif_transpose(im).convert('RGB')
+                      w,h=image.size
+                      gt=[]
+                      for row in groups[k]:
+                          info=z.getinfo(members[row['MaskPath']])
+                          assert info.file_size<5000000
+                          with Image.open(io.BytesIO(z.read(info))) as mask:
+                              assert abs((mask.width/mask.height)/(w/h)-1)<.03, (k,mask.size,image.size)
+                              m=np.asarray(mask.convert('L').resize((w,h),Image.Resampling.NEAREST))>0
+                          ys,xs=np.where(m)
+                          assert len(xs)>0
+                          # Reject mismatched orientation or coordinate system instead of scoring invalid pairs.
+                          box=[xs.min()/w,ys.min()/h,(xs.max()+1)/w,(ys.max()+1)/h]
+                          ref=[float(row['BoxXMin']),float(row['BoxYMin']),float(row['BoxXMax']),float(row['BoxYMax'])]
+                          inter=max(0,min(box[2],ref[2])-max(box[0],ref[0]))*max(0,min(box[3],ref[3])-max(box[1],ref[1]))
+                          union=(box[2]-box[0])*(box[3]-box[1])+area(row)-inter
+                          assert inter/max(union,1e-9)>.3,(k,box,ref)
+                          gt.append(m)
+                      begin=time.monotonic()
+                      with torch.inference_mode(): det=model.predict(image,threshold=.5)
+                      elapsed=time.monotonic()-begin
+                      cls=np.asarray(det.class_id)
+                      masks=np.asarray(det.mask) if len(cls) else np.empty((0,h,w),bool)
+                      assert masks.shape==(len(cls),h,w)
+                      pred=[m.astype(bool) for m in masks[cls==3]]
+                      def iou(p,g):return float(np.logical_and(p,g).sum()/max(1,np.logical_or(p,g).sum()))
+                      best=max((iou(p,g) for p in pred for g in gt),default=0.)
+                      accepted=len(pred)==1
+                      selected=max((iou(pred[0],g) for g in gt),default=0.) if accepted else 0.
+                      records.append({'id':k,'group':'single' if len(gt)==1 else 'multiple',
+                          'listedLicense':metadata[k]['License'],'imageSha256':hashlib.sha256(raw).hexdigest(),
+                          'maskArchiveSha256':archive_hash,'detections':len(pred),'annotatedCars':len(gt),
+                          'bestIoU':best,'acceptedUnambiguous':accepted,'chosenIoU':selected,'secondsCPU':elapsed})
+                      print('sample',k,'detections',len(pred),'IoU',round(best,4),flush=True)
+              archive.unlink()
+          assert len(records)==len(chosen)
+          summary={}
+          for group in ('single','multiple'):
+              rows=[r for r in records if r['group']==group]
+              summary[group]={'count':len(rows),'detected':sum(r['detections']>0 for r in rows),
+                  'unambiguous':sum(r['acceptedUnambiguous'] for r in rows),'medianBestIoU':float(np.median([r['bestIoU'] for r in rows])),
+                  'medianChosenIoU':float(np.median([r['chosenIoU'] for r in rows])),
+                  'chosenIoUAtLeast80':sum(r['chosenIoU']>=.8 for r in rows)}
+          report={'summary':summary,'checkpointSha256':digest,'threshold':.5,'samples':records,'releaseApproved':False,
+              'limitations':['External Open Images test split; possible backbone pretraining overlap unknown',
+                  'One annotated car does not establish one actual car; ground truth cannot identify the user car',
+                  'Listed CC BY 2.0 metadata not individual rights verification; no pictures or weights redistributed',
+                  'No threshold tuning and no model training; runtime not Android']}
+          Path('report.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(summary,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rfdetr-openimages-metrics-only
+          path: |
+            report.json
+            selection.json
+            dependency-versions.txt
+          retention-days: 7
