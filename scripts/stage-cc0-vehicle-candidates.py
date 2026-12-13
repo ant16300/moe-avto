@@ -61,7 +61,7 @@ def plain(value):
 
 def metadata(locator,claim):
     params = {"action":"query","format":"json","formatversion":"2",
-              "prop":"imageinfo","iiprop":"url|sha1|extmetadata|mime",**locator}
+              "prop":"imageinfo|categories","cllimit":"max","iiprop":"url|sha1|extmetadata|mime",**locator}
     url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(params)
     page = json.loads(download(url, "commons.wikimedia.org", 2_000_000))["query"]["pages"][0]
     info = page["imageinfo"][0]
@@ -73,6 +73,8 @@ def metadata(locator,claim):
     fields=("LicenseShortName","LicenseUrl","Artist","Credit","ImageDescription","AttributionRequired","Restrictions","Copyrighted","Attribution","CopyrightNotice","Disclaimer","ObjectName")
     evidence={k:value(k) for k in fields}
     check_license(evidence,claim,args.allow_cc_by)
+    if claim=="CC BY 4.0" and any("license review needed" in c.get("title","").casefold() or "copyright violations" in c.get("title","").casefold() or "deletion requests" in c.get("title","").casefold() for c in page.get("categories",[])):
+        raise ValueError("Source page flagged for rights review")
     if info["mime"] not in ("image/jpeg","image/png"):
         raise ValueError("unsupported format")
     canonical="https://commons.wikimedia.org/wiki/"+urllib.parse.quote(page["title"].replace(" ","_"),safe=":")

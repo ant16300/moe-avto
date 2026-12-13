@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import quote,urlencode
 from urllib.request import Request,urlopen
 from urllib.error import HTTPError,URLError
+from commons_photo_license import check_license
 
 spec=importlib.util.spec_from_file_location("commons",Path(__file__).with_name("discover-cc0-vehicle-sources.py"))
 commons=importlib.util.module_from_spec(spec);spec.loader.exec_module(commons)
@@ -50,7 +51,7 @@ def search(query):
             if i==2 or isinstance(err,HTTPError) and err.code not in (429,500,502,503,504):raise
             time.sleep(5*(i+1))
 
-def rank(pages,color,hint,rejected=frozenset(),model=""):
+def rank(pages,color,hint,rejected=frozenset(),model="",by_only=False):
     rows={}
     for page in pages:
         title=page.get("title","")
@@ -58,14 +59,19 @@ def rank(pages,color,hint,rejected=frozenset(),model=""):
         points=score(title,color,hint,model)
         if points<0:continue
         for info in page.get("imageinfo",[]):
-            if not commons.eligible(info):continue
-            meta=info["extmetadata"]
+            meta=info.get("extmetadata",{})
+            claim="CC BY 4.0" if by_only else "CC0"
+            if by_only:
+                if info.get("mime") not in ("image/jpeg","image/png"):continue
+                try:check_license({k:commons.text(meta,k) for k in ("LicenseShortName","LicenseUrl","AttributionRequired","Artist","Credit")},claim,True)
+                except ValueError:continue
+            elif not commons.eligible(info):continue
             if commons.text(meta,"Credit")!="Own work":continue
             sha=info.get("sha1","")
             if not re.fullmatch(r"[a-f0-9]{40}",sha) or sha in rejected:continue
             candidate={"title":title,"sourceSha1":sha,"score":points,
                 "source":"https://commons.wikimedia.org/wiki/"+quote(title.replace(" ","_"),safe=":"),
-                "artist":commons.text(meta,"Artist"),"reviewed":False,"rightsVerified":False}
+                "artist":commons.text(meta,"Artist"),"licenseClaim":claim,"reviewed":False,"rightsVerified":False}
             rows[sha]=candidate
     return sorted(rows.values(),key=lambda row:(-row["score"],row["title"]))
 
@@ -74,6 +80,7 @@ def main():
     p.add_argument("input",type=Path);p.add_argument("out",type=Path)
     p.add_argument("--per-color",type=int,default=3)
     p.add_argument("--rejected",type=Path,default=Path(__file__).resolve().parents[1]/"docs/photo-pair-candidates/rejected.tsv")
+    p.add_argument("--cc-by-only",action="store_true",help="Review-only search for author-uploaded CC BY 4.0 sources")
     a=p.parse_args()
     if not 1<=a.per_color<=5 or "assets" in a.out.resolve().parts:raise SystemExit("Invalid review batch")
     with a.input.open(encoding="utf-8") as f:variants=list(csv.DictReader(f,delimiter="\t"))
@@ -90,14 +97,15 @@ def main():
         for color in ("white","black"):
             pages=[]
             for q in (f'"{model}" {hint} {color} front filetype:bitmap',f'"{model}" {color} filetype:bitmap'):
+                if a.cc_by_only:q+=' incategory:"CC-BY-4.0"'
                 try:pages+=search(q)
                 except Exception as error:errors.append({"query":q,"error":str(error)})
                 time.sleep(1)
-            candidates=rank(pages,color,hint,rejected,model=variant["model"])[:a.per_color]
+            candidates=rank(pages,color,hint,rejected,model=variant["model"],by_only=a.cc_by_only)[:a.per_color]
             result["requestedColors"][color]=candidates
             for row in candidates:
                 staging.setdefault(row["sourceSha1"],{"status":"candidate","model":model,"observed_year":"",
-                    "body":variant["body"],"license_claim":"CC0","source":row["source"],"sourceSha1":row["sourceSha1"]})
+                    "body":variant["body"],"license_claim":row["licenseClaim"],"source":row["source"],"sourceSha1":row["sourceSha1"]})
             print(model,color,len(candidates),flush=True)
         records.append(result)
     (a.out/"pair-discovery.json").write_text(json.dumps({"variants":records,"errors":errors,"approvedPairs":0},ensure_ascii=False,indent=2),encoding="utf-8")
