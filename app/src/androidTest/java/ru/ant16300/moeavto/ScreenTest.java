@@ -73,7 +73,7 @@ public final class ScreenTest {
             screenshot(instrumentation, activity, output, "05-journal-light.png");
             finish(instrumentation, activity);
             activity = null;
-            // The main store screenshots already use the same verified photo.
+            // Legacy credited photos must remain visible after catalog removal.
             activity=launch(instrumentation,context);
             assertVisible(instrumentation,activity,"Добавить автомобиль");
             screenshot(instrumentation,activity,output,"06-garage-reviewed-photo.png");
@@ -96,6 +96,11 @@ public final class ScreenTest {
                 activity=launch(instrumentation,context);
                 assertVisible(instrumentation,activity,"Geely Monjaro");
                 assertVisible(instrumentation,activity,"Условная иллюстрация · не фото модели");
+                assertVisible(instrumentation,activity,"Добавить своё фото");
+                MainActivity current=activity;
+                instrumentation.runOnMainSync(()->{
+                    assertNull(find(current.getWindow().getDecorView(),"Выбрать фото из каталога"));
+                });
                 screenshot(instrumentation,activity,output,
                     "dark".equals(theme)?"07-garage-illustration-dark.png":"08-garage-illustration-light.png");
                 finish(instrumentation,activity);
