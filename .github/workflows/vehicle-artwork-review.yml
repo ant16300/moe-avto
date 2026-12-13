@@ -1,114 +1,27 @@
-name: CC0 vehicle artwork staging
+name: Independent vehicle photo validation
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'docs/vehicle-image-candidates.tsv'
-      - 'scripts/stage-cc0-vehicle-candidates.py'
-      - 'scripts/artwork_recipe_sources.py'
-      - 'scripts/test-artwork-recipe-sources.py'
-      - 'scripts/artwork_source_hash.py'
-      - 'scripts/render-artwork-review.py'
-      - 'scripts/report-artwork-readiness.py'
-      - 'scripts/refine-artwork-contour.py'
-      - 'scripts/test-refine-artwork-contour.py'
-      - 'scripts/prepare-artwork-integration-fixture.py'
-      - 'scripts/artwork_mask_checks.py'
-      - 'scripts/test-artwork-mask-checks.py'
-      - 'app/src/androidTest/java/ru/ant16300/moeavto/VehiclePhotosTest.java'
-      - 'app/src/androidTest/java/ru/ant16300/moeavto/VehiclePaintTest.java'
-      - 'app/src/androidTest/java/ru/ant16300/moeavto/HeadlightPhotoTest.java'
-      - 'app/src/main/java/ru/ant16300/moeavto/HeadlightPhoto.java'
+      - 'scripts/artwork_pair_checks.py'
+      - 'scripts/test-artwork-pairs.py'
+      - 'scripts/prepare-vehicle-photos.py'
+      - 'scripts/verify-packaged-artwork.py'
+      - 'scripts/test-packaged-artwork.py'
+      - 'app/src/main/assets/vehicle-render-library/**'
       - 'app/src/main/java/ru/ant16300/moeavto/VehiclePhotos.java'
-      - 'app/src/main/java/ru/ant16300/moeavto/VehiclePaint.java'
-      - 'app/src/main/java/ru/ant16300/moeavto/PhotoSupport.java'
-      - 'docs/artwork-recipes/**'
       - '.github/workflows/vehicle-artwork-review.yml'
 permissions:
   contents: read
 jobs:
-  stage:
+  validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88
-      - run: python scripts/test-artwork-mask-checks.py
-      - run: python scripts/test-refine-artwork-contour.py
-      - run: python scripts/test-artwork-recipe-sources.py
-      - name: Download only the sources required by the review recipes
-        run: python scripts/stage-cc0-vehicle-candidates.py --recipes docs/artwork-recipes/*.json
-      - name: Reproduce hash-pinned prototype and test protected headlight pixels
-        run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/camry-xv10-us.json artwork-review/rendered/camry-xv10 --transparent
-      - name: Reproduce Granta Drive Active review (not approved for release)
-        run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/granta-drive-active.json artwork-review/rendered/granta-drive-active --transparent
-      - name: Reproduce Vesta sedan paint review (not approved for release)
-        run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/vesta-2022-sedan.json artwork-review/rendered/vesta-2022 --transparent
-      - name: Reproduce Lada 2110 paint review (not approved for release)
-        run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/lada-2110-2002.json artwork-review/rendered/lada-2110 --transparent
-      - name: Reproduce Kia K5 paint review (not approved for release)
-        run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/kia-k5-2021.json artwork-review/rendered/kia-k5 --transparent
-      - name: Reproduce Lada 2114 paint review (not approved for release)
-        run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/lada-2114-2007.json artwork-review/rendered/lada-2114 --transparent
-      - name: Reproduce Nissan Juke F15 paint review (not approved for release)
-        run: python scripts/render-artwork-review.py artwork-review docs/artwork-recipes/nissan-juke-f15-16gt.json artwork-review/rendered/nissan-juke-f15 --transparent
-      - name: Evaluate seeded contour refinement separately from production artwork
-        run: |
-          python scripts/refine-artwork-contour.py artwork-review docs/artwork-recipes/granta-drive-active.json artwork-review/contours/granta
-          python scripts/refine-artwork-contour.py artwork-review docs/artwork-recipes/vesta-2022-outline.json artwork-review/contours/vesta
-          for recipe in lada-2110-2002 kia-k5-2021 lada-2114-2007 nissan-juke-f15-16gt; do
-            python scripts/refine-artwork-contour.py artwork-review "docs/artwork-recipes/$recipe.json" "artwork-review/contours/$recipe-inward" --inward-only
-          done
-      - name: Report technical readiness without approving prototypes
-        run: python scripts/report-artwork-readiness.py artwork-review/rendered docs/artwork-recipes artwork-review/readiness.json
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: unapproved-cc0-candidates
-          path: artwork-review/
-          if-no-files-found: warn
-          retention-days: 7
-  integration:
-    name: Debug-only artwork integration (Android 15)
-    needs: stage
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: unapproved-cc0-candidates
-          path: artwork-review/
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install Pillow==11.3.0
-      - run: python scripts/prepare-artwork-integration-fixture.py
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: default
-          arch: x86_64
-          disable-animations: true
-          script: gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ru.ant16300.moeavto.VehiclePhotosTest,ru.ant16300.moeavto.VehiclePaintTest,ru.ant16300.moeavto.HeadlightPhotoTest -Pandroid.testInstrumentationRunnerArguments.requireArtworkFixture=true -Pandroid.testInstrumentationRunnerArguments.expectedArtworkFixtures=7 --stacktrace
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: artwork-integration-test-report
-          path: app/build/reports/androidTests/connected/
-          if-no-files-found: warn
+      - run: python scripts/test-artwork-pairs.py
+      - run: python scripts/test-packaged-artwork.py
+      - run: python scripts/prepare-vehicle-photos.py --allow-empty

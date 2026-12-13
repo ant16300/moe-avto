@@ -263,7 +263,7 @@ final class VehiclePhotos {
     static boolean validVariant(JSONObject entry){
         int from=entry.optInt("yearFrom",-1),to=entry.optInt("yearTo",-1);
         String body=entry.optString("bodyType");
-        return "white".equals(entry.optString("color")) &&
+        return ("white".equals(entry.optString("color")) || "black".equals(entry.optString("color"))) &&
             from>=1886 && to>=from && to<=java.time.Year.now().getValue()+1 &&
             !entry.optString("model").trim().isEmpty() &&
             !entry.optString("generation").trim().isEmpty() &&
@@ -298,7 +298,7 @@ final class VehiclePhotos {
     }
 
     static String variantLabel(JSONObject e){
-        return e.optString("name")+" · "+e.optString("bodyType")+"\n"+
+        return e.optString("name")+" · "+e.optString("bodyType")+" · "+("black".equals(e.optString("color"))?"Чёрный":"Белый")+"\n"+
             e.optInt("yearFrom")+"–"+e.optInt("yearTo")+" · "+e.optString("generation")+
             " · "+e.optString("phase")+" · "+e.optString("market");
     }
@@ -323,7 +323,7 @@ final class VehiclePhotos {
         SuggestionIndex<JSONObject> index=new SuggestionIndex<>(candidates,e->
             e.optString("brand")+" "+e.optString("model")+" "+e.optString("name")+" "+
             e.optString("generation")+" "+e.optString("bodyType")+" "+e.optString("phase")+" "+
-            e.optString("market")+" "+e.optString("modelAliases"));
+            e.optString("market")+" "+e.optString("modelAliases")+" "+("black".equals(e.optString("color"))?"чёрный черный black":"белый white"));
         LinearLayout form=activity.fields();
         activity.text(form,"Подходящие варианты: "+car.optString("name")+" · "+
             (car.optString("year").isEmpty()?"год не указан":car.optString("year"))+
@@ -425,17 +425,7 @@ final class VehiclePhotos {
         List<android.graphics.RectF> regions=HeadlightPhoto.read(entry);
         HeadlightPhoto image=new HeadlightPhoto(activity,bitmap,regions,false);
         image.setContentDescription(entry.optString("name"));form.addView(image,new LinearLayout.LayoutParams(-1,activity.dp(210)));
-        final byte[] mask=VehiclePaint.loadMask(activity,entry);
-        final Bitmap[] shown={bitmap};
-        final String[] selectedPhoto={Base64.encodeToString(bytes,Base64.NO_WRAP)};
-        final int[] selectedColor={0};
-        Spinner colors=null;
-        if(mask!=null){
-            activity.text(form,"Цвет кузова",14,activity.secondaryColor(),false);
-            colors=new Spinner(activity);
-            colors.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,VehiclePaint.NAMES));
-            form.addView(colors);
-        }
+        final String selectedPhoto=Base64.encodeToString(bytes,Base64.NO_WRAP);
         if(!regions.isEmpty()){
             Button previewLights=new Button(activity);
             previewLights.setText("Проверить мигание фар");
@@ -447,7 +437,7 @@ final class VehiclePhotos {
         }
         activity.text(form,variantLabel(entry),14,activity.secondaryColor(),false);
         activity.text(form,"Подтвердите соответствие кузова, поколения и рестайлинга.",15,activity.foregroundColor(),true);
-        if(!approvedSource(entry)){
+        if(!"generated".equals(entry.optString("sourceType"))){
             TextView credit=activity.text(form,"Сведения об изображении",12,activity.secondaryColor(),false);
             credit.setOnClickListener(v->showCredit(activity,entry));
         }
@@ -457,73 +447,21 @@ final class VehiclePhotos {
             .setPositiveButton("Использовать фото",(d,i)->{
                 try{
                     JSONObject chosen=new JSONObject(entry.toString());
-                    chosen.put("selectedColor",VehiclePaint.IDS[selectedColor[0]]);
-                    activity.applyCatalogPhoto(car,chosen,selectedPhoto[0]);
+                    chosen.put("selectedColor",entry.optString("color"));
+                    activity.applyCatalogPhoto(car,chosen,selectedPhoto);
                 }catch(JSONException error){
                     Toast.makeText(activity,"Не удалось выбрать изображение",Toast.LENGTH_LONG).show();
                 }
             }).create();
-        dialog.setOnDismissListener(d->{
-            if(shown[0]!=bitmap)shown[0].recycle();
-            bitmap.recycle();
-        });
+        dialog.setOnDismissListener(d->bitmap.recycle());
         dialog.show();
-        if(colors!=null){
-            final Spinner selector=colors;
-            selector.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
-                public void onNothingSelected(android.widget.AdapterView<?> parent){}
-                public void onItemSelected(android.widget.AdapterView<?> parent,android.view.View v,int pos,long id){
-                    if(!dialog.isShowing()||pos==selectedColor[0])return;
-                    if(pos==0){
-                        Bitmap old=shown[0];shown[0]=bitmap;
-                        image.replaceBitmap(bitmap);
-                        if(old!=bitmap)old.recycle();
-                        selectedColor[0]=0;
-                        selectedPhoto[0]=Base64.encodeToString(bytes,Base64.NO_WRAP);
-                        return;
-                    }
-                    selector.setEnabled(false);
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-                    new Thread(()->{
-                        Bitmap painted=null;
-                        String encoded=null;
-                        try{
-                            painted=VehiclePaint.render(bytes,mask,pos);
-                            encoded=PhotoSupport.encodeArtwork(painted);
-                        }catch(IOException|RuntimeException error){
-                            if(painted!=null)painted.recycle();
-                            painted=null;
-                        }
-                        final Bitmap ready=painted;
-                        final String data=encoded;
-                        activity.runOnUiThread(()->{
-                            if(activity.isDestroyed()||!dialog.isShowing()){
-                                if(ready!=null)ready.recycle();
-                                return;
-                            }
-                            if(ready==null){
-                                selector.setSelection(selectedColor[0]);
-                                selector.setEnabled(false);
-                                Toast.makeText(activity,"Маска окраски недоступна",Toast.LENGTH_LONG).show();
-                            }else{
-                                Bitmap old=shown[0];shown[0]=ready;image.replaceBitmap(ready);
-                                if(old!=bitmap)old.recycle();
-                                selectedColor[0]=pos;selectedPhoto[0]=data;
-                                selector.setEnabled(true);
-                            }
-                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-                        });
-                    },"recolor-vehicle").start();
-                }
-            });
-        }
     }
 
     private static String creditText(JSONObject e){
         if("generated".equals(e.optString("sourceType")))
             return e.optString("name")+"\nИзображение создано специально для приложения. Не является фотографией конкретного экземпляра автомобиля.";
         return e.optString("title")+"\nАвтор: "+e.optString("author")+"\n"+e.optString("license")+" · "+e.optString("licenseUrl")
-            +"\nИсточник: "+e.optString("source")+"\nИзменения: "+e.optString("changes","Уменьшение размера; возможна визуальная подсветка фар.")
+            +"\nИсточник: "+e.optString("sourceUrl",e.optString("source"))+"\nИзменения: "+e.optString("changes","Уменьшение размера; возможна визуальная подсветка фар.")
             +"\nФото из каталога, не фото конкретного экземпляра автомобиля.";
     }
 

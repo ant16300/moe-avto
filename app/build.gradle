@@ -96,13 +96,20 @@ tasks.register('verifyGeneratedVehicleArtwork') {
                     'https://creativecommons.org/publicdomain/mark/1.0/'))) ||
             !item.generationMethod || !item.headlightRegions ||
             (item.vehicleType in ['passenger', 'lightCommercial', 'commercial'] && item.headlightRegions.size() < 2) ||
-            item.paintMask?.reviewed != true ||
-            !(item.paintMask?.file ==~ /[A-Za-z0-9_-]+\.png/) ||
-            !new File(manifest.parentFile, item.paintMask.file).isFile() ||
+            !(item.color in ['white','black']) || item.containsKey('paintMask') || !item.variantId ||
             !(item.file ==~ /[A-Za-z0-9_-]+\.webp/) ||
             !new File(manifest.parentFile, item.file).isFile()
         }) {
             throw new GradleException('Generated artwork catalog contains missing or unreviewed assets.')
+        }
+        def pairs = entries.groupBy { it.variantId }
+        if (pairs.any { id, images ->
+            images.size() != 2 || images.collect { it.color }.toSet() != (['white','black'] as Set) ||
+            ['brand','model','generation','phase','market','bodyType','yearFrom','yearTo','vehicleType'].any { key ->
+                images.collect { it[key] }.toSet().size() != 1
+            } || images.collect { it.sha256 }.toSet().size() != 2
+        }) {
+            throw new GradleException('Every exact vehicle variant requires two independent white and black images.')
         }
     }
 }

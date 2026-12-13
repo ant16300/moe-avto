@@ -1,0 +1,40 @@
+"""Independent white and black source images; no recoloring or paint masks."""
+from collections import defaultdict
+from artwork_mask_checks import pixel_box
+
+IDENTITY=("brand","model","generation","phase","market","bodyType","yearFrom","yearTo","vehicleType")
+
+def check_pairs(entries):
+    groups=defaultdict(list)
+    for e in entries:
+        if e.get("color") not in ("white","black") or "paintMask" in e or not e.get("variantId"):
+            raise ValueError("Invalid independent photo entry")
+        groups[e["variantId"]].append(e)
+    for key, pair in groups.items():
+        if len(pair)!=2 or {e["color"] for e in pair}!={"white","black"}:
+            raise ValueError("Incomplete color pair: "+key)
+        if any(pair[0].get(k)!=pair[1].get(k) for k in IDENTITY):
+            raise ValueError("Mismatched vehicle identity: "+key)
+        if pair[0]["sha256"]==pair[1]["sha256"]:
+            raise ValueError("Identical images in pair: "+key)
+        if all(e.get("sourceType")!="generated" for e in pair):
+            if pair[0].get("sourceSha256")==pair[1].get("sourceSha256"):
+                raise ValueError("Reused source in pair: "+key)
+
+def check_photo(image, regions, vehicle_type):
+    if image.format!="WEBP" or image.mode!="RGBA":
+        raise ValueError("Transparent WebP required")
+    alpha=image.getchannel("A")
+    if alpha.getextrema()!=(0,255) or any(alpha.getpixel(p)!=0 for p in ((0,0),(image.width-1,0),(0,image.height-1),(image.width-1,image.height-1))):
+        raise ValueError("Transparent background required")
+    minimum=2 if vehicle_type in ("passenger","lightCommercial","commercial") else 1
+    if not minimum<=len(regions)<=6:
+        raise ValueError("Insufficient visible headlights")
+    boxes=[]
+    for region in regions:
+        box=pixel_box(region,image.size)
+        if alpha.crop(box).getextrema()[1]!=255:
+            raise ValueError("Headlight outside vehicle")
+        if any(max(l,box[0])<min(r,box[2]) and max(t,box[1])<min(b,box[3]) for l,t,r,b in boxes):
+            raise ValueError("Overlapping headlights")
+        boxes.append(box)

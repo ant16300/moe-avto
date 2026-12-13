@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 from datetime import date
 from pathlib import Path
 from PIL import Image
-from artwork_mask_checks import check_paint_mask, check_release_cutout
+from artwork_pair_checks import check_pairs, check_photo
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--allow-empty", action="store_true", help="Debug checks only; release remains blocked")
@@ -21,6 +21,7 @@ root = assets / "vehicle-render-library"
 entries = json.loads((root / "index.json").read_text(encoding="utf-8"))
 if not entries and not args.allow_empty:
     raise SystemExit("Release blocked: reviewed generated vehicle images not yet supplied")
+check_pairs(entries)
 ids = set()
 files = set()
 for e in entries:
@@ -35,7 +36,7 @@ for e in entries:
         expected = "zero" if e["sourceType"] == "cc0" else "mark"
         assert e["licenseUrl"] == f"https://creativecommons.org/publicdomain/{expected}/1.0/"
     assert e["id"] and e["brand"] and e["name"] and e["generationMethod"]
-    assert e["color"] == "white"
+    assert e["color"] in ("white","black")
     assert all(isinstance(e[k], str) and e[k].strip() for k in ("model", "generation", "phase", "market"))
     assert type(e["yearFrom"]) is int and type(e["yearTo"]) is int
     assert 1886 <= e["yearFrom"] <= e["yearTo"] <= date.today().year + 1
@@ -51,20 +52,7 @@ for e in entries:
     assert 0 < p.stat().st_size <= 360 * 1024
     with Image.open(p) as im:
         assert im.width <= 1440 and im.height <= 1440
-        dimensions = im.size
-        im.verify()
-    assert "paintMask" in e, "Release artwork requires reviewed paint mask"
-    if "paintMask" in e:
-        mask = e["paintMask"]
-        assert mask["reviewed"] is True
-        assert re.fullmatch(r"[A-Za-z0-9_-]+\.png", mask["file"])
-        assert mask["file"] not in files
-        files.add(mask["file"])
-        mp = root / mask["file"]
-        assert 0 < mp.stat().st_size <= 192 * 1024
-        assert hashlib.sha256(mp.read_bytes()).hexdigest() == mask["sha256"]
-        with Image.open(p) as photo, Image.open(mp) as im:
-            check_release_cutout(photo, im, e["headlightRegions"], e["vehicleType"])
+        check_photo(im, e["headlightRegions"], e["vehicleType"])
     assert 1 <= len(e["headlightRegions"]) <= 6
     for l,t,r,b in e["headlightRegions"]:
         assert 0 <= l < r <= 1 and 0 <= t < b <= 1

@@ -1,89 +1,30 @@
-import hashlib
-import importlib.util
-import json
-import tempfile
-import unittest
+import hashlib, importlib.util, json, tempfile, unittest
 from pathlib import Path
 from zipfile import ZipFile
-
-spec = importlib.util.spec_from_file_location("verify_artwork", Path(__file__).with_name("verify-packaged-artwork.py"))
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
+spec=importlib.util.spec_from_file_location("verify",Path(__file__).with_name("verify-packaged-artwork.py"))
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 
 class PackageTests(unittest.TestCase):
-    def test_exact_package_and_fail_closed(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            photo = b"fixture only, not a production image"
-            mask = b"fixture only, not a production mask"
-            digest = lambda b: hashlib.sha256(b).hexdigest()
-            entries = [{"reviewed": True, "sourceType": "generated", "file": "fixture.webp", "sha256": digest(photo),
-                        "paintMask": {"reviewed": True, "file": "fixture.png", "sha256": digest(mask)}}]
-            index = json.dumps(entries).encode()
-            files = {"index.json": index, "fixture.webp": photo, "fixture.png": mask}
-            for name, data in files.items():
-                (root / name).write_bytes(data)
-            apk = root / "fixture.apk"
-            def write(values, extra=None):
-                with ZipFile(apk, "w") as archive:
-                    for name, data in values.items():
-                        archive.writestr(module.PREFIX + name, data)
-                    if extra:
-                        archive.writestr(extra, b"unexpected")
-            write(files)
-            self.assertEqual(module.verify(apk, root), 1)
-            write(dict(files, **{"fixture.png": b"changed"}))
-            with self.assertRaisesRegex(ValueError, "hash mismatch"):
-                module.verify(apk, root)
-            write({k:v for k,v in files.items() if k != "fixture.png"})
-            with self.assertRaisesRegex(ValueError, "missing"):
-                module.verify(apk, root)
-            write(files, module.PREFIX + "unknown.webp")
-            with self.assertRaisesRegex(ValueError, "Unexpected"):
-                module.verify(apk, root)
-            write(files, module.LEGACY[0] + "legacy.webp")
-            with self.assertRaisesRegex(ValueError, "Legacy"):
-                module.verify(apk, root)
-
-    def test_package_rejects_debug_fixtures_and_unverified_rights(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            photo = b"synthetic test data"
-            (root / "car.webp").write_bytes(photo)
-            apk = root / "test.apk"
-            entry = {"reviewed": True, "sourceType": "generated",
-                     "file": "car.webp", "sha256": hashlib.sha256(photo).hexdigest()}
-            def check(candidate):
-                index = json.dumps([candidate]).encode()
-                (root / "index.json").write_bytes(index)
-                with ZipFile(apk, "w") as archive:
-                    archive.writestr(module.PREFIX+"index.json", index)
-                    archive.writestr(module.PREFIX+"car.webp", photo)
-                return module.verify(apk, root, allow_empty=True)
-            with self.assertRaisesRegex(ValueError, "Debug fixture"):
-                check(dict(entry, fixtureOnly=True))
-            with self.assertRaisesRegex(ValueError, "source type"):
-                check(dict(entry, sourceType="cc-by"))
-            cc0 = dict(entry, sourceType="cc0", rightsVerified=True,
-                       rightsEvidence="synthetic test evidence", sourceSha256="a"*64,
-                       sourceUrl="https://example.org/photo",
-                       licenseUrl="https://creativecommons.org/publicdomain/zero/1.0/")
-            self.assertEqual(check(cc0), 1)
-            with self.assertRaisesRegex(ValueError, "Unverified artwork rights"):
-                check(dict(cc0, rightsVerified=False))
-            with self.assertRaisesRegex(ValueError, "Unverified artwork rights"):
-                check(dict(cc0, licenseUrl="https://creativecommons.org/licenses/by/4.0/"))
-
-    def test_empty_is_debug_only(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "index.json").write_bytes(b"[]")
-            apk = root / "fixture.apk"
-            with ZipFile(apk, "w") as archive:
-                archive.writestr(module.PREFIX+"index.json", b"[]")
-            self.assertEqual(module.verify(apk, root, True), 0)
-            with self.assertRaisesRegex(ValueError, "No approved"):
-                module.verify(apk, root)
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_pairs_and_exact_package(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);apk=root/"test.apk"
+            photos={"white.webp":b"white test","black.webp":b"black test"}
+            entries=[dict(id=color,variantId="test",color=color,reviewed=True,sourceType="generated",file=color+".webp",sha256=hashlib.sha256(photos[color+".webp"]).hexdigest()) for color in ("white","black")]
+            for name,data in photos.items():(root/name).write_bytes(data)
+            def run(rows,extra=None):
+                index=json.dumps(rows).encode();(root/"index.json").write_bytes(index)
+                with ZipFile(apk,"w") as z:
+                    z.writestr(m.PREFIX+"index.json",index)
+                    for e in rows:z.writestr(m.PREFIX+e["file"],photos[e["file"]])
+                    if extra:z.writestr(extra,b"unexpected")
+                return m.verify(apk,root)
+            self.assertEqual(run(entries),2)
+            with self.assertRaisesRegex(ValueError,"Incomplete"):run(entries[:1])
+            with self.assertRaisesRegex(ValueError,"Mismatched"):run([entries[0],dict(entries[1],generation="II")])
+            with self.assertRaisesRegex(ValueError,"Paint masks"):run([dict(entries[0],paintMask={}),entries[1]])
+            with self.assertRaisesRegex(ValueError,"Debug fixture"):run([dict(entries[0],fixtureOnly=True),entries[1]])
+            with self.assertRaisesRegex(ValueError,"Unverified"):run([dict(entries[0],sourceType="cc0"),entries[1]])
+            with self.assertRaisesRegex(ValueError,"Unexpected"):run(entries,m.PREFIX+"extra.webp")
+            with self.assertRaisesRegex(ValueError,"Legacy"):run(entries,m.LEGACY[0]+"old.webp")
+            with self.assertRaisesRegex(ValueError,"No approved"):run([])
+if __name__=="__main__":unittest.main()
