@@ -144,58 +144,7 @@ final class PhotoSupport {
 
     static void confirmPersonalPhoto(MainActivity activity,String encoded,java.util.function.Consumer<String> save,
             BackgroundRemover remover){
-        if(remover!=null){
-            automaticPhoto(activity,encoded,save,remover);
-            return;
-        }
-        Bitmap bitmap=decodeStored(encoded);
-        if(bitmap==null){
-            android.widget.Toast.makeText(activity,"Не удалось открыть фото",android.widget.Toast.LENGTH_LONG).show();
-            return;
-        }
-        final Bitmap preview=bitmap;
-        android.widget.LinearLayout form=activity.fields();
-        activity.text(form,"Выделите нужную область пальцем или оставьте фото целиком.",14,activity.secondaryColor(),false);
-        PhotoCropView crop=new PhotoCropView(activity,preview);
-        form.addView(crop,new android.widget.LinearLayout.LayoutParams(-1,activity.dp(240)));
-        android.widget.Button reset=new android.widget.Button(activity);
-        reset.setText("Фото целиком");
-        reset.setOnClickListener(v->crop.reset());
-        form.addView(reset);
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Ваше фото")
-            .setView(form).setNegativeButton("Отмена",null)
-            .setPositiveButton("Использовать фото",null).create();
-        dialog.setOnDismissListener(d->{crop.release();preview.recycle();});
-        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            android.graphics.Rect area=crop.pixelRect();
-            if(area.left==0&&area.top==0&&area.right==preview.getWidth()&&area.bottom==preview.getHeight()){
-                save.accept(encoded);dialog.dismiss();return;
-            }
-            Bitmap cropped;
-            try{cropped=Bitmap.createBitmap(preview,area.left,area.top,area.width(),area.height());}
-            catch(IllegalArgumentException|OutOfMemoryError error){
-                android.widget.Toast.makeText(activity,"Выберите другую область",android.widget.Toast.LENGTH_LONG).show();return;
-            }
-            // The background encoder owns this separate bitmap, even if the dialog closes.
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-            reset.setEnabled(false);crop.setEnabled(false);
-            new Thread(()->{
-                String result=null;
-                try{result=encodeArtwork(cropped);}catch(IOException|RuntimeException|OutOfMemoryError ignored){}
-                finally{cropped.recycle();}
-                final String ready=result;
-                activity.runOnUiThread(()->{
-                    if(activity.isFinishing()||activity.isDestroyed()||!dialog.isShowing())return;
-                    if(ready!=null){save.accept(ready);dialog.dismiss();}
-                    else{
-                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-                        reset.setEnabled(true);crop.setEnabled(true);
-                        android.widget.Toast.makeText(activity,"Не удалось сохранить обрезку",android.widget.Toast.LENGTH_LONG).show();
-                    }
-                });
-            },"crop-car-photo").start();
-        }));
-        dialog.show();
+        automaticPhoto(activity,encoded,save,remover);
     }
 
 
@@ -265,6 +214,11 @@ final class PhotoSupport {
             source.recycle();
         });
         dialog.show();
+        if(remover==null){
+            status.setText("Используем исходное фото");
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
+            return;
+        }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
         try{PHOTO_TASKS.execute(task);}
         catch(java.util.concurrent.RejectedExecutionException busy){
