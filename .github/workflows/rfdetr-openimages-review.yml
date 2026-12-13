@@ -24,8 +24,20 @@ jobs:
           base=https://storage.googleapis.com/openimages
           curl -fL --proto '=https' --proto-redir '=https' --max-filesize 200000000 --max-time 180 -o masks.csv "$base/v5/test-annotations-object-segmentation.csv"
           curl -fL --proto '=https' --proto-redir '=https' --max-filesize 150000000 --max-time 180 -o images.csv "$base/2018_04/test/test-images-with-rotation.csv"
-          echo '32d85cd4d566bb60cc3d427e26d6c9f9670c46acddac6ced70dacbf2e603e3b1  masks.csv' | sha256sum --check
-          echo 'de55c6b8cbda32a79f4a20f28572d54e9c49d527a4006725764074a51a36d  images.csv' | sha256sum --check
+          python - <<'PY'
+          import hashlib,re
+          from pathlib import Path
+          expected={
+              'masks.csv':'32d85cd4d566bb60cc3d427e26d6c9f9670c46acddac6ced70dacbf2e603e3b1',
+              'images.csv':'de55c6b8cbda32a79f4a20f28572d54e9c49d527a4006725675764074a51a36d',
+          }
+          for filename,checksum in expected.items():
+              assert re.fullmatch('[0-9a-f]{64}',checksum),(filename,repr(checksum),len(checksum))
+              with Path(filename).open('rb') as f:
+                  actual=hashlib.file_digest(f,'sha256').hexdigest()
+              print(filename,'actual SHA-256:',actual,flush=True)
+              assert actual==checksum,(filename,actual,checksum)
+          PY
       - name: Evaluate fixed external car-mask sample
         run: |
           python - <<'PY'
