@@ -784,14 +784,25 @@ public class MainActivity extends Activity {
   HeadlightPhoto editor = new HeadlightPhoto(this, image, HeadlightPhoto.read(record), true);
   editor.setContentDescription("Разметка фар на фото");
   fields.addView(editor, new LinearLayout.LayoutParams(-1, dp(220)));
+  Button undo = new Button(this); undo.setText("Отменить последнее выделение");
+  undo.setOnClickListener(v -> editor.undoRegion()); fields.addView(undo);
   Button reset = new Button(this); reset.setText("Очистить разметку");
   reset.setOnClickListener(v -> editor.clearRegions()); fields.addView(reset);
   Button preview = new Button(this); preview.setText("Проверить мигание");
   preview.setOnClickListener(v -> editor.preview()); fields.addView(preview);
-  new AlertDialog.Builder(this).setTitle("Расположение фар").setView(fields)
-    .setNegativeButton("Отмена", null).setPositiveButton("Сохранить", (dialog, which) -> {
-     if (persist(() -> { JSONArray regions = editor.encode(); if (regions.length() == 0) record.remove(HeadlightPhoto.KEY); else record.put(HeadlightPhoto.KEY, regions); JSONObject credit=record.optJSONObject(VehiclePhotos.CREDIT); if(credit!=null)credit.put("manualHeadlights",true); })) { greetGarage = true; show(); }
-    }).show();
+  final String vehicleId=record.optString("id");
+  final String photoAtOpen=record.optString(PhotoSupport.KEY);
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Расположение фар").setView(fields)
+    .setNegativeButton("Отмена", null).setPositiveButton("Сохранить", (d, which) -> {
+     JSONObject current=findPhotoTarget("car",vehicleId);
+     if(current==null||!photoAtOpen.equals(current.optString(PhotoSupport.KEY))){
+      Toast.makeText(this,"Фото изменилось. Откройте настройку фар заново.",Toast.LENGTH_LONG).show();
+      return;
+     }
+     if (persist(() -> { JSONArray regions = editor.encode(); if (regions.length() == 0) current.remove(HeadlightPhoto.KEY); else current.put(HeadlightPhoto.KEY, regions); JSONObject credit=current.optJSONObject(VehiclePhotos.CREDIT); if(credit!=null)credit.put("manualHeadlights",true); })) { greetGarage = true; show(); }
+    }).create();
+  dialog.setOnDismissListener(d->{editor.clearRegions();image.recycle();});
+  dialog.show();
  }
 
  private void photoActions(JSONObject record, String kind, Runnable refresh) {
