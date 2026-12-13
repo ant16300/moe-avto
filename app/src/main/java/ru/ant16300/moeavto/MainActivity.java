@@ -270,7 +270,8 @@ public class MainActivity extends Activity {
   }
  }
 
- private void importPhoto(android.net.Uri source, String kind, String id) {
+ // Shared import entry for gallery results and instrumentation tests.
+ void importPhoto(android.net.Uri source, String kind, String id) {
   importPhoto(source,kind,id,null);
  }
 
