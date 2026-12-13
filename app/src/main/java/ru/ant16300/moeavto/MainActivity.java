@@ -635,20 +635,25 @@ public class MainActivity extends Activity {
  }
 
  private void showAbout() {
-  AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Моё авто")
-    .setMessage("Твой автомобиль под контролем\n\nВерсия "
+  LinearLayout fields=new LinearLayout(this);
+  fields.setOrientation(LinearLayout.VERTICAL);
+  fields.setPadding(dp(20),dp(12),dp(20),dp(8));
+  TextView info=text(fields,"Твой автомобиль под контролем\n\nВерсия "
       + getVersionName() + "\nРазработчик — Антон Ильинов\n\nЖурнал и фото хранятся на устройстве."
       + " Резервные копии шифруются паролем. OCR выполняется на устройстве."
       + " Отчёт передаётся только после выбора приложения в меню отправки."
       + "\n\nВсе функции доступны бесплатно. Без рекламы и подписок."
-      + "\n\nКаталог: VehiclesDB (https://vehiclesdb.com), CC BY 4.0. Источники — в каталоге марок.")
+      + "\n\nКаталог: VehiclesDB (https://vehiclesdb.com), CC BY 4.0. Источники — в каталоге марок.",15,foregroundColor(),false);
+  info.setTextIsSelectable(true);
+  Button sources=new Button(this);sources.setText("Источники изображений");
+  sources.setOnClickListener(view->VehiclePhotos.showSources(this,cars));fields.addView(sources);
+  ScrollView scroll=new ScrollView(this);scroll.addView(fields);
+  new AlertDialog.Builder(this).setTitle("Моё авто").setView(scroll)
     .setNeutralButton("Конфиденциальность", (window, which) -> openWebsite(
       "https://github.com/ant16300/moe-avto/blob/main/docs/privacy.md"))
     .setNegativeButton("Связаться", (window, which) -> openWebsite(
       "https://github.com/ant16300/moe-avto/issues"))
     .setPositiveButton("Закрыть", null).show();
-  TextView info = dialog.findViewById(android.R.id.message);
-  if (info != null) info.setTextIsSelectable(true);
  }
 
  private void openWebsite(String url) {

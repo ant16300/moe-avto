@@ -87,13 +87,17 @@ tasks.register('verifyGeneratedVehicleArtwork') {
         def entries = new groovy.json.JsonSlurper().parse(manifest)
         if (!(entries instanceof List) || entries.isEmpty() || entries.any { item ->
             item.fixtureOnly == true ||
-            !(item.sourceType in ['generated', 'cc0', 'public-domain']) || item.reviewed != true ||
+            !(item.sourceType in ['generated', 'cc0', 'public-domain', 'cc-by']) || item.reviewed != true ||
             (item.sourceType != 'generated' && (item.rightsVerified != true ||
                 !item.rightsEvidence || !(item.sourceSha256 ==~ /[a-f0-9]{64}/) ||
                 !item.sourceUrl?.startsWith('https://') ||
                 item.licenseUrl != (item.sourceType == 'cc0' ?
                     'https://creativecommons.org/publicdomain/zero/1.0/' :
-                    'https://creativecommons.org/publicdomain/mark/1.0/'))) ||
+                    (item.sourceType == 'cc-by' ? 'https://creativecommons.org/licenses/by/4.0/' :
+                    'https://creativecommons.org/publicdomain/mark/1.0/')))) ||
+            (item.sourceType == 'cc-by' && (item.license != 'CC BY 4.0' || item.thirdPartyRightsReviewed != true ||
+                ['author','title','changes','attributionEvidence'].any { key -> !(item[key] instanceof String) || !item[key].trim() } ||
+                ['copyrightNotice','attributionNotice','disclaimerNotice','priorChanges'].any { key -> item.containsKey(key) && !(item[key] instanceof String) })) ||
             !item.generationMethod || !item.headlightRegions ||
             (item.vehicleType in ['passenger', 'lightCommercial', 'commercial'] && item.headlightRegions.size() < 2) ||
             !(item.color in ['white','black']) || item.containsKey('paintMask') || !item.variantId ||

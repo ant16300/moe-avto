@@ -28,6 +28,16 @@ class PackageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"Paint masks"):run([dict(entries[0],paintMask={}),entries[1]])
             with self.assertRaisesRegex(ValueError,"Debug fixture"):run([dict(entries[0],fixtureOnly=True),entries[1]])
             with self.assertRaisesRegex(ValueError,"Unverified"):run([dict(entries[0],sourceType="cc0"),entries[1]])
+            by=dict(entries[0],sourceType="cc-by",license="CC BY 4.0",
+                licenseUrl="https://creativecommons.org/licenses/by/4.0/",
+                rightsVerified=True,rightsEvidence="test",sourceSha256="a"*64,
+                sourceUrl="https://example.org/photo",author="Test author",title="Test photo",
+                changes="Background removed",attributionEvidence="test source notice review",thirdPartyRightsReviewed=True)
+            self.assertEqual(run([by,entries[1]]),2)
+            for key in ("author","title","changes","attributionEvidence","thirdPartyRightsReviewed"):
+                bad=dict(by);del bad[key]
+                with self.assertRaisesRegex(ValueError,"attribution"):run([bad,entries[1]])
+            with self.assertRaisesRegex(ValueError,"Unverified"):run([dict(by,licenseUrl="https://creativecommons.org/licenses/by-nc/4.0/"),entries[1]])
             with self.assertRaisesRegex(ValueError,"Unexpected"):run(entries,m.PREFIX+"extra.webp")
             with self.assertRaisesRegex(ValueError,"Legacy"):run(entries,m.LEGACY[0]+"old.webp")
             with self.assertRaisesRegex(ValueError,"No approved"):run([])

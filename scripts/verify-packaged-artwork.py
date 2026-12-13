@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 from pathlib import Path
 from zipfile import ZipFile
 from artwork_pair_checks import check_pairs
+from artwork_rights import check_rights
 
 PREFIX = "assets/vehicle-render-library/"
 LEGACY = ("assets/vehicle-photo-seed/", "assets/vehicle-photo-library/")
@@ -23,20 +24,7 @@ def verify(apk, root, allow_empty=False):
             raise ValueError("Debug fixture in production artwork")
         if entry.get("reviewed") is not True:
             raise ValueError("Unreviewed artwork")
-        source_type = entry.get("sourceType")
-        if source_type not in ("generated", "cc0", "public-domain"):
-            raise ValueError("Unapproved artwork source type")
-        if source_type != "generated":
-            expected_license = ("https://creativecommons.org/publicdomain/zero/1.0/"
-                                if source_type == "cc0" else
-                                "https://creativecommons.org/publicdomain/mark/1.0/")
-            source = urlparse(entry.get("sourceUrl") or "")
-            if (entry.get("rightsVerified") is not True or
-                not str(entry.get("rightsEvidence") or "").strip() or
-                not re.fullmatch(r"[a-f0-9]{64}", entry.get("sourceSha256") or "") or
-                source.scheme != "https" or not source.hostname or
-                entry.get("licenseUrl") != expected_license):
-                raise ValueError("Unverified artwork rights")
+        check_rights(entry)
         resources = [entry]
         if "paintMask" in entry:
             raise ValueError("Paint masks forbidden in independent photo catalog")

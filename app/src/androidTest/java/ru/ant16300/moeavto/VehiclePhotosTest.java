@@ -84,6 +84,26 @@ public final class VehiclePhotosTest {
   assertFalse(MainActivity.migrateCatalogHeadlights(context(),new JSONArray().put(car)));
   assertEquals("retained",car.getString(PhotoSupport.KEY));
  }
+ @Test public void ccByAttributionIsRequiredAndAvailableOffline() throws Exception {
+  JSONObject by=new JSONObject().put("sourceType","cc-by").put("rightsVerified",true)
+   .put("rightsEvidence","Test only").put("sourceSha256",String.join("",Collections.nCopies(64,"a")))
+   .put("sourceUrl","https://example.org/photo").put("licenseUrl","https://creativecommons.org/licenses/by/4.0/")
+   .put("license","CC BY 4.0").put("author","Test photographer").put("title","Test photo")
+   .put("changes","Удаление фона").put("attributionEvidence","Test only").put("thirdPartyRightsReviewed",true)
+   .put("copyrightNotice","Copyright notice").put("priorChanges","Prior edits");
+  assertTrue(VehiclePhotos.approvedSource(by));
+  for(String key:Arrays.asList("author","title","changes","attributionEvidence","thirdPartyRightsReviewed")){
+   JSONObject bad=new JSONObject(by.toString());bad.remove(key);assertFalse(VehiclePhotos.approvedSource(bad));
+  }
+  assertFalse(VehiclePhotos.approvedSource(new JSONObject(by.toString()).put("licenseUrl","https://creativecommons.org/licenses/by-nc/4.0/")));
+  String details=VehiclePhotos.creditText(by);
+  for(String expected:Arrays.asList("Test photographer","Test photo","CC BY 4.0","https://example.org/photo","Удаление фона","Copyright notice","Prior edits"))
+   assertTrue(details.contains(expected));
+  JSONObject saved=new JSONObject().put(PhotoSupport.KEY,"saved").put(VehiclePhotos.CREDIT,by);
+  assertEquals(1,VehiclePhotos.sourceCredits(Arrays.asList(by),new JSONArray().put(saved)).size());
+  assertEquals(1,VehiclePhotos.sourceCredits(Collections.emptyList(),new JSONArray().put(saved)).size());
+  assertEquals(0,VehiclePhotos.sourceCredits(Collections.emptyList(),new JSONArray().put(new JSONObject().put(PhotoSupport.KEY,"personal"))).size());
+ }
  @Test public void onlyWhiteAndBlackCatalogVariantsAreAccepted() throws Exception {
   JSONObject e=new JSONObject().put("yearFrom",2020).put("yearTo",2022).put("model","Test")
    .put("generation","I").put("phase","original").put("market","RU").put("bodyType","Седан");

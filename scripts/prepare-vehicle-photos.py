@@ -9,6 +9,7 @@ from datetime import date
 from pathlib import Path
 from PIL import Image
 from artwork_pair_checks import check_pairs, check_photo
+from artwork_rights import check_rights
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--allow-empty", action="store_true", help="Debug checks only; release remains blocked")
@@ -26,15 +27,8 @@ ids = set()
 files = set()
 for e in entries:
     assert not e.get("fixtureOnly"), "Integration fixtures are forbidden in production assets"
-    assert e["sourceType"] in ("generated", "cc0", "public-domain") and e["reviewed"] is True
-    if e["sourceType"] != "generated":
-        assert e["rightsVerified"] is True
-        assert isinstance(e["rightsEvidence"], str) and e["rightsEvidence"].strip()
-        assert re.fullmatch(r"[a-f0-9]{64}", e["sourceSha256"])
-        source = urlparse(e["sourceUrl"])
-        assert source.scheme == "https" and source.hostname
-        expected = "zero" if e["sourceType"] == "cc0" else "mark"
-        assert e["licenseUrl"] == f"https://creativecommons.org/publicdomain/{expected}/1.0/"
+    assert e["reviewed"] is True
+    check_rights(e)
     assert e["id"] and e["brand"] and e["name"] and e["generationMethod"]
     assert e["color"] in ("white","black")
     assert all(isinstance(e[k], str) and e[k].strip() for k in ("model", "generation", "phase", "market"))
