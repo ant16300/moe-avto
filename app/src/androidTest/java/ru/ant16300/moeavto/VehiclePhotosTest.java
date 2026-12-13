@@ -245,10 +245,8 @@ public final class VehiclePhotosTest {
  }
  @Test public void legacyReviewedPhotoSurvivesWithoutStockPicker() throws Exception {
   Context c=context();
-  List<JSONObject> entries=VehiclePhotos.load(c);
-  if(entries.isEmpty())return;
-  JSONObject entry=entries.get(0);
-  String encoded=android.util.Base64.encodeToString(imageBytes(entry),android.util.Base64.NO_WRAP);
+  JSONObject entry=LegacyPhotoFixture.credit();
+  String encoded=LegacyPhotoFixture.encoded();
   JSONObject car=new JSONObject().put("id","artwork-test").put("name",entry.getString("name"))
    .put("year",Integer.toString(entry.getInt("yearFrom"))).put("bodyType",entry.getString("bodyType"))
    .put("type","Легковой").put("km",15000).put(PhotoSupport.KEY,encoded)
