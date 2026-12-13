@@ -119,7 +119,10 @@ jobs:
                               for(int p:pixels){if(Color.alpha(p)>=240)opaque++;if(Color.alpha(p)<=15)clear++;}
                               assertTrue(opaque>total/10);assertTrue(clear>total/10);
                               android.util.Log.i("PhotoSegmentationPilot","inferenceMs="+inferenceMs+" totalMs="+(SystemClock.elapsedRealtime()-start)+" opaque="+opaque+" clear="+clear+" pixels="+total);
-                              java.io.File file=new java.io.File(test.getFilesDir(),"pilot-cutout.png");
+                              android.content.Context target=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                              java.io.File dir=target.getFilesDir();
+                              assertTrue(dir.isDirectory()||dir.mkdirs());
+                              java.io.File file=new java.io.File(dir,"pilot-cutout.png");
                               try(java.io.FileOutputStream out=new java.io.FileOutputStream(file)){assertTrue(cut.compress(Bitmap.CompressFormat.PNG,100,out));}
                           }
                       }
@@ -139,13 +142,19 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
+            adb shell cmd connectivity airplane-mode enable
             adb shell svc wifi disable
             adb shell svc data disable
-            gradle :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=ru.ant16300.moeavto.PersonalPhotoInferencePilotTest --stacktrace
+            gradle :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             mkdir -p pilot-report
+            adb shell am instrument -w -e class ru.ant16300.moeavto.PersonalPhotoInferencePilotTest ru.ant16300.moeavto.test/androidx.test.runner.AndroidJUnitRunner | tee pilot-report/instrumentation.txt
             adb logcat -d -s PhotoSegmentationPilot:I > pilot-report/timing.txt
-            adb exec-out run-as ru.ant16300.moeavto.test cat files/pilot-cutout.png > pilot-report/pilot-cutout.png
+            grep -Fq 'OK (1 test)' pilot-report/instrumentation.txt
+            adb exec-out run-as ru.ant16300.moeavto cat files/pilot-cutout.png > pilot-report/pilot-cutout.png
             test -s pilot-report/pilot-cutout.png
+            adb shell dumpsys meminfo ru.ant16300.moeavto > pilot-report/memory-after.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
