@@ -324,7 +324,7 @@ public class MainActivity extends Activity {
    if(vehicle==null||!ids.get(0).equals(vehicle.optString("id")))continue;
    for(int n=0;n<notes.length();n++){
     JSONObject note=notes.optJSONObject(n);
-    if(note!=null&&"reminder".equals(note.optString("kind"))&&ids.get(0).equals(note.optString("car"))&&ids.get(1).equals(note.optString("id")))return new int[]{c,n};
+    if(note!=null&&( "reminder".equals(note.optString("kind")) || WorkPlans.notifies(note))&&ids.get(0).equals(note.optString("car"))&&ids.get(1).equals(note.optString("id")))return new int[]{c,n};
    }
   }
   return null;
@@ -344,8 +344,14 @@ public class MainActivity extends Activity {
    if(selected!=target[0]&&!persist(()->selected=target[0])){
     reminders();return true;
    }
-   reminders();
-   new ReminderEditor(this).actions(target[1]);
+   JSONObject note=notebook.optJSONObject(target[1]);
+   if(WorkPlans.isPlan(note)){
+    plans();
+    new WorkPlanEditor(this).actions(note.optString("id"));
+   }else{
+    reminders();
+    new ReminderEditor(this).actions(target[1]);
+   }
    return true;
   }
   if(intent.getBooleanExtra("reminder_screen",false)&&car()!=null){
@@ -536,6 +542,14 @@ public class MainActivity extends Activity {
   fitDashboardShortcuts(shortcuts);
   showFuel(vehicle);
   showDashboardReminder(vehicle);
+  JSONObject nextPlan=WorkPlans.next(notebook,vehicle,System.currentTimeMillis());
+  if(nextPlan!=null){
+   LinearLayout planned=card();
+   text(planned,"ПРЕДСТОЯЩИЕ РАБОТЫ",11,secondary,true);
+   text(planned,nextPlan.optString("title"),18,foreground,true);
+   text(planned,WorkPlans.detail(nextPlan,vehicle,System.currentTimeMillis()),14,secondary,false);
+   planned.setOnClickListener(v -> plans());
+  }
 
   java.time.ZoneId zone = java.time.ZoneId.systemDefault();
   java.time.YearMonth month = java.time.YearMonth.now(zone);
@@ -716,7 +730,10 @@ public class MainActivity extends Activity {
     button(section.title, () -> notebook(section));
    }
   }
-  if (car() != null) button("Напоминания", this::reminders);
+  if (car() != null) {
+   button("Предстоящие работы", this::plans);
+   button("Напоминания", this::reminders);
+  }
   button("Резервная копия", backup::choose);
   button("Помощник", this::assistant);
   button("Оформление", this::chooseTheme);
@@ -812,6 +829,19 @@ public class MainActivity extends Activity {
      else if (option == 3 && hasCredit) VehiclePhotos.showCredit(this,credit);
      else if (option == 2 && persist(() -> { record.remove(PhotoSupport.KEY); if ("car".equals(kind)) { record.remove("headlightRegions"); record.remove(VehiclePhotos.CREDIT); } })) refresh.run();
     }).show();
+ }
+
+ void plans() {
+  notebookSection=null;
+  screen=2;
+  base(true);
+  label("Предстоящие работы",30);
+  button("Назад",this::settings);
+  if(car()!=null)new WorkPlanEditor(this).render();
+ }
+
+ void finishPlan(JSONObject plan) {
+  event(-1,null,null,plan);
  }
 
  void reminders() {
@@ -1144,10 +1174,19 @@ public class MainActivity extends Activity {
    quantity.setText(existing.optString("quantity"));
    full.setChecked(existing.optBoolean("full"));
   }
+  final boolean plannedWork=WorkPlans.isPlan(reminder);
   if (reminder != null) {
-   type.setSelection(java.util.Arrays.asList(TYPES).indexOf("ТО"));
-   description.setText(reminder.optString("title"));
-   cost.setText("0");
+   if(plannedWork){
+    type.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"ТО","Ремонт"}));
+    type.setSelection("Ремонт".equals(reminder.optString("category"))?1:0);
+    String list=reminder.optString("details");
+    description.setText(reminder.optString("title")+(list.isEmpty()?"":"\nДетали: "+list));
+    cost.setText("");
+   }else{
+    type.setSelection(java.util.Arrays.asList(TYPES).indexOf("ТО"));
+    description.setText(reminder.optString("title"));
+    cost.setText("0");
+   }
   }
   if (recognized != null) {
    description.setText(recognized.text);
@@ -1298,10 +1337,12 @@ public class MainActivity extends Activity {
        updated.remove("quantity");
        updated.remove("full");
       }
-      if (existing == null) events.put(updated);
+      if(plannedWork){
+       WorkPlans.consume(notebook,events,car(),reminder.optString("id"),updated);
+      }else if (existing == null) events.put(updated);
       else events.put(index, updated);
       car().put("km", Math.max(mileage, car().optLong("km")));
-      if (reminder != null) {
+      if (reminder != null && !plannedWork) {
        int noteIndex = -1;
        for (int i = 0; i < notebook.length(); i++) {
         JSONObject note = notebook.optJSONObject(i);
@@ -1372,6 +1413,7 @@ public class MainActivity extends Activity {
    return;
   }
   action("Добавить событие", () -> event(-1), true);
+  button("Предстоящие работы", this::plans);
   button("Распознать фото", this::chooseRecognition);
   button("Поделиться отчётом", this::chooseReport);
   java.util.Set<String> categories = new java.util.TreeSet<>();
