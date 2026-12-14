@@ -35,7 +35,7 @@ def main():
     entry = next(s for s in info.siblings if s.rfilename == FILE)
     assert entry.lfs and entry.size < 30000000
     weights = hf_hub_download(REPO, FILE, revision=REV)
-    assert digest(weights) == entry.lfs.sha256
+    assert digest(weights) == entry.lfs.sha256 == "55c387ce50424e9bf1816b59f6eff7ec1ea9455db35049be46f946670c18d775"
     for name in ("LICENSE", "NOTICE", "README.md"):
         path = hf_hub_download(REPO, name, revision=REV)
         Path("candidate-" + name).write_bytes(Path(path).read_bytes())
