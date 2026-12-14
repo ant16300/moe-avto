@@ -572,6 +572,7 @@ public class MainActivity extends Activity {
   dashboardShortcut(shortcuts, "ТО", this::reminders, false);
   showFuel(vehicle);
   showDashboardReminder(vehicle);
+  button("Предстоящие работы", () -> notebook(NotebookEditor.Section.PLANS));
 
   java.time.ZoneId zone = java.time.ZoneId.systemDefault();
   java.time.YearMonth month = java.time.YearMonth.now(zone);
@@ -1033,6 +1034,15 @@ public class MainActivity extends Activity {
  }
 
  private void event(int index, PhotoRecognition.Result recognized, String presetFuel, JSONObject reminder) {
+  event(index, recognized, presetFuel, reminder, null);
+ }
+
+ void completePlannedWork(JSONObject plan) {
+  event(-1, null, null, null, plan);
+ }
+
+ private void event(int index, PhotoRecognition.Result recognized, String presetFuel, JSONObject reminder, JSONObject plan) {
+  final String activeCarId = car().optString("id");
   JSONObject existing = events.optJSONObject(index);
   LinearLayout fields = fields();
   Spinner type = new Spinner(this);
@@ -1145,13 +1155,20 @@ public class MainActivity extends Activity {
    description.setText(reminder.optString("title"));
    cost.setText("0");
   }
+  if (plan != null) {
+   type.setSelection(java.util.Arrays.asList(TYPES).indexOf("Ремонт"));
+   String details = plan.optString("field3");
+   description.setText(plan.optString("title") + (details.isEmpty() ? "" : "\n" + details));
+   // The estimate is not the actual cost. Require the user to enter it.
+   cost.setText("");
+  }
   if (recognized != null) {
    description.setText(recognized.text);
    cost.setText(recognized.amount);
    if (!recognized.date.isEmpty()) date.setText(recognized.date);
   }
   String title = existing != null ? "Редактировать событие"
-    : reminder != null ? "Записать выполнение" : presetFuel == null ? "Событие" : "Электричество".equals(presetFuel) ? "Зарядка" : "Заправка";
+    : reminder != null || plan != null ? "Записать выполнение" : presetFuel == null ? "Событие" : "Электричество".equals(presetFuel) ? "Зарядка" : "Заправка";
   if (existing == null && recognized == null) {
    Button scan = new Button(this);
    scan.setText("Распознать фото чека");
@@ -1193,6 +1210,10 @@ public class MainActivity extends Activity {
      }
      String typeName = type.getSelectedItem().toString();
      boolean serviceEvent = "ТО".equals(typeName) || "Ремонт".equals(typeName);
+     if (plan != null && !serviceEvent) {
+      Toast.makeText(this, "Выберите ТО или ремонт", Toast.LENGTH_SHORT).show();
+      return;
+     }
      String category = "Своя категория".equals(typeName) ? customCategory.getText().toString().trim() : typeName;
      if (category.isEmpty() || ("Своя категория".equals(typeName)
          && java.util.Arrays.asList(TYPES).contains(category))) {
@@ -1265,6 +1286,16 @@ public class MainActivity extends Activity {
       return;
      }
      if (persist(() -> {
+      if (car() == null || !activeCarId.equals(car().optString("id"))) throw new IllegalStateException("Active vehicle changed");
+      int planIndex = -1;
+      if (plan != null) {
+       for (int i = 0; i < notebook.length(); i++) {
+        JSONObject note = notebook.optJSONObject(i);
+        if (note != null && "plan".equals(note.optString("kind")) && activeCarId.equals(note.optString("car"))
+            && plan.optString("id").equals(note.optString("id"))) { planIndex = i; break; }
+       }
+       if (planIndex < 0) throw new IllegalStateException("Plan no longer active");
+      }
       JSONObject updated = existing == null ? new JSONObject() : new JSONObject(existing.toString());
       if (!updated.has("id")) updated.put("id", java.util.UUID.randomUUID().toString());
       updated.put("car", car().optString("id"));
@@ -1296,6 +1327,7 @@ public class MainActivity extends Activity {
       }
       if (existing == null) events.put(updated);
       else events.put(index, updated);
+      if (planIndex >= 0) notebook.remove(planIndex);
       car().put("km", Math.max(mileage, car().optLong("km")));
       if (reminder != null) {
        int noteIndex = -1;
@@ -1316,7 +1348,8 @@ public class MainActivity extends Activity {
       }
      })) {
       dialog.dismiss();
-      if (existing == null) show();
+      if (plan != null) notebook(NotebookEditor.Section.PLANS);
+      else if (existing == null) show();
       else history();
      }
     }));

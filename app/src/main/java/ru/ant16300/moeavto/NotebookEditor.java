@@ -23,6 +23,7 @@ final class NotebookEditor {
             .withResolverStyle(ResolverStyle.STRICT);
 
     enum Section {
+        PLANS("plan", "Предстоящие работы", "Запланировать работу", new String[]{"Дата работ", "Пробег, км", "Смета, ₽", "Запчасти и примечания"}),
         PARTS("part", "Запчасти", "Добавить запчасть", new String[]{"Производитель", "Артикул",
                 "Цена, ₽", "Дата установки", "Пробег установки, км", "Ресурс, км", "Гарантия до"}),
         TIRES("tires", "Шины", "Добавить комплект", new String[]{"Сезон", "Размер", "Производитель",
@@ -77,6 +78,7 @@ final class NotebookEditor {
     private String description(JSONObject note) {
         StringBuilder text = new StringBuilder(note.optString("title"));
         if (section == Section.PARTS && note.optBoolean("shopping")) text.append("\nК покупке");
+        if (section == Section.PLANS) text.append("\nЗапланировано · не включено в расходы");
         for (int i = 0; i < section.fields.length; i++) {
             String value = note.optString("field" + i);
             if (!value.isEmpty()) text.append("\n").append(section.fields[i]).append(" · ").append(value);
@@ -99,8 +101,9 @@ final class NotebookEditor {
 
     private void actions(int index) {
         JSONObject note = activity.notebook.optJSONObject(index);
-        boolean photos = section != Section.CONTACTS;
+        boolean photos = section != Section.CONTACTS && section != Section.PLANS;
         List<String> options = new ArrayList<>(java.util.Arrays.asList("Редактировать", "Удалить"));
+        if (section == Section.PLANS) options.add("Записать выполнение");
         if (photos) {
             options.add(note.has(PhotoSupport.KEY) ? "Заменить фото" : "Добавить фото");
             if (note.has(PhotoSupport.KEY)) {
@@ -112,6 +115,7 @@ final class NotebookEditor {
                 .setItems(options.toArray(new String[0]), (dialog, action) -> {
                     if (action == 0) edit(index);
                     else if (action == 1) delete(index);
+                    else if (action == 2 && section == Section.PLANS) activity.completePlannedWork(note);
                     else if (action == 2) activity.pickPhoto("note", note.optString("id"));
                     else if (action == 3) PhotoSupport.preview(activity, note);
                     else if (activity.persist(() -> note.remove(PhotoSupport.KEY))) activity.notebook(section);
