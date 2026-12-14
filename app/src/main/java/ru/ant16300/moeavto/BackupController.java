@@ -196,10 +196,11 @@ final class BackupController {
     static Intent shareIntent(Uri uri) {
         if (uri == null || !"content".equals(uri.getScheme()))
             throw new IllegalArgumentException("Expected a document URI");
-        return new Intent(Intent.ACTION_SEND).setType(MIME)
+        Intent intent = new Intent(Intent.ACTION_SEND).setType(MIME)
                 .putExtra(Intent.EXTRA_STREAM, uri)
-                .setClipData(android.content.ClipData.newRawUri("Резервная копия", uri))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.setClipData(android.content.ClipData.newRawUri("Резервная копия", uri));
+        return intent;
     }
 
     private void saved(Uri uri) {
