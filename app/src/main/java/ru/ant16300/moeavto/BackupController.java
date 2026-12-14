@@ -22,6 +22,32 @@ import java.util.concurrent.Executors;
 
 final class BackupController {
     private static final String MIME = "application/octet-stream";
+    private static final String PREFS = "backup_status";
+    private static final String LAST_SAVED = "last_saved";
+    private static final java.time.format.DateTimeFormatter FILE_DATE =
+            java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss", java.util.Locale.ROOT);
+    private static final java.time.format.DateTimeFormatter DISPLAY_DATE =
+            java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm", java.util.Locale.ROOT);
+
+    static String backupName(java.time.LocalDateTime time) {
+        return "Моё авто — " + FILE_DATE.format(time) + ".moeavto";
+    }
+
+    static Intent shareIntent(Uri uri) {
+        if (!"content".equals(uri.getScheme())) throw new IllegalArgumentException("Expected document URI");
+        Intent intent = new Intent(Intent.ACTION_SEND).setType(MIME)
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.setClipData(android.content.ClipData.newRawUri("Резервная копия", uri));
+        return intent;
+    }
+
+    private String lastSaved() {
+        long saved = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).getLong(LAST_SAVED, 0);
+        return saved == 0 ? "Копия ещё не сохранена"
+                : "Последнее сохранение: " + DISPLAY_DATE.format(java.time.Instant.ofEpochMilli(saved)
+                        .atZone(java.time.ZoneId.systemDefault()));
+    }
 
     private enum Operation {
         SAVE(301, "Сохранить копию"),
@@ -46,7 +72,7 @@ final class BackupController {
     void choose() {
         Operation[] operations = Operation.values();
         String[] labels = Arrays.stream(operations).map(operation -> operation.label).toArray(String[]::new);
-        new AlertDialog.Builder(activity).setTitle("Резервная копия")
+        new AlertDialog.Builder(activity).setTitle("Резервная копия\n" + lastSaved())
                 .setItems(labels, (dialog, position) -> launch(operations[position]))
                 .show();
     }
@@ -57,7 +83,11 @@ final class BackupController {
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(export ? MIME : "*/*");
         if (export) {
-            picker.putExtra(Intent.EXTRA_TITLE, "moe-avto.moeavto");
+            picker.putExtra(Intent.EXTRA_TITLE, backupName(java.time.LocalDateTime.now()));
+            // The system picker may choose a different initial location.
+            picker.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                    android.provider.DocumentsContract.buildDocumentUri(
+                        "com.android.externalstorage.documents", "primary:Download"));
         }
         try {
             activity.startActivityForResult(picker, operation.request);
@@ -122,7 +152,9 @@ final class BackupController {
             try {
                 if (operation == Operation.SAVE) {
                     exportArchive(uri, password);
-                    onScreen(() -> toast("Резервная копия сохранена"));
+                    activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
+                            .putLong(LAST_SAVED, System.currentTimeMillis()).apply();
+                    onScreen(() -> showSaved(uri));
                 } else {
                     GarageStore.Snapshot snapshot;
                     try (InputStream input = activity.getContentResolver().openInputStream(uri)) {
@@ -170,6 +202,19 @@ final class BackupController {
         } finally {
             if (!staged.delete()) android.util.Log.w("MoeAvto", "Could not remove temporary encrypted backup");
         }
+    }
+
+    private void showSaved(Uri uri) {
+        new AlertDialog.Builder(activity).setTitle("Резервная копия сохранена")
+                .setMessage("Чтобы не потерять данные при поломке или потере телефона, сохраните копию вне смартфона — например, на компьютере, в облаке или отправьте себе в мессенджере. Для восстановления понадобится пароль.")
+                .setNegativeButton("Закрыть", null)
+                .setPositiveButton("Поделиться копией", (dialog, which) -> {
+                    try {
+                        activity.startActivity(Intent.createChooser(shareIntent(uri), "Поделиться копией"));
+                    } catch (RuntimeException error) {
+                        toast("Не удалось открыть отправку. Копия сохранена: поделитесь файлом через проводник.");
+                    }
+                }).show();
     }
 
     private static String summary(GarageStore.Snapshot snapshot) {

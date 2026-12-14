@@ -51,10 +51,20 @@ final class GarageStore extends SQLiteOpenHelper {
     }
 
     Snapshot load() {
+        return load(false);
+    }
+
+    // Scheduling only needs car identity, dated readings and reminder metadata.
+    // PDF chunks are never interpreted as notifications.
+    Snapshot loadForReminders() {
+        return load(true);
+    }
+
+    private Snapshot load(boolean remindersOnly) {
         SQLiteDatabase database = getWritableDatabase();
         database.beginTransaction();
         try {
-            Snapshot snapshot = read(database);
+            Snapshot snapshot = read(database, remindersOnly);
             if (snapshot == null) {
                 snapshot = new Snapshot(
                         new JSONArray(legacy.getString("cars", "[]")),
@@ -71,21 +81,36 @@ final class GarageStore extends SQLiteOpenHelper {
         }
     }
 
-    private Snapshot read(SQLiteDatabase database) throws JSONException {
+    private Snapshot read(SQLiteDatabase database, boolean remindersOnly) throws JSONException {
         try (Cursor cursor = database.rawQuery(
                 "SELECT selected, theme FROM garage_settings WHERE id = 1", null)) {
             if (!cursor.moveToFirst()) return null;
-            return new Snapshot(readRecords(database, 0), readRecords(database, 1),
-                    cursor.getInt(0), cursor.getString(1), readRecords(database, 2));
+            return new Snapshot(readRecords(database, 0, remindersOnly), readRecords(database, 1, remindersOnly),
+                    cursor.getInt(0), cursor.getString(1), readRecords(database, 2, remindersOnly));
         }
     }
 
-    private JSONArray readRecords(SQLiteDatabase database, int kind) throws JSONException {
+    private JSONArray readRecords(SQLiteDatabase database, int kind, boolean remindersOnly) throws JSONException {
         JSONArray records = new JSONArray();
+        // PdfAttachments.encode writes kind first. A restored record may have
+        // different key ordering: the parsed-object check below covers that.
+        String prefix = "{\"kind\":\"pdfChunk\",";
+        boolean skipPdf=remindersOnly && kind==2;
+        String where=skipPdf ? "kind = ? AND substr(data,1,?) <> ?" : "kind = ?";
+        String[] args=skipPdf ? new String[]{Integer.toString(kind),Integer.toString(prefix.length()),prefix}
+                : new String[]{Integer.toString(kind)};
         try (Cursor cursor = database.query("garage_records", new String[]{"data"},
-                "kind = ?", new String[]{Integer.toString(kind)}, null, null, "position ASC")) {
+                where,args,null,null,"position ASC")) {
             while (cursor.moveToNext()) {
-                records.put(new JSONObject(cursor.getString(0)));
+                JSONObject record=new JSONObject(cursor.getString(0));
+                if(skipPdf && PdfAttachments.isChunk(record))continue;
+                if(remindersOnly && kind!=2){
+                    JSONObject small=new JSONObject();
+                    String[] keys=kind==0?new String[]{"id","name","km","hours"}:new String[]{"car","km","time"};
+                    for(String key:keys)if(record.has(key))small.put(key,record.get(key));
+                    record=small;
+                }
+                records.put(record);
             }
         }
         return records;

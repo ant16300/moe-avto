@@ -42,6 +42,33 @@ final class BackupArchive {
         }
     }
 
+    // Account for actual UTF-8 frame sizes rather than imposing a tiny
+    // independent PDF quota. Reserve two record-sized frames for new entries.
+    static void ensureRoomForAttachments(GarageStore.Snapshot snapshot, JSONArray additions)
+            throws ArchiveTooLargeException, JSONException {
+        if(snapshot.cars.length()>MAX_COUNT || snapshot.events.length()>MAX_COUNT
+            || (long)snapshot.notebook.length()+additions.length()>MAX_COUNT)
+            throw new ArchiveTooLargeException();
+        JSONObject header=new JSONObject().put("cars",snapshot.cars.length())
+            .put("events",snapshot.events.length()).put("notebook",snapshot.notebook.length()+additions.length())
+            .put("selected",snapshot.selected).put("theme",snapshot.theme);
+        long limit=MAX_PAYLOAD_BYTES-2L*MAX_RECORD;
+        long used=frameSize(header.toString())+TAG_BYTES; // terminal frame
+        for(JSONArray records:new JSONArray[]{snapshot.cars,snapshot.events,snapshot.notebook,additions}){
+            for(int i=0;i<records.length();i++){
+                used+=frameSize(records.getJSONObject(i).toString());
+                if(used>limit)throw new ArchiveTooLargeException();
+            }
+        }
+        if(used>limit)throw new ArchiveTooLargeException();
+    }
+
+    private static int frameSize(String text)throws ArchiveTooLargeException{
+        int bytes=text.getBytes(StandardCharsets.UTF_8).length;
+        if(bytes>MAX_RECORD)throw new ArchiveTooLargeException();
+        return bytes+TAG_BYTES;
+    }
+
     static void write(OutputStream output, GarageStore.Snapshot snapshot, char[] password)
             throws IOException, GeneralSecurityException, JSONException {
         BackupSnapshot.validate(snapshot.cars, snapshot.events, snapshot.notebook, snapshot.selected, snapshot.theme);

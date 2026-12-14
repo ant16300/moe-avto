@@ -49,9 +49,18 @@ final class VehicleReport {
         }
     }
 
+    static final String BUYER_NOTICE = "Отчёт составлен по записям владельца. Не является подтверждением технического состояния или диагностики автомобиля.";
+    static final class BuyerFields {
+        final boolean name, mileage, description, service, prices;
+        BuyerFields(boolean name,boolean mileage,boolean description,boolean service,boolean prices){
+            this.name=name;this.mileage=mileage;this.description=description;this.service=service;this.prices=prices;
+        }
+        static BuyerFields defaults(){return new BuyerFields(false,true,false,false,false);}
+    }
     private final Scope scope;
     private final String car;
     private final long mileage;
+    private final boolean prices, showMileage;
     private final List<Row> rows = new ArrayList<>();
     private BigDecimal total = BigDecimal.ZERO;
 
@@ -60,22 +69,57 @@ final class VehicleReport {
     }
 
     VehicleReport(JSONObject vehicle, JSONArray history, Scope scope, boolean redact) {
+        this(vehicle,history,scope,new BuyerFields(!redact,true,!redact,!redact,scope.prices));
+    }
+
+    VehicleReport(JSONObject vehicle,JSONArray history,BuyerFields fields){
+        this(vehicle,history,Scope.BUYER,fields);
+    }
+
+    private VehicleReport(JSONObject vehicle,JSONArray history,Scope scope,BuyerFields fields){
         this.scope = scope;
-        car = redact ? "Автомобиль" : vehicle.optString("name");
+        car = fields.name ? vehicle.optString("name") : "Автомобиль";
         mileage = vehicle.optLong("km");
+        prices=fields.prices;
+        showMileage=fields.mileage;
         for (int i = 0; i < history.length(); i++) {
             JSONObject record = history.optJSONObject(i);
             if (record == null || !vehicle.optString("id").equals(record.optString("car"))) {
                 continue;
             }
+            if(MileageRules.isReading(record)) continue;
             String category = record.optString("type");
             if (scope != Scope.EXPENSES && !"ТО".equals(category) && !"Ремонт".equals(category)
                     && !"Запчасти".equals(category)) continue;
-            Row row = new Row(record, redact);
+            Row row = new Row(record, fields.description, fields.service);
             rows.add(row);
             total = total.add(row.cost);
         }
         rows.sort(Comparator.comparingLong((Row row) -> row.time).reversed());
+    }
+
+    private String heading(){
+        return car+(showMileage?" · "+mileage+" км":"");
+    }
+
+    private String line(Row row,DateFormat date){
+        return date.format(new Date(row.time))+" · "+row.category
+            +(showMileage?" · "+row.mileage+" км":"")+(prices?" · "+amount(row.cost)+" ₽":"");
+    }
+
+    // Preview and PDF share exactly the same captured rows and field switches.
+    String preview(){
+        DateFormat date=DateFormat.getDateInstance(DateFormat.MEDIUM,RUSSIAN);
+        StringBuilder text=new StringBuilder("Моё авто · ").append(scope.title).append("\n").append(heading());
+        if(scope==Scope.BUYER)text.append("\n\n").append(BUYER_NOTICE);
+        if(prices)text.append("\nВсего расходов: ").append(amount(total)).append(" ₽");
+        if(rows.isEmpty())text.append("\n\nЗаписей пока нет");
+        for(Row row:rows){
+            text.append("\n\n").append(line(row,date));
+            if(!row.service.isEmpty())text.append("\n").append(row.service);
+            if(!row.description.isEmpty())text.append("\n").append(row.description);
+        }
+        return text.toString();
     }
 
     Intent createShareIntent(Context context, boolean pdf) throws IOException {
@@ -100,8 +144,10 @@ final class VehicleReport {
                 writeCsv(file);
             }
             Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".reports", file);
-            return new Intent(Intent.ACTION_SEND).setType(pdf ? "application/pdf" : "text/csv")
+            Intent intent=new Intent(Intent.ACTION_SEND).setType(pdf ? "application/pdf" : "text/csv")
                     .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.setClipData(android.content.ClipData.newRawUri("Отчёт",uri));
+            return intent;
         } catch (IOException | RuntimeException error) {
             if (!file.delete()) {
                 android.util.Log.w("MoeAvto", "Could not delete an incomplete report");
@@ -115,15 +161,16 @@ final class VehicleReport {
         try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(
                 new FileOutputStream(file), StandardCharsets.UTF_8))) {
             writer.write('\ufeff');
-            csvRow(writer, "Автомобиль", "Дата", "Категория", "Пробег, км",
-                    scope.prices ? "Стоимость, ₽" : "", "Описание", "Автосервис");
+            csvRow(writer, "Автомобиль", "Дата", "Категория", showMileage?"Пробег, км":"",
+                    prices ? "Стоимость, ₽" : "", "Описание", "Автосервис");
             for (Row row : rows) {
                 csvRow(writer, car, date.format(new Date(row.time)), row.category,
-                        Long.toString(row.mileage), scope.prices ? amount(row.cost) : "",
+                        showMileage?Long.toString(row.mileage):"", prices ? amount(row.cost) : "",
                         row.description, row.service);
             }
-            csvRow(writer, car, "", scope.prices ? "Всего" : "Текущий пробег",
-                    Long.toString(mileage), scope.prices ? amount(total) : "", "", "");
+            csvRow(writer, car, "", prices ? "Всего" : showMileage?"Текущий пробег":"",
+                    showMileage?Long.toString(mileage):"", prices ? amount(total) : "", "", "");
+            if(scope==Scope.BUYER)csvRow(writer,BUYER_NOTICE,"","","","","","");
         }
     }
 
@@ -156,11 +203,12 @@ final class VehicleReport {
             PageWriter writer = new PageWriter(document);
             try {
                 writer.write("Моё авто · " + scope.title, header);
-                writer.write(car + " · " + mileage + " км", body);
-                if (scope.prices) writer.write("Всего расходов: " + amount(total) + " ₽", body);
+                writer.write(heading(), body);
+                if(scope==Scope.BUYER)writer.write(BUYER_NOTICE,body);
+                if (prices) writer.write("Всего расходов: " + amount(total) + " ₽", body);
+                if(rows.isEmpty())writer.write("Записей пока нет",body);
                 for (Row row : rows) {
-                    writer.write(date.format(new Date(row.time)) + " · " + row.category + " · "
-                            + row.mileage + " км" + (scope.prices ? " · " + amount(row.cost) + " ₽" : ""), body);
+                    writer.write(line(row,date), body);
                     if (!row.service.isEmpty()) writer.write(row.service, body);
                     if (!row.description.isEmpty()) writer.write(row.description, body);
                 }
@@ -224,11 +272,11 @@ final class VehicleReport {
         final long mileage;
         final BigDecimal cost;
 
-        Row(JSONObject record, boolean redact) {
+        Row(JSONObject record, boolean showDescription, boolean showService) {
             time = record.optLong("time");
             category = record.optString("type");
-            description = redact ? "" : record.optString("description");
-            service = redact ? "" : record.optString("service");
+            description = showDescription ? record.optString("description") : "";
+            service = showService ? record.optString("service") : "";
             mileage = record.optLong("km");
             cost = BigDecimal.valueOf(record.optDouble("cost", 0));
         }

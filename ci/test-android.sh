@@ -15,12 +15,17 @@ gradle :app:connectedDebugAndroidTest --stacktrace
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 package=ru.ant16300.moeavto
+# Screenshots use only synthetic data. Isolate this second instrumentation run
+# from the preceding suite and any emulator-restored state. Upgrade and backup
+# compatibility are exercised separately; never clear data in the application.
+adb shell am force-stop "$package"
+adb shell pm clear "$package" | grep -Fx Success
 adb shell am instrument -w -e class "$package.ScreenTest" \
   "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee /tmp/moe-avto-screen-tests.log
 grep -Fq 'OK (1 test)' /tmp/moe-avto-screen-tests.log
 
 mkdir -p screenshots
-for png in 01-garage-dark 02-journal-dark 03-settings-dark 04-garage-light 05-journal-light 06-garage-reviewed-photo; do
+for png in 01-garage-dark 02-journal-dark 03-settings-dark 04-garage-light 05-journal-light 06-garage-reviewed-photo 07-garage-illustration-dark 08-garage-illustration-light 09-planned-work-dark 10-spending-dark; do
   adb exec-out run-as "$package" cat "files/screenshots/$png.png" > "screenshots/$png.png"
   test -s "screenshots/$png.png"
 done

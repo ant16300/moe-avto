@@ -22,6 +22,7 @@ import org.json.JSONObject;
 
 public final class ReminderReceiver extends BroadcastReceiver {
     private static final String CHANNEL = "vehicle_reminders";
+    static final String OPEN_REMINDER = "ru.ant16300.moeavto.OPEN_REMINDER";
     private static final String ACTION = "ru.ant16300.moeavto.REMINDER_CHECK";
     private static final ExecutorService TASKS = Executors.newSingleThreadExecutor();
 
@@ -47,7 +48,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
 
     private static void check(Context context) {
         try (GarageStore store = new GarageStore(context)) {
-            schedule(context, store.load());
+            schedule(context, store.loadForReminders());
         } catch (RuntimeException error) {
             android.util.Log.e("MoeAvto", "Could not check reminders", error);
         }
@@ -72,15 +73,22 @@ public final class ReminderReceiver extends BroadcastReceiver {
         boolean canNotify = permission && notifications.areNotificationsEnabled();
         for (int i = 0; i < snapshot.notebook.length(); i++) {
             JSONObject note = snapshot.notebook.optJSONObject(i);
-            if (!ReminderRules.active(note)) continue;
+            if (MileageRules.enabled(note)) {
+                note=MileageRules.notification(note,snapshot.events,now,java.time.ZoneId.systemDefault());
+                if(note==null)continue;
+            } else if (ExpiryRules.enabled(note)) {
+                note=ExpiryRules.notification(note,java.time.ZoneId.systemDefault());
+                if(note==null)continue;
+            } else if (!ReminderRules.active(note) && !WorkPlans.notifies(note)) continue;
             JSONObject car = cars.get(note.optString("car"));
             if (car == null) continue;
             if (ReminderRules.isDue(note, car, now)) {
                 String id = note.optString("id");
-                String token = ReminderRules.summary(note);
+                String summary = note.optString("mileageSummary",note.optString("expirySummary",ReminderRules.summary(note)));
+                String token = summary + ((note.has("expirySummary") || note.has("mileageSummary")) ? "|" + note.optLong("date") + "|" + note.optString("title") : "");
                 due.put(id, token);
                 if (canNotify && !token.equals(delivered.getString(id, ""))) {
-                    notify(context, notifications, car, note, token);
+                    notify(context, notifications, car, note, summary);
                     changes.putString(id, token);
                 }
             } else {
@@ -103,16 +111,26 @@ public final class ReminderReceiver extends BroadcastReceiver {
         }
     }
 
+    static Intent notificationIntent(Context context,String carId,String reminderId) {
+        android.net.Uri target=new android.net.Uri.Builder().scheme("moeavto").authority("reminder")
+                .appendPath(carId).appendPath(reminderId).build();
+        return new Intent(context,MainActivity.class).setAction(OPEN_REMINDER).setData(target)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    }
+
     private static void notify(Context context, NotificationManager manager,
             JSONObject car, JSONObject note, String summary) {
         manager.createNotificationChannel(new NotificationChannel(
                 CHANNEL, "Напоминания об автомобиле", NotificationManager.IMPORTANCE_DEFAULT));
-        Intent view = new Intent(context, MainActivity.class)
-                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra("reminder_screen", true);
+        manager.notify(note.optString("id"), 1, buildNotification(context, car, note, summary));
+    }
+
+    // The test exercises the same Notification object sent to Android.
+    static Notification buildNotification(Context context, JSONObject car, JSONObject note, String summary) {
+        Intent view = notificationIntent(context,car.optString("id"),note.optString("id"));
         PendingIntent tap = PendingIntent.getActivity(context, 2, view,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification notification = new Notification.Builder(context, CHANNEL)
+        return new Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_reminder)
                 .setContentTitle(note.optString("title"))
                 .setContentText(car.optString("name") + " · " + summary)
@@ -120,6 +138,5 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
                 .build();
-        manager.notify(note.optString("id"), 1, notification);
     }
 }

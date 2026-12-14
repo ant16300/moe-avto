@@ -167,7 +167,7 @@ final class SpendingScreen {
 
         void add(JSONObject record, BigDecimal cost) {
             total = total.add(cost);
-            categories.merge(record.optString("type"), cost, BigDecimal::add);
+            if(!MileageRules.isReading(record)) categories.merge(record.optString("type"), cost, BigDecimal::add);
             minKm = Math.min(minKm, record.optLong("km"));
             maxKm = Math.max(maxKm, record.optLong("km"));
             count++;
