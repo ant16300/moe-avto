@@ -36,6 +36,28 @@ public final class ReminderNavigationTest {
   notes.remove(1);
   assertNull(MainActivity.reminderTarget(b,cars,notes));
  }
+ @Test public void notificationsUseBrandedIconAndExactUniqueTargets() throws Exception {
+  Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+  JSONObject a=car("a","A"),b=car("b","B");
+  android.app.Notification first=ReminderReceiver.buildNotification(c,a,note("a","one","Проверка масла"),"100000 км");
+  android.app.Notification second=ReminderReceiver.buildNotification(c,b,note("b","two","Проверка шин"),"100000 км");
+  try {
+   assertNotNull(first.getSmallIcon());
+   assertNotNull(second.getSmallIcon());
+   if(android.os.Build.VERSION.SDK_INT>=28){
+    assertEquals(R.drawable.ic_reminder,first.getSmallIcon().getResId());
+    assertEquals(R.drawable.ic_reminder,second.getSmallIcon().getResId());
+   }
+   assertEquals("Проверка масла",first.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString());
+   assertEquals("B · 100000 км",second.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString());
+   assertNotEquals(first.contentIntent,second.contentIntent);
+   assertEquals(PendingIntent.getActivity(c,2,ReminderReceiver.notificationIntent(c,"a","one"),
+       PendingIntent.FLAG_NO_CREATE|PendingIntent.FLAG_IMMUTABLE),first.contentIntent);
+   assertEquals(PendingIntent.getActivity(c,2,ReminderReceiver.notificationIntent(c,"b","two"),
+       PendingIntent.FLAG_NO_CREATE|PendingIntent.FLAG_IMMUTABLE),second.contentIntent);
+   assertEquals(android.app.Notification.VISIBILITY_PRIVATE,first.visibility);
+  } finally {first.contentIntent.cancel();second.contentIntent.cancel();}
+ }
  @Test public void opensCorrectReminderOnColdAndWarmLaunch() throws Exception {
   Instrumentation ins=InstrumentationRegistry.getInstrumentation();Context c=ins.getTargetContext();
   GarageStore.Snapshot previous;
@@ -51,10 +73,12 @@ public final class ReminderNavigationTest {
    onView(withText("Отметить выполненным")).check(matches(isDisplayed()));
    final MainActivity current=activity;
    assertEquals("b",current.car().getString("id"));
+   onView(withText("Проверка шин")).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check(matches(isDisplayed()));
    androidx.test.espresso.Espresso.pressBack();
    ins.runOnMainSync(()->current.onNewIntent(ReminderReceiver.notificationIntent(c,"a","one")));
    ins.waitForIdleSync();
    assertEquals("a",current.car().getString("id"));
+   onView(withText("Проверка масла")).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).check(matches(isDisplayed()));
    onView(withText("Отметить выполненным")).check(matches(isDisplayed()));
   }finally{
    if(activity!=null){final MainActivity current=activity;ins.runOnMainSync(current::finish);}

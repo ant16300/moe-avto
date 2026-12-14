@@ -115,10 +115,15 @@ public final class ReminderReceiver extends BroadcastReceiver {
             JSONObject car, JSONObject note, String summary) {
         manager.createNotificationChannel(new NotificationChannel(
                 CHANNEL, "Напоминания об автомобиле", NotificationManager.IMPORTANCE_DEFAULT));
+        manager.notify(note.optString("id"), 1, buildNotification(context, car, note, summary));
+    }
+
+    // The test exercises the same Notification object sent to Android.
+    static Notification buildNotification(Context context, JSONObject car, JSONObject note, String summary) {
         Intent view = notificationIntent(context,car.optString("id"),note.optString("id"));
         PendingIntent tap = PendingIntent.getActivity(context, 2, view,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification notification = new Notification.Builder(context, CHANNEL)
+        return new Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_reminder)
                 .setContentTitle(note.optString("title"))
                 .setContentText(car.optString("name") + " · " + summary)
@@ -126,6 +131,5 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
                 .build();
-        manager.notify(note.optString("id"), 1, notification);
     }
 }
