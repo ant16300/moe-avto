@@ -1,0 +1,7 @@
+# Compact candidate: RTMDet-Ins Tiny (14.12.2026)
+Research only, not a release approval. Alternative to RF-DETR Seg Medium (139 MB ONNX) whose strict uniqueness acceptance and Android parity failed earlier gates.
+- Official model table: https://github.com/open-mmlab/mmdetection/blob/main/configs/rtmdet/README.md (5.6M parameters, COCO mask AP 35.4).
+- Candidate checkpoint and licensing: https://huggingface.co/LibreYOLO/LibreRTMDett-seg/tree/d496ae91f672c8e6e7d552846d0cfedbdf2271aa (22.8 MB repackaged checkpoint, Apache-2.0 declared for the weights; source checkpoint SHA-256 stated in card).
+- Evaluation downloads the pinned revision, checks the LFS SHA-256, records exact dependency versions and license notices, uses COCO val2017 annotations. Counts and mask overlap measured separately for one, multiple and no annotated vehicles. No training, no model files in APK, no dataset uploads.
+- Compare on matched inputs against RF-DETR before selecting. A car detector alone does not establish document/privacy detection, crop/lighting quality or headlight geometry. Independently validate those. Use a held-out manually reviewed photo set with front/side/rear views and hard negatives; do not lower existing requirements, choose dominant cars or claim guaranteed recognition.
+- If candidate passes calibration, confirm official conversion provenance, Apache notices and dependencies, export and measure ONNX parity and physical Android memory/latency; complete all gates before release.
