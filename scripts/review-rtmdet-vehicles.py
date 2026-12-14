@@ -40,32 +40,48 @@ def main():
         path = hf_hub_download(REPO, name, revision=REV)
         Path("candidate-" + name).write_bytes(Path(path).read_bytes())
     model = LibreYOLO(weights, device="cpu")
-    with ZipFile("annotations.zip") as archive:
-        data = json.loads(archive.read("annotations/instances_val2017.json"))
-    categories = {x["name"]: x["id"] for x in data["categories"]}
-    car_id = categories["car"]
-    vehicles = {categories[x] for x in ("car", "truck", "bus", "motorcycle", "bicycle", "train")}
-    annotations = defaultdict(list)
-    for a in data["annotations"]:
-        annotations[a["image_id"]].append(a)
+    # Keep validation images first. Training-set images are only a diagnostic
+    # fallback: pretrained COCO weights may already have seen those images.
     groups = defaultdict(list)
-    for image in data["images"]:
-        if image["license"] not in (4, 5, 7, 8):
-            continue
-        anns = annotations[image["id"]]
-        cars = [a for a in anns if a["category_id"] == car_id]
-        if any(a["iscrowd"] for a in cars):
-            continue
-        area = image["width"] * image["height"]
-        if len(cars) == 1 and cars[0]["area"] >= .10 * area:
-            group = "one_annotated_car"
-        elif len(cars) >= 2 and sum(a["area"] for a in cars) >= .10 * area:
-            group = "multiple_annotated_cars"
-        elif not any(a["category_id"] in vehicles for a in anns):
-            group = "no_annotated_vehicle"
-        else:
-            continue
-        groups[group].append(image)
+    annotations = {}
+    with ZipFile("annotations.zip") as archive:
+        for split in ("val2017", "train2017"):
+            if all(len(groups[g]) >= LIMIT for g in ("one_annotated_car", "multiple_annotated_cars", "no_annotated_vehicle")):
+                break
+            data = json.loads(archive.read("annotations/instances_" + split + ".json"))
+            categories = {x["name"]: x["id"] for x in data["categories"]}
+            car_id = categories["car"]
+            vehicles = {categories[x] for x in ("car", "truck", "bus", "motorcycle", "bicycle", "train")}
+            eligible = {x["id"]: x for x in data["images"] if x["license"] in (4, 5, 7, 8)}
+            split_annotations = defaultdict(list)
+            for a in data["annotations"]:
+                if a["image_id"] in eligible:
+                    split_annotations[a["image_id"]].append(a)
+            candidates = defaultdict(list)
+            for image in eligible.values():
+                anns = split_annotations[image["id"]]
+                cars = [a for a in anns if a["category_id"] == car_id]
+                if any(a["iscrowd"] for a in cars):
+                    continue
+                area = image["width"] * image["height"]
+                if len(cars) == 1 and cars[0]["area"] >= .10 * area:
+                    group = "one_annotated_car"
+                elif len(cars) >= 2 and sum(a["area"] for a in cars) >= .10 * area:
+                    group = "multiple_annotated_cars"
+                elif not any(a["category_id"] in vehicles for a in anns):
+                    group = "no_annotated_vehicle"
+                else:
+                    continue
+                candidates[group].append(image)
+            print(split, "eligible counts", {g:len(v) for g,v in candidates.items()}, flush=True)
+            for group, items in candidates.items():
+                items.sort(key=lambda x:x["id"])
+                random.Random(20261214).shuffle(items)
+                for im in items[:max(0,LIMIT-len(groups[group]))]:
+                    item = dict(im, sourceSplit=split)
+                    groups[group].append(item)
+                    annotations[(split,im["id"])] = split_annotations[im["id"]]
+            del data, eligible, split_annotations, candidates
     rng = random.Random(20261214)
     records = []
     for group in ("one_annotated_car", "multiple_annotated_cars", "no_annotated_vehicle"):
@@ -75,7 +91,7 @@ def main():
         for im in images[:LIMIT]:
             filename = f'{im["id"]:012d}.jpg'
             assert filename == im["file_name"]
-            with urllib.request.urlopen("https://images.cocodataset.org/val2017/" + filename, timeout=30) as response:
+            with urllib.request.urlopen("https://images.cocodataset.org/" + im["sourceSplit"] + "/" + filename, timeout=30) as response:
                 raw = response.read(12000001)
             assert len(raw) <= 12000000
             with Image.open(io.BytesIO(raw)) as source:
@@ -83,7 +99,7 @@ def main():
             w,h = image.size
             assert (w,h) == (im["width"],im["height"])
             gt = []
-            for a in annotations[im["id"]]:
+            for a in annotations[(im["sourceSplit"],im["id"])]:
                 if a["category_id"] != car_id: continue
                 seg = a["segmentation"]
                 rle = mu.merge(mu.frPyObjects(seg,h,w)) if isinstance(seg,list) else mu.frPyObjects(seg,h,w) if isinstance(seg["counts"],list) else seg
@@ -105,7 +121,7 @@ def main():
                     mask=masks[i]>.5
                     overlaps=[float(np.logical_and(mask,g).sum()/max(1,np.logical_or(mask,g).sum())) for g in gt]
                     pred.append({"score":float(scores[i]),"bestIoU":max(overlaps,default=0.0)})
-            records.append({"id":im["id"],"group":group,"license":im["license"],"source":im["coco_url"],"sourceSha256":hashlib.sha256(raw).hexdigest(),"seconds":elapsed,"predictions":pred})
+            records.append({"id":im["id"],"group":group,"sourceSplit":im["sourceSplit"],"license":im["license"],"source":im["coco_url"],"sourceSha256":hashlib.sha256(raw).hexdigest(),"seconds":elapsed,"predictions":pred})
             print(group,im["id"],len(pred),round(elapsed,2),flush=True)
     summary={}
     for threshold in THRESHOLDS:
@@ -116,9 +132,18 @@ def main():
             summary[str(threshold)][group]={"n":len(items),"exactlyOne":sum(len(p)==1 for p in detections),
                 "correctSingleMaskIoU80":sum(len(p)==1 and p[0]["bestIoU"]>=.8 for p in detections),
                 "noDetection":sum(len(p)==0 for p in detections),"multipleDetection":sum(len(p)>1 for p in detections)}
-    report={"model":REPO,"revision":REV,"weightsSha256":digest(weights),"weightsBytes":Path(weights).stat().st_size,
+    by_split = {}
+    for threshold in THRESHOLDS:
+        by_split[str(threshold)] = {}
+        for split in ("val2017","train2017"):
+            by_split[str(threshold)][split] = {}
+            for group in sorted(groups):
+                items = [r for r in records if r["sourceSplit"] == split and r["group"] == group]
+                detections = [[p for p in r["predictions"] if p["score"] >= threshold] for r in items]
+                by_split[str(threshold)][split][group] = {"n":len(items),"exactlyOne":sum(len(p)==1 for p in detections),"correctSingleMaskIoU80":sum(len(p)==1 and p[0]["bestIoU"]>=.8 for p in detections)}
+    report={"bySplit":by_split,"model":REPO,"revision":REV,"weightsSha256":digest(weights),"weightsBytes":Path(weights).stat().st_size,
             "annotationSha256":digest("annotations.zip"),"summary":summary,"records":records,
-            "releaseApproved":False,"limitations":["COCO labels are not exhaustive suitability labels","No documents, crop, lighting or headlight acceptance established","CPU evaluation is not Android runtime parity","Threshold comparison is calibration, not an independent release test"]}
+            "releaseApproved":False,"limitations":["COCO labels are not exhaustive suitability labels","Train2017 fallback may overlap pretraining and is diagnostic only; not independent validation","No documents, crop, lighting or headlight acceptance established","CPU evaluation is not Android runtime parity","Threshold comparison is calibration, not an independent release test"]}
     Path("rtmdet-review.json").write_text(json.dumps(report,indent=2))
     print(json.dumps(summary,indent=2))
 if __name__=="__main__":
