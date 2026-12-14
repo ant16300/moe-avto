@@ -37,7 +37,7 @@ public class MainActivity extends Activity {
   backup = new BackupController(this);
   try {
    reload();
-   restoreCatalogHeadlights();
+   restoreLegacyPhotoPolicy();
    applyTheme();
    screen = state == null ? 0 : state.getInt("screen");
    if (state != null) {
@@ -101,57 +101,29 @@ public class MainActivity extends Activity {
   selected = Math.max(0, Math.min(snapshot.selected, cars.length() - 1));
  }
 
- // Only exact saved catalog images can inherit newly reviewed geometry.
- // Personal photos and user-edited (including cleared) regions are untouched.
- static boolean migrateCatalogHeadlights(android.content.Context context, JSONArray cars) throws JSONException {
-  java.util.Map<String,JSONObject> byId = null;
+ // Preserve personal images and approved legacy images, without recreating any lamp geometry.
+ static boolean migrateLegacyPhotoPolicy(JSONArray cars) {
   boolean changed=false;
   for(int i=0;i<cars.length();i++){
    JSONObject vehicle=cars.optJSONObject(i);
    if(vehicle==null)continue;
    JSONObject credit=vehicle.optJSONObject(VehiclePhotos.CREDIT);
-   // Remove only catalog-supplied legacy images, never a user's own photo.
    if(credit!=null && !VehiclePhotos.approvedSource(credit)){
     vehicle.remove(PhotoSupport.KEY);
-    vehicle.remove(HeadlightPhoto.KEY);
+    vehicle.remove("headlightRegions");
     vehicle.remove(VehiclePhotos.CREDIT);
     changed=true;
-    continue;
-   }
-   if(vehicle.has(HeadlightPhoto.KEY))continue;
-   if(credit==null || credit.optBoolean("manualHeadlights") || !HeadlightPhoto.read(credit).isEmpty())continue;
-   String saved=vehicle.optString(PhotoSupport.KEY);
-   String id=credit.optString("id");
-   if(saved.isEmpty() || saved.length()>360*1024*4/3+4 || id.isEmpty())continue;
-   if(byId==null){
-    byId=new java.util.HashMap<>();
-    for(JSONObject entry:VehiclePhotos.load(context))byId.put(entry.optString("id"),entry);
-   }
-   JSONObject entry=byId.get(id);
-   if(entry==null || HeadlightPhoto.read(entry).isEmpty())continue;
-   try(java.io.InputStream in=context.getAssets().open(entry.optString("root")+"/"+entry.optString("file"));
-       java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
-    byte[] buffer=new byte[8192];int count;
-    while((count=in.read(buffer))!=-1){
-     if(out.size()+count>360*1024)break;
-     out.write(buffer,0,count);
-    }
-    if(count!=-1 || !saved.equals(android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP)))continue;
-    vehicle.put(HeadlightPhoto.KEY,HeadlightPhoto.encode(HeadlightPhoto.read(entry)));
-    changed=true;
-   }catch(java.io.IOException error){
-    android.util.Log.d("MoeAvto","Catalog lamp geometry not migrated",error);
    }
   }
   return changed;
  }
 
- private void restoreCatalogHeadlights(){
+ private void restoreLegacyPhotoPolicy(){
   try{
-   if(migrateCatalogHeadlights(this,cars))
+   if(migrateLegacyPhotoPolicy(cars))
     store.save(new GarageStore.Snapshot(cars,events,selected,theme,notebook));
-  }catch(JSONException|RuntimeException error){
-   android.util.Log.e("MoeAvto","Could not migrate catalog headlights",error);
+  }catch(RuntimeException error){
+   android.util.Log.e("MoeAvto","Could not apply legacy photo policy",error);
    reload();
   }
  }
@@ -319,7 +291,7 @@ public class MainActivity extends Activity {
   }
   if(persist(()->{
    target.put(PhotoSupport.KEY,image);
-   if("car".equals(kind)){target.remove(HeadlightPhoto.KEY);target.remove(VehiclePhotos.CREDIT);}
+   if("car".equals(kind)){target.remove("headlightRegions");target.remove(VehiclePhotos.CREDIT);}
   })){
    if(notebookSection!=null)notebook(notebookSection);else openScreen(screen);
   }
@@ -695,11 +667,12 @@ public class MainActivity extends Activity {
       + getVersionName() + "\nРазработчик — Антон Ильинов\n\nЖурнал и фото хранятся на устройстве."
       + " Резервные копии шифруются паролем. OCR выполняется на устройстве."
       + " Отчёт передаётся только после выбора приложения в меню отправки."
-      + "\n\nВсе функции доступны бесплатно. Без рекламы и подписок."
-      + "\n\nКаталог: VehiclesDB (https://vehiclesdb.com), CC BY 4.0. Источники — в каталоге марок.",15,foregroundColor(),false);
+      + "\n\nВсе функции доступны бесплатно. Без рекламы и подписок.",15,foregroundColor(),false);
   info.setTextIsSelectable(true);
-  Button sources=new Button(this);sources.setText("Источники изображений");
-  sources.setOnClickListener(view->VehiclePhotos.showSources(this,cars));fields.addView(sources);
+  if(!VehiclePhotos.sourceCredits(java.util.Collections.emptyList(),cars).isEmpty()){
+   Button sources=new Button(this);sources.setText("Источники сохранённых изображений");
+   sources.setOnClickListener(view->VehiclePhotos.showSources(this,cars));fields.addView(sources);
+  }
   ScrollView scroll=new ScrollView(this);scroll.addView(fields);
   new AlertDialog.Builder(this).setTitle("Моё авто").setView(scroll)
     .setNeutralButton("Конфиденциальность", (window, which) -> openWebsite(
@@ -771,7 +744,7 @@ public class MainActivity extends Activity {
      if (option == 0) PhotoSupport.preview(this, record);
      else if (option == 1) pickPhoto(kind, record.optString("id"));
      else if (option == 3 && hasCredit) VehiclePhotos.showCredit(this,credit);
-     else if (option == 2 && persist(() -> { record.remove(PhotoSupport.KEY); if ("car".equals(kind)) { record.remove(HeadlightPhoto.KEY); record.remove(VehiclePhotos.CREDIT); } })) refresh.run();
+     else if (option == 2 && persist(() -> { record.remove(PhotoSupport.KEY); if ("car".equals(kind)) { record.remove("headlightRegions"); record.remove(VehiclePhotos.CREDIT); } })) refresh.run();
     }).show();
  }
 
@@ -839,31 +812,10 @@ public class MainActivity extends Activity {
  private void editCar(int index, String recognizedMileage) {
   JSONObject existing = cars.optJSONObject(index);
   LinearLayout fields = fields();
-  AutoCompleteTextView name = new AutoCompleteTextView(this);
-  name.setHint("Марка и модель"); name.setSingleLine(true); name.setThreshold(2);
-  name.setDropDownHeight(dp(100));
-  name.addOnLayoutChangeListener((v,l,t,r,bottom,ol,ot,or,ob)->{
-   if(bottom-t>0)name.setDropDownVerticalOffset(-dp(100)-(bottom-t));
-  });
+  EditText name = field(fields, "Марка и модель", false);
   name.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
-  name.setAdapter(VehicleCatalog.suggestionAdapter(this));
-  fields.addView(name);
-  Button brands = new Button(this); brands.setText("Каталог марок");
-  brands.setOnClickListener(v -> VehicleCatalog.choose(this, name)); fields.addView(brands);
   EditText km = field(fields, "Пробег, км", true);
   km.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-  // Close the model suggestions before moving to mileage, particularly on
-  // small screens where the dropdown can overlap the dialog buttons.
-  name.setOnItemClickListener((parent,view,position,id)->{
-   name.dismissDropDown();
-   km.requestFocus();
-  });
-  name.setOnFocusChangeListener((view,focused)->{
-   if(!focused)name.dismissDropDown();
-  });
-  km.setOnFocusChangeListener((view,focused)->{
-   if(focused)name.dismissDropDown();
-  });
   Spinner type = new Spinner(this);
   String[] types = {"Легковой", "Грузовой", "Мотоцикл", "Прицеп"};
   type.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, types));
@@ -938,7 +890,7 @@ public class MainActivity extends Activity {
      if (persist(() -> {
       JSONObject updated = existing == null ? new JSONObject() : new JSONObject(existing.toString());
       if(existing!=null && updated.has(VehiclePhotos.CREDIT) && identityChanged) {
-       updated.remove(VehiclePhotos.CREDIT);updated.remove(PhotoSupport.KEY);updated.remove(HeadlightPhoto.KEY);
+       updated.remove(VehiclePhotos.CREDIT);updated.remove(PhotoSupport.KEY);updated.remove("headlightRegions");
       }
       updated.put("name", model);
       updated.put("type", vehicleType);
