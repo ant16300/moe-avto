@@ -98,6 +98,7 @@ public final class ScreenTest {
                 androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withContentDescription("Иллюстрация автомобиля"))
                     .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
                 assertVisible(instrumentation,activity,"Добавить фото авто");
+                assertShortcutLabelsFit(instrumentation,activity);
                 MainActivity current=activity;
                 instrumentation.runOnMainSync(()->{
                     assertNull(find(current.getWindow().getDecorView(),"Выбрать фото из каталога"));
@@ -154,6 +155,23 @@ public final class ScreenTest {
             View found = find(activity.getWindow().getDecorView(), text);
             assertNotNull(text, found);
             assertTrue(found.isShown());
+        });
+    }
+
+    private void assertShortcutLabelsFit(Instrumentation instrumentation, MainActivity activity) {
+        instrumentation.waitForIdleSync();
+        instrumentation.runOnMainSync(() -> {
+            for(String label:new String[]{"Заправка","Расход","ТО"}){
+                View found=find(activity.getWindow().getDecorView(),label);
+                assertTrue(label,found instanceof Button);
+                Button button=(Button)found;
+                android.text.Layout layout=button.getLayout();
+                assertNotNull(label,layout);
+                int available=button.getWidth()-button.getCompoundPaddingLeft()-button.getCompoundPaddingRight();
+                assertTrue(label+" is clipped",button.getPaint().measureText(label)<=available+1);
+                assertEquals(label,label.length(),layout.getLineEnd(layout.getLineCount()-1));
+                for(int line=0;line<layout.getLineCount();line++)assertEquals(label,0,layout.getEllipsisCount(line));
+            }
         });
     }
 

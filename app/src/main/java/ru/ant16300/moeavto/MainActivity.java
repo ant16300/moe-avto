@@ -526,6 +526,7 @@ public class MainActivity extends Activity {
        () -> event(-1, null, fuelType), true);
   dashboardShortcut(shortcuts, "Расход", () -> fuel(fuelType), false);
   dashboardShortcut(shortcuts, "ТО", this::reminders, false);
+  fitDashboardShortcuts(shortcuts);
   showFuel(vehicle);
   showDashboardReminder(vehicle);
 
@@ -595,6 +596,32 @@ public class MainActivity extends Activity {
   if (row.getChildCount() != 0) params.setMarginStart(dp(6));
   params.bottomMargin = dp(12);
   row.addView(button, params);
+ }
+
+ // Keep all labels readable at the user's chosen font size. Reflow only when
+ // the actual available width cannot hold three equal-width buttons.
+ private void fitDashboardShortcuts(LinearLayout row) {
+  row.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom) -> {
+   int width=right-left;
+   if(width<=0)return;
+   float required=0;
+   for(int i=0;i<row.getChildCount();i++){
+    Button button=(Button)row.getChildAt(i);
+    required=Math.max(required,button.getPaint().measureText(button.getText().toString())
+        +button.getCompoundPaddingLeft()+button.getCompoundPaddingRight()+dp(4));
+   }
+   boolean stacked=width<Math.ceil(required*row.getChildCount())+dp(6)*(row.getChildCount()-1);
+   int orientation=stacked?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL;
+   if(row.getOrientation()==orientation)return;
+   row.setOrientation(orientation);
+   for(int i=0;i<row.getChildCount();i++){
+    LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(
+        stacked?ViewGroup.LayoutParams.MATCH_PARENT:0,ViewGroup.LayoutParams.WRAP_CONTENT,stacked?0:1);
+    if(!stacked&&i!=0)params.setMarginStart(dp(6));
+    params.bottomMargin=dp(stacked?6:12);
+    row.getChildAt(i).setLayoutParams(params);
+   }
+  });
  }
 
  private void garageMenu(JSONObject vehicle) {
