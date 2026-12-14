@@ -106,7 +106,7 @@ public final class ScreenTest {
                     "dark".equals(theme)?"07-garage-illustration-dark.png":"08-garage-illustration-light.png");
                 click(instrumentation,activity,"Добавить фото авто");
                 androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(
-                    "Одно авто в кадре, целиком. Снимайте спереди под небольшим углом, чтобы были видны обе фары. Выберите хорошее освещение."))
+                    "Один автомобиль целиком в кадре. Выберите хорошее освещение, без документов и лишних личных данных.\n\nСовет: чтобы фары мигнули, выберите фото, на котором видны обе передние фары."))
                     .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
                     .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
                 for(String label:new String[]{"Галерея","Камера","Отмена"}){
