@@ -68,6 +68,7 @@ final class VehicleReport {
             if (record == null || !vehicle.optString("id").equals(record.optString("car"))) {
                 continue;
             }
+            if(MileageRules.isReading(record)) continue;
             String category = record.optString("type");
             if (scope != Scope.EXPENSES && !"ТО".equals(category) && !"Ремонт".equals(category)
                     && !"Запчасти".equals(category)) continue;

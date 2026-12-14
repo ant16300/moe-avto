@@ -73,7 +73,10 @@ public final class ReminderReceiver extends BroadcastReceiver {
         boolean canNotify = permission && notifications.areNotificationsEnabled();
         for (int i = 0; i < snapshot.notebook.length(); i++) {
             JSONObject note = snapshot.notebook.optJSONObject(i);
-            if (ExpiryRules.enabled(note)) {
+            if (MileageRules.enabled(note)) {
+                note=MileageRules.notification(note,snapshot.events,now,java.time.ZoneId.systemDefault());
+                if(note==null)continue;
+            } else if (ExpiryRules.enabled(note)) {
                 note=ExpiryRules.notification(note,java.time.ZoneId.systemDefault());
                 if(note==null)continue;
             } else if (!ReminderRules.active(note) && !WorkPlans.notifies(note)) continue;
@@ -81,8 +84,8 @@ public final class ReminderReceiver extends BroadcastReceiver {
             if (car == null) continue;
             if (ReminderRules.isDue(note, car, now)) {
                 String id = note.optString("id");
-                String summary = note.optString("expirySummary",ReminderRules.summary(note));
-                String token = summary + (note.has("expirySummary") ? "|" + note.optLong("date") + "|" + note.optString("title") : "");
+                String summary = note.optString("mileageSummary",note.optString("expirySummary",ReminderRules.summary(note)));
+                String token = summary + ((note.has("expirySummary") || note.has("mileageSummary")) ? "|" + note.optLong("date") + "|" + note.optString("title") : "");
                 due.put(id, token);
                 if (canNotify && !token.equals(delivered.getString(id, ""))) {
                     notify(context, notifications, car, note, summary);

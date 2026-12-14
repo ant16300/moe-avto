@@ -180,7 +180,7 @@ public class MainActivity extends Activity {
    return;
   }
   if (type == 2) {
-   editCar(selected, result.mileage);
+   new MileageEditor(this).reading(-1,result.mileage);
   } else if (type == 3) {
    new NotebookEditor(this, NotebookEditor.Section.DOCUMENTS).edit(-1, result);
   } else {
@@ -324,7 +324,7 @@ public class MainActivity extends Activity {
    if(vehicle==null||!ids.get(0).equals(vehicle.optString("id")))continue;
    for(int n=0;n<notes.length();n++){
     JSONObject note=notes.optJSONObject(n);
-    if(note!=null&&( "reminder".equals(note.optString("kind")) || WorkPlans.notifies(note) || ExpiryRules.enabled(note))&&ids.get(0).equals(note.optString("car"))&&ids.get(1).equals(note.optString("id")))return new int[]{c,n};
+    if(note!=null&&( "reminder".equals(note.optString("kind")) || WorkPlans.notifies(note) || ExpiryRules.enabled(note) || MileageRules.enabled(note))&&ids.get(0).equals(note.optString("car"))&&ids.get(1).equals(note.optString("id")))return new int[]{c,n};
    }
   }
   return null;
@@ -348,6 +348,9 @@ public class MainActivity extends Activity {
    if(WorkPlans.isPlan(note)){
     plans();
     new WorkPlanEditor(this).actions(note.optString("id"));
+   }else if(MileageRules.enabled(note)){
+    show();
+    new MileageEditor(this).reading(-1,null);
    }else if(ExpiryRules.enabled(note)){
     NotebookEditor.Section section="document".equals(note.optString("kind"))
         ? NotebookEditor.Section.DOCUMENTS : NotebookEditor.Section.PARTS;
@@ -538,6 +541,7 @@ public class MainActivity extends Activity {
   text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
   Double daily=ReminderRules.dailyDistance(events,vehicle,System.currentTimeMillis(),java.time.ZoneId.systemDefault());
   if(daily!=null)text(summary,"В среднем "+number(daily)+" км/сут · "+number(daily*30.4375)+" км/мес",13,secondary,false);
+  summary.addView(actionButton("Обновить пробег",()->new MileageEditor(this).reading(-1,null),false));
 
   LinearLayout shortcuts = new LinearLayout(this);
   root.addView(shortcuts);
@@ -750,6 +754,7 @@ public class MainActivity extends Activity {
   if (car() != null) {
    button("Предстоящие работы", this::plans);
    button("Напоминания", this::reminders);
+   button("Напоминание о пробеге",()->new MileageEditor(this).configure());
   }
   button("Резервная копия", backup::choose);
   button("Помощник", this::assistant);
@@ -1532,7 +1537,7 @@ public class MainActivity extends Activity {
     }
     button(title + "\n" + fill + (service.isEmpty() ? "" : service + "\n")
        + (description.isEmpty() ? "" : description + "\n") + number(record.optLong("km"))
-       + " км · " + number(record.optDouble("cost")) + " ₽" + interval, () -> eventActions(index, title));
+       + " км" + (MileageRules.isReading(record) ? "" : " · " + number(record.optDouble("cost")) + " ₽") + interval, () -> eventActions(index, title));
    }
    if (matching.isEmpty()) label("Совпадений нет", 18);
   } finally {
@@ -1584,6 +1589,15 @@ public class MainActivity extends Activity {
  }
 
  private void eventActions(int index, String title) {
+  if(MileageRules.isReading(events.optJSONObject(index))){
+   new AlertDialog.Builder(this).setTitle(title).setItems(new String[]{"Редактировать","Удалить"},(dialog,choice)->{
+    if(choice==0)new MileageEditor(this).reading(index,null);
+    else new AlertDialog.Builder(this).setTitle("Удалить показание пробега?")
+      .setNegativeButton("Отмена",null).setPositiveButton("Удалить",(confirm,which)->{
+       if(persist(()->events.remove(index)))history();
+      }).show();
+   }).show();return;
+  }
   new AlertDialog.Builder(this).setTitle(title).setItems(
     new String[]{"Редактировать", "Удалить", "Фото чека или заказ-наряда"}, (dialog, action) -> {
      if (action == 0) {
