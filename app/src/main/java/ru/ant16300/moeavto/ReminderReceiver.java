@@ -48,7 +48,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
 
     private static void check(Context context) {
         try (GarageStore store = new GarageStore(context)) {
-            schedule(context, store.load());
+            schedule(context, store.loadForReminders());
         } catch (RuntimeException error) {
             android.util.Log.e("MoeAvto", "Could not check reminders", error);
         }

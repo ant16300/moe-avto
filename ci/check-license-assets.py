@@ -11,7 +11,8 @@ source = (root / "app/src/main" / notice).read_bytes()
 for required in (
     b"Apache License", b"LEPTONICA 1.85.0", b"LIBJPEG v9f",
     b"Independent JPEG Group", b"LIBPNG 1.6.48", b"Tesseract4Android 4.9.0",
-    b"kotlinx.coroutines", b"AndroidX",
+    b"kotlinx.coroutines", b"AndroidX", b"Boost Software License",
+    b"JetBrains Annotations 13.0", b"Guava ListenableFuture 1.0",
 ):
     if required not in source:
         raise SystemExit("Missing required notice: " + repr(required))

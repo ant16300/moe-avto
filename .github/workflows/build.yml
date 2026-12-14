@@ -50,6 +50,7 @@ jobs:
         run: |
           mkdir -p dependency-audit
           gradle :app:dependencies --configuration releaseRuntimeClasspath --console=plain > dependency-audit/release-runtime.txt
+          python3 ci/check-runtime-inventory.py dependency-audit/release-runtime.txt
       - uses: actions/upload-artifact@v4
         with:
           name: MoeAvto-release-runtime-inventory
