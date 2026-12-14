@@ -73,10 +73,53 @@ public final class ScreenTest {
             screenshot(instrumentation, activity, output, "05-journal-light.png");
             finish(instrumentation, activity);
             activity = null;
-            // The main store screenshots already use the same verified photo.
+            // Legacy credited photos must remain visible after catalog removal.
             activity=launch(instrumentation,context);
             assertVisible(instrumentation,activity,"Добавить автомобиль");
             screenshot(instrumentation,activity,output,"06-garage-reviewed-photo.png");
+            finish(instrumentation,activity);
+            activity=null;
+
+            // Capture the real fallback separately, keeping all original screenshots.
+            for(String theme:new String[]{"dark","light"}){
+                try(GarageStore store=new GarageStore(context)){
+                    GarageStore.Snapshot fixture=store.load();
+                    org.json.JSONObject car=fixture.cars.getJSONObject(0);
+                    car.remove(PhotoSupport.KEY);
+                    car.remove(VehiclePhotos.CREDIT);
+                    car.remove("headlightRegions");
+                    car.put("name","Geely Monjaro");
+                    car.put("year","2023");
+                    car.put("bodyType","Кроссовер");
+                    store.save(fixture.cars,fixture.events,fixture.selected,theme);
+                }
+                activity=launch(instrumentation,context);
+                assertVisible(instrumentation,activity,"Geely Monjaro");
+                androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withContentDescription("Иллюстрация автомобиля"))
+                    .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
+                assertVisible(instrumentation,activity,"Добавить фото авто");
+                assertShortcutLabelsFit(instrumentation,activity);
+                MainActivity current=activity;
+                instrumentation.runOnMainSync(()->{
+                    assertNull(find(current.getWindow().getDecorView(),"Выбрать фото из каталога"));
+                    assertNull(find(current.getWindow().getDecorView(),"Условная иллюстрация · не фото модели"));
+                });
+                screenshot(instrumentation,activity,output,
+                    "dark".equals(theme)?"07-garage-illustration-dark.png":"08-garage-illustration-light.png");
+                click(instrumentation,activity,"Добавить фото авто");
+                for(String label:new String[]{"Галерея","Камера","Отмена"}){
+                    androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(label))
+                        .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+                        .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
+                }
+                androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Отмена"))
+                    .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+                    .perform(androidx.test.espresso.action.ViewActions.click());
+                androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withContentDescription("Иллюстрация автомобиля"))
+                    .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
+                finish(instrumentation,activity);
+                activity=null;
+            }
         } finally {
             if (activity != null) finish(instrumentation, activity);
             try (GarageStore store = new GarageStore(context)) {
@@ -86,20 +129,13 @@ public final class ScreenTest {
     }
 
     private void attachReviewedPhoto(Context context,org.json.JSONObject car) throws Exception {
-        java.util.List<org.json.JSONObject> entries=VehiclePhotos.load(context);
-        if(entries.isEmpty())return; // Development only: capture real empty state.
-        org.json.JSONObject photo=entries.stream().filter(e->"passenger".equals(e.optString("vehicleType"))).findFirst().orElse(null);
-        if(photo==null)return;
-        java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
-        try(java.io.InputStream input=context.getAssets().open(photo.optString("root")+"/"+photo.optString("file"))){
-            byte[] buffer=new byte[4096];int n;while((n=input.read(buffer))!=-1)bytes.write(buffer,0,n);
-        }
+        org.json.JSONObject photo=LegacyPhotoFixture.credit();
         car.put("name",photo.getString("name"));
         car.put("year",Integer.toString(photo.getInt("yearFrom")));
         car.put("bodyType",photo.getString("bodyType"));
-        car.put(PhotoSupport.KEY,android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP));
+        car.put(PhotoSupport.KEY,LegacyPhotoFixture.encoded());
         car.put(VehiclePhotos.CREDIT,photo);
-        car.put(HeadlightPhoto.KEY,HeadlightPhoto.encode(HeadlightPhoto.read(photo)));
+        car.put("headlightRegions",photo.getJSONArray("headlightRegions"));
     }
 
     private MainActivity launch(Instrumentation instrumentation, Context context) {
@@ -119,6 +155,23 @@ public final class ScreenTest {
             View found = find(activity.getWindow().getDecorView(), text);
             assertNotNull(text, found);
             assertTrue(found.isShown());
+        });
+    }
+
+    private void assertShortcutLabelsFit(Instrumentation instrumentation, MainActivity activity) {
+        instrumentation.waitForIdleSync();
+        instrumentation.runOnMainSync(() -> {
+            for(String label:new String[]{"Заправка","Расход","ТО"}){
+                View found=find(activity.getWindow().getDecorView(),label);
+                assertTrue(label,found instanceof Button);
+                Button button=(Button)found;
+                android.text.Layout layout=button.getLayout();
+                assertNotNull(label,layout);
+                int available=button.getWidth()-button.getCompoundPaddingLeft()-button.getCompoundPaddingRight();
+                assertTrue(label+" is clipped",button.getPaint().measureText(label)<=available+1);
+                assertEquals(label,label.length(),layout.getLineEnd(layout.getLineCount()-1));
+                for(int line=0;line<layout.getLineCount();line++)assertEquals(label,0,layout.getEllipsisCount(line));
+            }
         });
     }
 

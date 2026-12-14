@@ -1,7 +1,7 @@
 name: Android build
 on:
   push:
-    branches: [main, feature/garage-headlight-greeting]
+    branches: [main, feature/garage-headlight-greeting, fix/offline-photo-integration, fix/photo-processing-lifecycle, fix/garage-combined-validation, fix/bounded-photo-decode, fix/quality-first-integration, fix/photo-exif-orientation, fix/photo-import-queue, fix/photo-quality-final-integration, fix/simple-photo-fallback, fix/personal-photo-entrance, fix/personal-photo-only, fix/remove-stock-photo-ui, fix/remove-stock-photo-assets, fix/personal-photo-dashboard-review, fix/real-photo-flash-regression, fix/personal-photo-release-gate, fix/simplify-garage-photo]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   group: android-build-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: false
+  # A newer PR revision supersedes an older one. Main/release checks stay intact.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   photos:
@@ -23,24 +24,15 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install Pillow==11.3.0
-      - run: python scripts/test-packaged-artwork.py
+      - run: python scripts/test-personal-photo-package.py
       - run: python scripts/verify-approved-icon.py
-      - name: Validate reviewed artwork (debug only; empty catalog permitted)
-        run: python scripts/prepare-vehicle-photos.py --allow-empty
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MoeAvto-generated-library
-          path: app/src/main/assets/vehicle-render-library/
-          if-no-files-found: error
+      - name: Verify personal-photo-only assets
+        run: python scripts/verify-personal-photo-package.py
   build:
     needs: photos
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: MoeAvto-generated-library
-          path: app/src/main/assets/vehicle-render-library
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -48,11 +40,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest --stacktrace
-      - name: Verify APK alignment, permissions and exact artwork resources
+      - run: gradle :app:verifyGeneratedVehicleArtwork :app:verifyReleaseModelIsolation :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest --stacktrace
+      - name: Verify APK alignment, permissions and personal-photo-only resources
         run: |
           bash ci/check-apk.sh app/build/outputs/apk/debug/app-debug.apk
-          python3 scripts/verify-packaged-artwork.py app/build/outputs/apk/debug/app-debug.apk --allow-empty
+          python3 scripts/verify-personal-photo-package.py app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: MoeAvto-debug
@@ -85,10 +77,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
-        with:
-          name: MoeAvto-generated-library
-          path: app/src/main/assets/vehicle-render-library
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
