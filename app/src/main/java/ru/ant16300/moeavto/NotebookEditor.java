@@ -87,9 +87,11 @@ final class NotebookEditor {
             long left = note.optLong("field5") - travelled;
             text.append("\n").append(left > 0 ? "Осталось " + left + " км" : "Ресурс исчерпан");
         }
-        if (section == Section.DOCUMENTS && note.has("field1")
-                && LocalDate.parse(note.optString("field1"), DATE).isBefore(LocalDate.now())) {
-            text.append("\nСрок действия истёк");
+        if (section == Section.DOCUMENTS || (section == Section.PARTS && !note.optBoolean("shopping"))) {
+            boolean warranty = section == Section.PARTS;
+            String expiry = expiryStatus(note.optString(warranty ? "field6" : "field1"),
+                    LocalDate.now(), warranty);
+            if (!expiry.isEmpty()) text.append("\n").append(expiry);
         }
         if (note.has(PhotoSupport.KEY)) text.append("\nЕсть фото");
         return text.toString();
@@ -209,6 +211,21 @@ final class NotebookEditor {
                     }
                 }));
         dialog.show();
+    }
+
+    // Calendar days, not elapsed 24-hour periods; no expiry inferred from missing data.
+    static String expiryStatus(String value, LocalDate today, boolean warranty) {
+        if (value == null || value.trim().isEmpty()) return "";
+        final LocalDate expiry;
+        try {
+            expiry = LocalDate.parse(value.trim(), DATE);
+        } catch (java.time.DateTimeException invalid) {
+            return warranty ? "Проверьте дату гарантии" : "Проверьте срок действия";
+        }
+        long days = java.time.temporal.ChronoUnit.DAYS.between(today, expiry);
+        if (days < 0) return warranty ? "Гарантия истекла" : "Срок действия истёк";
+        if (days == 0) return warranty ? "Гарантия заканчивается сегодня" : "Срок действия заканчивается сегодня";
+        return (warranty ? "До окончания гарантии: " : "До окончания срока: ") + days + " дн.";
     }
 
     private static boolean isDate(String field) {
