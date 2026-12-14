@@ -19,7 +19,8 @@ import static org.junit.Assert.*;
 public final class RepairPdfViewerTest {
     private byte[] document() throws IOException {
         ByteArrayOutputStream output=new ByteArrayOutputStream();
-        try(PdfDocument pdf=new PdfDocument()){
+        PdfDocument pdf=new PdfDocument();
+        try{
             for(int i=1;i<=2;i++){
                 PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(300,600,i).create());
                 Paint paint=new Paint();
@@ -29,7 +30,7 @@ public final class RepairPdfViewerTest {
                 pdf.finishPage(page);
             }
             pdf.writeTo(output);
-        }
+        }finally{pdf.close();}
         return output.toByteArray();
     }
 
