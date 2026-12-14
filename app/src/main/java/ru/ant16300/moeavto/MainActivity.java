@@ -324,7 +324,7 @@ public class MainActivity extends Activity {
    if(vehicle==null||!ids.get(0).equals(vehicle.optString("id")))continue;
    for(int n=0;n<notes.length();n++){
     JSONObject note=notes.optJSONObject(n);
-    if(note!=null&&( "reminder".equals(note.optString("kind")) || WorkPlans.notifies(note))&&ids.get(0).equals(note.optString("car"))&&ids.get(1).equals(note.optString("id")))return new int[]{c,n};
+    if(note!=null&&( "reminder".equals(note.optString("kind")) || WorkPlans.notifies(note) || ExpiryRules.enabled(note))&&ids.get(0).equals(note.optString("car"))&&ids.get(1).equals(note.optString("id")))return new int[]{c,n};
    }
   }
   return null;
@@ -348,6 +348,11 @@ public class MainActivity extends Activity {
    if(WorkPlans.isPlan(note)){
     plans();
     new WorkPlanEditor(this).actions(note.optString("id"));
+   }else if(ExpiryRules.enabled(note)){
+    NotebookEditor.Section section="document".equals(note.optString("kind"))
+        ? NotebookEditor.Section.DOCUMENTS : NotebookEditor.Section.PARTS;
+    notebook(section);
+    new NotebookEditor(this,section).actions(target[1]);
    }else{
     reminders();
     new ReminderEditor(this).actions(target[1]);
@@ -531,6 +536,8 @@ public class MainActivity extends Activity {
    addGarageIllustration(summary, vehicle);
   }
   text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
+  Double daily=ReminderRules.dailyDistance(events,vehicle,System.currentTimeMillis(),java.time.ZoneId.systemDefault());
+  if(daily!=null)text(summary,"В среднем "+number(daily)+" км/сут · "+number(daily*30.4375)+" км/мес",13,secondary,false);
 
   LinearLayout shortcuts = new LinearLayout(this);
   root.addView(shortcuts);
@@ -542,6 +549,16 @@ public class MainActivity extends Activity {
   fitDashboardShortcuts(shortcuts);
   showFuel(vehicle);
   showDashboardReminder(vehicle);
+  JSONObject nextExpiry=ExpiryRules.next(notebook,vehicle);
+  if(nextExpiry!=null){
+   LinearLayout expiryCard=card();
+   text(expiryCard,"ДОКУМЕНТЫ И ГАРАНТИИ",11,secondary,true);
+   text(expiryCard,nextExpiry.optString("title"),18,foreground,true);
+   java.time.LocalDate expiry=ExpiryRules.expiry(nextExpiry);
+   text(expiryCard,(expiry.isBefore(java.time.LocalDate.now())?"Срок истёк · ":"Действует до ")+expiry.format(ExpiryRules.DATE),14,secondary,false);
+   expiryCard.setOnClickListener(v->notebook("document".equals(nextExpiry.optString("kind"))
+      ?NotebookEditor.Section.DOCUMENTS:NotebookEditor.Section.PARTS));
+  }
   JSONObject nextPlan=WorkPlans.next(notebook,vehicle,System.currentTimeMillis());
   if(nextPlan!=null){
    LinearLayout planned=card();

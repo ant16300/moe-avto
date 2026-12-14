@@ -87,15 +87,17 @@ final class NotebookEditor {
             long left = note.optLong("field5") - travelled;
             text.append("\n").append(left > 0 ? "Осталось " + left + " км" : "Ресурс исчерпан");
         }
-        if (section == Section.DOCUMENTS && note.has("field1")
-                && LocalDate.parse(note.optString("field1"), DATE).isBefore(LocalDate.now())) {
-            text.append("\nСрок действия истёк");
+        LocalDate expiry = ExpiryRules.expiry(note);
+        if (expiry != null) {
+            if (expiry.isBefore(LocalDate.now())) text.append("\nСрок истёк");
+            if (ExpiryRules.enabled(note)) text.append("\nНапоминание · за ")
+                    .append(note.optInt("expiryLead")).append(" дн.");
         }
         if (note.has(PhotoSupport.KEY)) text.append("\nЕсть фото");
         return text.toString();
     }
 
-    private void actions(int index) {
+    void actions(int index) {
         JSONObject note = activity.notebook.optJSONObject(index);
         boolean photos = section != Section.CONTACTS;
         List<String> options = new ArrayList<>(java.util.Arrays.asList("Редактировать", "Удалить"));
@@ -130,7 +132,7 @@ final class NotebookEditor {
     void edit(int index, PhotoRecognition.Result recognized) {
         JSONObject old = activity.notebook.optJSONObject(index);
         LinearLayout form = activity.fields();
-        String hint = section == Section.DOCUMENTS ? "Документ (СТС, ПТС, ОСАГО, права)"
+        String hint = section == Section.DOCUMENTS ? "Документ (ОСАГО, КАСКО, диагностическая карта, СТС, ПТС)"
                 : section == Section.CONTACTS ? "Автосервис или страховая" : "Название";
         EditText title = activity.field(form, hint, false);
         if (old != null) title.setText(old.optString("title"));
@@ -155,6 +157,17 @@ final class NotebookEditor {
             fields[3].setSingleLine(false);
             fields[3].setMaxLines(8);
             fields[3].setText(recognized.text);
+        }
+        final boolean hasExpiry = section == Section.DOCUMENTS || section == Section.PARTS;
+        final android.widget.Spinner reminder = new android.widget.Spinner(activity);
+        final int[] leads = {-1, 0, 3, 7, 14, 30};
+        if (hasExpiry) {
+            activity.text(form,"Напоминание об окончании срока",14,activity.secondaryColor(),false);
+            reminder.setAdapter(new android.widget.ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Не напоминать","В день окончания","За 3 дня","За 7 дней","За 14 дней","За 30 дней"}));
+            int selected = old == null ? -1 : old.optInt("expiryLead",-1);
+            for (int j=0;j<leads.length;j++) if(leads[j]==selected) reminder.setSelection(j);
+            form.addView(reminder);
         }
         AlertDialog dialog = activity.editor(index < 0 ? section.add : "Редактировать запись", form);
         if (section == Section.DOCUMENTS) {
@@ -189,6 +202,12 @@ final class NotebookEditor {
                         }
                         values[i] = value;
                     }
+                    int lead = hasExpiry ? leads[reminder.getSelectedItemPosition()] : -1;
+                    int expiryIndex = section == Section.PARTS ? 6 : 1;
+                    if (lead >= 0 && values[expiryIndex].isEmpty()) {
+                        fields[expiryIndex].setError("Укажите дату окончания срока");
+                        return;
+                    }
                     if (activity.persist(() -> {
                         JSONObject note = old == null ? new JSONObject() : new JSONObject(old.toString());
                         note.put("kind", section.key).put("title", name)
@@ -201,11 +220,19 @@ final class NotebookEditor {
                             if (values[i].isEmpty()) note.remove(key);
                             else note.put(key, values[i]);
                         }
+                        if (hasExpiry) {
+                            if (lead >= 0) note.put("expiryLead",lead);
+                            else note.remove("expiryLead");
+                        }
                         if (old == null) activity.notebook.put(note);
                         else activity.notebook.put(index, note);
                     })) {
                         dialog.dismiss();
                         activity.notebook(section);
+                        if(lead>=0 && android.os.Build.VERSION.SDK_INT>=33
+                            && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                                != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                            activity.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},23);
                     }
                 }));
         dialog.show();
