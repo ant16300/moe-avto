@@ -1627,7 +1627,11 @@ public class MainActivity extends Activity {
       new AlertDialog.Builder(this).setTitle("Удалить запись?")
         .setNegativeButton("Отмена", null)
         .setPositiveButton("Удалить", (confirm, which) -> {
-         if (persist(() -> events.remove(index))) history();
+         if (persist(() -> {
+          JSONObject removed = events.getJSONObject(index);
+          RepairAttachment.removeForEvent(notebook,removed.optString("car"),removed.optString("id"));
+          events.remove(index);
+         })) history();
         }).show();
      }
     }).show();
