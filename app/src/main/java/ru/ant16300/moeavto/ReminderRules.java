@@ -83,6 +83,7 @@ final class ReminderRules {
             if(day.isBefore(today.minusDays(90)))continue;
             readings.merge(day,km,Math::max);
         }
+        OdometerReadings.merge(car, readings, now, zone);
         if(readings.size()<2)return null;
         long previous=-1;
         for(long km:readings.values()){

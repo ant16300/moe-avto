@@ -572,6 +572,10 @@ public class MainActivity extends Activity {
    summary.addView(addPhoto);
   }
   text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
+  Double dailyDistance=ReminderRules.dailyDistance(events,vehicle,System.currentTimeMillis(),java.time.ZoneId.systemDefault());
+  if(dailyDistance!=null)text(summary,"В среднем "+number(Math.round(dailyDistance))+" км/день · около "+number(Math.round(dailyDistance*30))+" км за 30 дней",13,secondary,false);
+  Button odometer=actionButton("Обновить пробег",()->updateOdometer(vehicle.optString("id")),false);
+  summary.addView(odometer);
 
   LinearLayout shortcuts = new LinearLayout(this);
   root.addView(shortcuts);
@@ -630,6 +634,26 @@ public class MainActivity extends Activity {
     case 6: event(-1, null, "Электричество"); break;
    }
   }).show();
+ }
+
+ private void updateOdometer(String carId) {
+  LinearLayout form=fields();
+  EditText km=field(form,"Текущий пробег, км",true);
+  km.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+  km.setText(Long.toString(car().optLong("km")));
+  AlertDialog dialog=editor("Обновить пробег",form);
+  dialog.setOnShowListener(ignored->dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{
+   if(car()==null||!carId.equals(car().optString("id"))){dialog.dismiss();return;}
+   final long value;
+   try{
+    value=Long.parseLong(km.getText().toString().trim());
+    if(value<car().optLong("km")||value<0)throw new NumberFormatException();
+   }catch(NumberFormatException invalid){km.setError("Укажите пробег не меньше сохранённого");return;}
+   if(persist(()->OdometerReadings.record(car(),value,System.currentTimeMillis(),java.time.ZoneId.systemDefault()))){
+    dialog.dismiss();show();
+   }
+  }));
+  dialog.show();
  }
 
  private void showDashboardReminder(JSONObject vehicle) {
