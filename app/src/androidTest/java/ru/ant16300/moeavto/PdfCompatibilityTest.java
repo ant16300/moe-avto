@@ -28,27 +28,37 @@ public final class PdfCompatibilityTest {
 
     // Independent minimal PDF 1.4 fixture: no Android PdfDocument writer,
     // fonts, compression or external resources.
-    private static byte[] minimalPdf() throws IOException {
+    static byte[] independentPdf(int pages,boolean text) throws IOException {
+        if(pages<1||pages>2)throw new IllegalArgumentException("fixture page count");
         ByteArrayOutputStream out=new ByteArrayOutputStream();
         write(out,"%PDF-1.4\n");
-        String stream="0 0 0 rg\n10 10 50 50 re f\n";
-        String[] objects={
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> /Contents 4 0 R >>",
-            "<< /Length "+stream.length()+" >>\nstream\n"+stream+"endstream"
-        };
-        int[] offsets=new int[objects.length];
-        for(int i=0;i<objects.length;i++){
+        java.util.ArrayList<String> objects=new java.util.ArrayList<>();
+        objects.add("<< /Type /Catalog /Pages 2 0 R >>");
+        String kids=pages==1?"3 0 R":"3 0 R 5 0 R";
+        objects.add("<< /Type /Pages /Kids ["+kids+"] /Count "+pages+" >>");
+        int fontId=3+pages*2;
+        for(int i=0;i<pages;i++){
+            int streamId=4+i*2;
+            String resources=text?"<< /Font << /F1 "+fontId+" 0 R >> >>":"<< >>";
+            String stream=text?"BT /F1 14 Tf 10 40 Td (Service "+(i+1)+") Tj ET\n":"0 0 0 rg\n10 10 50 50 re f\n";
+            objects.add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources "
+                    +resources+" /Contents "+streamId+" 0 R >>");
+            objects.add("<< /Length "+stream.length()+" >>\nstream\n"+stream+"endstream");
+        }
+        if(text)objects.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+        int[] offsets=new int[objects.size()];
+        for(int i=0;i<objects.size();i++){
             offsets[i]=out.size();
-            write(out,(i+1)+" 0 obj\n"+objects[i]+"\nendobj\n");
+            write(out,(i+1)+" 0 obj\n"+objects.get(i)+"\nendobj\n");
         }
         int xref=out.size();
-        write(out,"xref\n0 5\n0000000000 65535 f \n");
+        write(out,"xref\n0 "+(objects.size()+1)+"\n0000000000 65535 f \n");
         for(int offset:offsets)write(out,String.format(Locale.ROOT,"%010d 00000 n \n",offset));
-        write(out,"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n");
+        write(out,"trailer\n<< /Size "+(objects.size()+1)+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n");
         return out.toByteArray();
     }
+
+    private static byte[] minimalPdf() throws IOException { return independentPdf(1,false); }
 
     private void openDirect(byte[] bytes,String label) throws IOException {
         File file=File.createTempFile("pdf-compat-",".pdf",context.getCacheDir());
@@ -70,6 +80,10 @@ public final class PdfCompatibilityTest {
 
     @Test public void independentMinimalPdfOpensDirectly() throws Exception {
         openDirect(minimalPdf(),"Independent PDF 1.4");
+    }
+
+    @Test public void independentTextPdfOpensDirectly() throws Exception {
+        openDirect(independentPdf(1,true),"Independent text PDF");
     }
 
     @Test public void androidGeneratedGraphicsPdfOpensDirectly() throws Exception {

@@ -1,9 +1,6 @@
 package ru.ant16300.moeavto;
 
 import android.content.Context;
-import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.pdf.PdfDocument;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import org.json.JSONArray;
@@ -18,20 +15,7 @@ import static org.junit.Assert.*;
 @RunWith(AndroidJUnit4.class)
 public final class RepairPdfViewerTest {
     private byte[] document() throws IOException {
-        ByteArrayOutputStream output=new ByteArrayOutputStream();
-        PdfDocument pdf=new PdfDocument();
-        try{
-            for(int i=1;i<=2;i++){
-                PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(300,600,i).create());
-                Paint paint=new Paint();
-                paint.setColor(Color.BLACK);
-                paint.setTextSize(20);
-                page.getCanvas().drawText("Service "+i,20,40,paint);
-                pdf.finishPage(page);
-            }
-            pdf.writeTo(output);
-        }finally{pdf.close();}
-        return output.toByteArray();
+        return PdfCompatibilityTest.independentPdf(2,true);
     }
 
     @Test public void actualPdfCanBeOpenedPageByPageAfterEncryptedRestore() throws Exception {

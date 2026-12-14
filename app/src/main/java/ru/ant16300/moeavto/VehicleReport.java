@@ -166,6 +166,30 @@ final class VehicleReport {
     }
 
     private void writePdf(File file) throws IOException {
+        writePdf(file,false);
+        // API 26's PDF font writer can produce files its own renderer rejects.
+        // Keep searchable text whenever the ordinary output is readable.
+        if (android.os.Build.VERSION.SDK_INT <= 27) {
+            try { verifyPdf(file); }
+            catch (IOException | RuntimeException incompatible) {
+                writePdf(file,true);
+                verifyPdf(file);
+            }
+        }
+    }
+
+    private static void verifyPdf(File file) throws IOException {
+        android.os.ParcelFileDescriptor fd=android.os.ParcelFileDescriptor.open(file,
+                android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+        android.graphics.pdf.PdfRenderer renderer;
+        try { renderer=new android.graphics.pdf.PdfRenderer(fd); }
+        catch (IOException | RuntimeException error) { fd.close(); throw error; }
+        try (android.graphics.pdf.PdfRenderer pdf=renderer) {
+            if(pdf.getPageCount()<1)throw new IOException("Empty PDF");
+        }
+    }
+
+    private void writePdf(File file,boolean raster) throws IOException {
         TextPaint body = new TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         body.setColor(Color.BLACK);
         body.setTextSize(12);
@@ -174,12 +198,12 @@ final class VehicleReport {
         header.setTypeface(Typeface.DEFAULT_BOLD);
         PdfDocument document = new PdfDocument();
         try (FileOutputStream output = new FileOutputStream(file)) {
-            PageWriter writer = new PageWriter(document);
+            PageWriter writer = new PageWriter(document,raster);
             try {
                 List<String> lines = reportLines();
                 for (int i = 0; i < lines.size(); i++) writer.write(lines.get(i), i == 0 ? header : body);
             } finally {
-                document.finishPage(writer.page);
+                writer.finishPage();
             }
             document.writeTo(output);
         } finally {
@@ -196,15 +220,50 @@ final class VehicleReport {
         private PdfDocument.Page page;
         private int number;
         private int y;
+        private final boolean raster;
+        private android.graphics.Bitmap sheet;
+        private android.graphics.Canvas target;
 
-        PageWriter(PdfDocument document) {
+        PageWriter(PdfDocument document, boolean raster) {
             this.document = document;
+            this.raster = raster;
             startPage();
         }
 
         private void startPage() {
-            page = document.startPage(new PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, ++number).create());
-            y = MARGIN;
+            // Approximately 216 dpi: preserve clear Cyrillic glyphs, wrapping
+            // and layout without relying on the legacy embedded-font writer.
+            if(raster){
+                sheet=android.graphics.Bitmap.createBitmap(PAGE_WIDTH*3,PAGE_HEIGHT*3,
+                        android.graphics.Bitmap.Config.RGB_565);
+                sheet.eraseColor(Color.WHITE);
+                target=new android.graphics.Canvas(sheet);
+                target.scale(3,3);
+            }
+            try{
+                page = document.startPage(new PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, ++number).create());
+                if(!raster)target=page.getCanvas();
+                y = MARGIN;
+            }catch(RuntimeException error){
+                if(sheet!=null){sheet.recycle();sheet=null;}
+                throw error;
+            }
+        }
+
+        void finishPage() {
+            if(page==null)return;
+            try {
+                if(raster){
+                    android.graphics.Paint imagePaint=new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+                    page.getCanvas().drawBitmap(sheet,null,new android.graphics.Rect(0,0,PAGE_WIDTH,PAGE_HEIGHT),imagePaint);
+                }
+            }finally{
+                try{document.finishPage(page);}
+                finally{
+                    page=null;target=null;
+                    if(sheet!=null){sheet.recycle();sheet=null;}
+                }
+            }
         }
 
         void write(String text, TextPaint paint) {
@@ -215,10 +274,10 @@ final class VehicleReport {
                 int top = layout.getLineTop(line);
                 int height = layout.getLineBottom(line) - top;
                 if (y + height > PAGE_HEIGHT - MARGIN) {
-                    document.finishPage(page);
+                    finishPage();
                     startPage();
                 }
-                android.graphics.Canvas canvas = page.getCanvas();
+                android.graphics.Canvas canvas = target;
                 canvas.save();
                 canvas.clipRect(MARGIN, y, PAGE_WIDTH - MARGIN, y + height);
                 canvas.translate(MARGIN, y - top);
