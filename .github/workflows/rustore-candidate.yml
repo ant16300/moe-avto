@@ -196,6 +196,31 @@ jobs:
           cp docs/rustore-icon.png docs/privacy.md docs/release-1.1.1.md docs/rustore-upload-1.1.1.txt CHANGELOG.md materials/
           cp app/src/main/assets/licenses/THIRD_PARTY_NOTICES.txt materials/
           python3 ci/prepare-rustore-media.py materials/rustore-icon.png materials/screenshots
+          # Recheck the actual packaged media and store text, not just the input paths.
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import re
+          root = Path("materials")
+          card = (root / "release-1.1.1.md").read_text(encoding="utf-8")
+          name = re.search(r"^- Название: (.+)\.$", card, re.M).group(1)
+          short = card.split("## Краткое описание", 1)[1].split("## Полное описание", 1)[0].strip()
+          full = card.split("## Полное описание", 1)[1].split("## Поля карточки", 1)[0].strip()
+          assert 0 < len(name) <= 30
+          assert 0 < len(short) <= 80
+          assert 0 < len(full) <= 4000
+          icon = root / "rustore-icon.png"
+          with Image.open(icon) as img:
+              assert img.format == "PNG" and img.size == (512, 512) and img.mode == "RGB"
+          assert icon.stat().st_size <= 3_000_000
+          for p in (root / "screenshots").glob("*.png"):
+              with Image.open(p) as img:
+                  assert img.format == "PNG" and img.size == (1080, 1920) and img.mode == "RGB", p
+              assert p.stat().st_size <= 3_000_000, p
+          assert Path("candidate/moe-avto.apk").stat().st_size <= 5_000_000_000
+          print("RuStore package: verified text lengths, media sizes, formats, APK size")
+          PY
+          cp docs/final-signing-gate.md materials/
           cp candidate/moe-avto.apk candidate/SHA256SUMS materials/
           (cd materials && zip -q -r ../moe-avto-1.1.1-rustore.zip . && sha256sum -c SHA256SUMS)
           unzip -tq moe-avto-1.1.1-rustore.zip
