@@ -25,7 +25,6 @@ public final class VehiclePhotosTest {
   Context c=context();
   assertEquals(0,c.getAssets().list("vehicle-photo-seed").length);
   assertEquals(0,c.getAssets().list("vehicle-photo-library").length);
-  assertTrue(VehiclePhotos.load(c).isEmpty());
   for(String name:c.getAssets().list("vehicle-render-library"))
    assertEquals("index.json",name);
   // A legacy fixture belongs to the instrumentation APK, not the application.
@@ -35,19 +34,19 @@ public final class VehiclePhotosTest {
  @Test public void legacyCatalogImageIsRemovedWithoutTouchingUserPhotoOrMileage() throws Exception {
   JSONObject legacy=new JSONObject().put("id","car-a").put("km",15000)
    .put(PhotoSupport.KEY,"old-catalog-photo").put(VehiclePhotos.CREDIT,new JSONObject().put("id","commons"))
-   .put(HeadlightPhoto.KEY,new JSONArray("[[0.1,0.2,0.3,0.4]]"));
+   .put(VehiclePhotos.LEGACY_LAMPS,new JSONArray("[[0.1,0.2,0.3,0.4]]"));
   JSONObject personal=new JSONObject().put("id","car-b").put("km",20000)
-   .put(PhotoSupport.KEY,"user-photo").put(HeadlightPhoto.KEY,new JSONArray("[[0.1,0.2,0.3,0.4]]"));
+   .put(PhotoSupport.KEY,"user-photo").put(VehiclePhotos.LEGACY_LAMPS,new JSONArray("[[0.1,0.2,0.3,0.4]]"));
   JSONObject own=new JSONObject().put("id","car-c").put(PhotoSupport.KEY,"generated")
    .put(VehiclePhotos.CREDIT,new JSONObject().put("sourceType","generated").put("manualHeadlights",true));
   JSONArray cars=new JSONArray().put(legacy).put(personal).put(own);
-  assertTrue(MainActivity.migrateCatalogHeadlights(context(),cars));
+  assertTrue(MainActivity.migrateLegacyPhotoCredits(cars));
   assertFalse(legacy.has(PhotoSupport.KEY));assertFalse(legacy.has(VehiclePhotos.CREDIT));
-  assertFalse(legacy.has(HeadlightPhoto.KEY));assertEquals(15000,legacy.getInt("km"));
+  assertFalse(legacy.has(VehiclePhotos.LEGACY_LAMPS));assertEquals(15000,legacy.getInt("km"));
   assertEquals("user-photo",personal.getString(PhotoSupport.KEY));
-  assertEquals(20000,personal.getInt("km"));assertTrue(personal.has(HeadlightPhoto.KEY));
+  assertEquals(20000,personal.getInt("km"));assertTrue(personal.has(VehiclePhotos.LEGACY_LAMPS));
   assertEquals("generated",own.getString(PhotoSupport.KEY));
-  assertFalse(MainActivity.migrateCatalogHeadlights(context(),cars));
+  assertFalse(MainActivity.migrateLegacyPhotoCredits(cars));
  }
  @Test public void sourcePolicyRejectsUnverifiedOrAttributionRequiredImages() throws Exception {
   JSONObject cc0=new JSONObject().put("sourceType","cc0")
@@ -64,7 +63,7 @@ public final class VehiclePhotosTest {
    .put("licenseUrl","https://creativecommons.org/publicdomain/mark/1.0/");
   assertTrue(VehiclePhotos.approvedSource(pd));
   JSONObject car=new JSONObject().put(PhotoSupport.KEY,"retained").put(VehiclePhotos.CREDIT,cc0);
-  assertFalse(MainActivity.migrateCatalogHeadlights(context(),new JSONArray().put(car)));
+  assertFalse(MainActivity.migrateLegacyPhotoCredits(new JSONArray().put(car)));
   assertEquals("retained",car.getString(PhotoSupport.KEY));
  }
  @Test public void ccByAttributionIsRequiredAndAvailableOffline() throws Exception {
@@ -144,13 +143,13 @@ public final class VehiclePhotosTest {
    activity=(MainActivity)ins.startActivitySync(new android.content.Intent(c,MainActivity.class)
     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
    ins.waitForIdleSync();
-   androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Фото автомобиля пока не добавлено"))
+   androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Добавить фото авто"))
     .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
    try(GarageStore store=new GarageStore(c)){
     JSONObject car=store.load().cars.getJSONObject(0);
     assertFalse(car.has(PhotoSupport.KEY));
     assertFalse(car.has(VehiclePhotos.CREDIT));
-    assertFalse(car.has(HeadlightPhoto.KEY));
+    assertFalse(car.has(VehiclePhotos.LEGACY_LAMPS));
     assertEquals(15000,car.getInt("km"));
     assertEquals("Универсал",car.getString("bodyType"));
    }
@@ -218,7 +217,7 @@ public final class VehiclePhotosTest {
    .put("year",Integer.toString(entry.getInt("yearFrom"))).put("bodyType",entry.getString("bodyType"))
    .put("type","Легковой").put("km",15000).put(PhotoSupport.KEY,encoded)
    .put(VehiclePhotos.CREDIT,new JSONObject(entry.toString()))
-   .put(HeadlightPhoto.KEY,HeadlightPhoto.encode(HeadlightPhoto.read(entry)));
+   .put(VehiclePhotos.LEGACY_LAMPS,entry.getJSONArray(VehiclePhotos.LEGACY_LAMPS));
   GarageStore.Snapshot previous;
   try(GarageStore store=new GarageStore(c)){
    previous=store.load();
@@ -236,16 +235,16 @@ public final class VehiclePhotosTest {
    assertEquals(encoded,saved.getString(PhotoSupport.KEY));
    assertEquals(entry.getString("id"),saved.getJSONObject(VehiclePhotos.CREDIT).getString("id"));
    assertEquals(15000,saved.getInt("km"));
-   assertEquals(car.getJSONArray(HeadlightPhoto.KEY).toString(),saved.getJSONArray(HeadlightPhoto.KEY).toString());
+   assertEquals(car.getJSONArray(VehiclePhotos.LEGACY_LAMPS).toString(),saved.getJSONArray(VehiclePhotos.LEGACY_LAMPS).toString());
    Bitmap bitmap=PhotoSupport.bitmap(saved);assertNotNull(bitmap);bitmap.recycle();
    java.io.ByteArrayOutputStream archive=new java.io.ByteArrayOutputStream();
    BackupArchive.write(archive,snapshot,"artwork-test-password".toCharArray());
    GarageStore.Snapshot restored=BackupArchive.read(new java.io.ByteArrayInputStream(archive.toByteArray()),"artwork-test-password".toCharArray());
    JSONObject recovered=restored.cars.getJSONObject(0);
    assertEquals(encoded,recovered.getString(PhotoSupport.KEY));
-   assertEquals(saved.getJSONArray(HeadlightPhoto.KEY).toString(),recovered.getJSONArray(HeadlightPhoto.KEY).toString());
+   assertEquals(saved.getJSONArray(VehiclePhotos.LEGACY_LAMPS).toString(),recovered.getJSONArray(VehiclePhotos.LEGACY_LAMPS).toString());
    assertEquals(15000,recovered.getInt("km"));
-   assertFalse(MainActivity.migrateCatalogHeadlights(c,restored.cars));
+   assertFalse(MainActivity.migrateLegacyPhotoCredits(restored.cars));
   }finally{
    if(activity!=null){MainActivity closing=activity;ins.runOnMainSync(closing::finish);ins.waitForIdleSync();}
    try(GarageStore store=new GarageStore(c)){store.save(previous);}

@@ -17,7 +17,8 @@ import java.util.*;
 
 final class VehiclePhotos {
     static final String CREDIT="photoCredit";
-    private static final String[] ROOTS={"vehicle-render-library"};
+    // Legacy backup metadata only; no runtime lamp geometry.
+    static final String LEGACY_LAMPS="headlightRegions";
     private VehiclePhotos(){}
     private static final String[][] ALIASES={{"фольксваген","volkswagen"},{"фольцваген","volkswagen"},{"бмв","bmw"},{"мерседес бенц","mercedes benz"},{"мерседес","mercedes"},{"ауди","audi"},{"шкода","skoda"},{"киа","kia"},{"хендай","hyundai"},{"хёндай","hyundai"},{"хундай","hyundai"},{"хавал","haval"},{"рено","renault"},{"ниссан","nissan"},{"митсубиси","mitsubishi"},{"митсубиши","mitsubishi"},{"шевроле","chevrolet"},{"форд","ford"},{"мазда","mazda"},{"хонда","honda"},{"субару","subaru"},{"сузуки","suzuki"},{"опель","opel"},{"пежо","peugeot"},{"ситроен","citroen"},{"ситроэн","citroen"},{"вольво","volvo"},{"лексус","lexus"},{"чери тигго","chery tiggo"},{"чери","chery"},{"гольф","golf"},{"тигуан","tiguan"},{"поло","polo"},{"солярис","solaris"},{"рио","rio"},{"дастер","duster"},{"логан","logan"},{"октавия","octavia"},{"фокус","focus"},{"мондео","mondeo"},{"фиеста","fiesta"},{"транзит","transit"},{"сивик","civic"},{"цивик","civic"},{"аккорд","accord"},{"кашкай","qashqai"},{"джук","juke"},{"аутлендер","outlander"},{"лансер","lancer"},{"рапид","rapid"},{"суперб","superb"},{"круз","cruze"},{"авео","aveo"},{"лачетти","lacetti"},{"каптива","captiva"},{"сид","ceed"},{"церато","cerato"},{"серато","cerato"},{"спортейдж","sportage"},{"соренто","sorento"},{"селтос","seltos"},{"эльантра","elantra"},{"элантра","elantra"},{"соната","sonata"},{"туссан","tucson"},{"туcсан","tucson"},{"гетц","getz"},{"санта фе","santa fe"},{"рав4","rav4"},{"ленд крузер","land cruiser"},{"ланд крузер","land cruiser"},{"хайлюкс","hilux"},{"пассат","passat"},{"джетта","jetta"},{"туарег","touareg"},{"дачия","dacia"},{"бид","byd"},{"джип","jeep"},{"ленд ровер","land rover"},{"кодиак","kodiaq"},{"фабия","fabia"},{"альмера","almera"},{"паджеро","pajero"},{"аурис","auris"},{"авенсис","avensis"},{"ярис","yaris"},{"оптима","optima"},{"кулрей","coolray"},{"кулрэй","coolray"},{"каптур","kaptur"},{"аркана","arkana"},{"меган","megane"},{"нива","niva"},{"приора","priora"},{"ларгус","largus"},{"самара","samara"},{"икс рей","xray"},{"икс трейл","x trail"},{"крета","creta"},{"к5","k5"},{"кросс","cross"}};
     private static final String[][] BASE_ALIASES={
@@ -25,31 +26,6 @@ final class VehiclePhotos {
         {"джили","geely"},{"монджаро","monjaro"},{"монжаро","monjaro"},{"тойота","toyota"},
         {"камри","camry"},{"королла","corolla"}
     };
-
-    static List<JSONObject> load(Context context){
-        Map<String,JSONObject> entries=new LinkedHashMap<>();
-        for(String root:ROOTS){
-            try{
-                JSONArray list=new JSONArray(new String(read(context,root+"/index.json",4*1024*1024),StandardCharsets.UTF_8));
-                for(int i=0;i<list.length();i++){
-                    JSONObject e=list.optJSONObject(i);
-                    if(e==null||!e.optString("file").matches("[A-Za-z0-9_-]+\\.(webp|jpg)")
-                        ||e.optString("name").isEmpty())continue;
-                    if(e.optBoolean("fixtureOnly") &&
-                        (context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)==0)continue;
-                    if(!approvedSource(e)
-                        ||!e.optBoolean("reviewed")||e.optString("generationMethod").isEmpty()
-                        ||e.optString("id").isEmpty()||e.optString("brand").isEmpty()
-                        ||!validVariant(e)||HeadlightPhoto.read(e).isEmpty())continue;
-                    e.put("root",root);
-                    entries.putIfAbsent(e.optString("id"),e);
-                }
-            }catch(IOException|JSONException error){android.util.Log.d("MoeAvto","Photo library: "+root,error);}
-        }
-        List<JSONObject> result=new ArrayList<>(entries.values());
-        result.sort(Comparator.comparing(e->e.optString("name"),String.CASE_INSENSITIVE_ORDER));
-        return result;
-    }
 
     static byte[] read(Context c,String path,int limit)throws IOException{
         try(InputStream input=c.getAssets().open(path); ByteArrayOutputStream out=new ByteArrayOutputStream()){

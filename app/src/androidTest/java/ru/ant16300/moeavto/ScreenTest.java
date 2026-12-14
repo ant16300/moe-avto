@@ -87,7 +87,7 @@ public final class ScreenTest {
                     org.json.JSONObject car=fixture.cars.getJSONObject(0);
                     car.remove(PhotoSupport.KEY);
                     car.remove(VehiclePhotos.CREDIT);
-                    car.remove(HeadlightPhoto.KEY);
+                    car.remove(VehiclePhotos.LEGACY_LAMPS);
                     car.put("name","Geely Monjaro");
                     car.put("year","2023");
                     car.put("bodyType","Кроссовер");
@@ -131,7 +131,7 @@ public final class ScreenTest {
         car.put("bodyType",photo.getString("bodyType"));
         car.put(PhotoSupport.KEY,LegacyPhotoFixture.encoded());
         car.put(VehiclePhotos.CREDIT,photo);
-        car.put(HeadlightPhoto.KEY,HeadlightPhoto.encode(HeadlightPhoto.read(photo)));
+        car.put(VehiclePhotos.LEGACY_LAMPS,photo.getJSONArray(VehiclePhotos.LEGACY_LAMPS));
     }
 
     private MainActivity launch(Instrumentation instrumentation, Context context) {

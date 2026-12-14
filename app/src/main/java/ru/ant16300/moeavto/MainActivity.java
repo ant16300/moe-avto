@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
   backup = new BackupController(this);
   try {
    reload();
-   restoreCatalogHeadlights();
+   restoreLegacyPhotoCredits();
    applyTheme();
    screen = state == null ? 0 : state.getInt("screen");
    if (state != null) {
@@ -107,57 +107,30 @@ public class MainActivity extends Activity {
   selected = Math.max(0, Math.min(snapshot.selected, cars.length() - 1));
  }
 
- // Only exact saved catalog images can inherit newly reviewed geometry.
- // Personal photos and user-edited (including cleared) regions are untouched.
- static boolean migrateCatalogHeadlights(android.content.Context context, JSONArray cars) throws JSONException {
-  java.util.Map<String,JSONObject> byId = null;
+ // Preserve existing personal and approved legacy photos. Old lamp regions
+ // are harmless backup metadata and are never interpreted or animated.
+ static boolean migrateLegacyPhotoCredits(JSONArray cars) {
   boolean changed=false;
   for(int i=0;i<cars.length();i++){
    JSONObject vehicle=cars.optJSONObject(i);
    if(vehicle==null)continue;
    JSONObject credit=vehicle.optJSONObject(VehiclePhotos.CREDIT);
-   // Remove only catalog-supplied legacy images, never a user's own photo.
-   if(credit!=null && !VehiclePhotos.approvedSource(credit)){
+   if(credit!=null&&!VehiclePhotos.approvedSource(credit)){
     vehicle.remove(PhotoSupport.KEY);
-    vehicle.remove(HeadlightPhoto.KEY);
+    vehicle.remove(VehiclePhotos.LEGACY_LAMPS);
     vehicle.remove(VehiclePhotos.CREDIT);
     changed=true;
-    continue;
-   }
-   if(vehicle.has(HeadlightPhoto.KEY))continue;
-   if(credit==null || credit.optBoolean("manualHeadlights") || !HeadlightPhoto.read(credit).isEmpty())continue;
-   String saved=vehicle.optString(PhotoSupport.KEY);
-   String id=credit.optString("id");
-   if(saved.isEmpty() || saved.length()>360*1024*4/3+4 || id.isEmpty())continue;
-   if(byId==null){
-    byId=new java.util.HashMap<>();
-    for(JSONObject entry:VehiclePhotos.load(context))byId.put(entry.optString("id"),entry);
-   }
-   JSONObject entry=byId.get(id);
-   if(entry==null || HeadlightPhoto.read(entry).isEmpty())continue;
-   try(java.io.InputStream in=context.getAssets().open(entry.optString("root")+"/"+entry.optString("file"));
-       java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
-    byte[] buffer=new byte[8192];int count;
-    while((count=in.read(buffer))!=-1){
-     if(out.size()+count>360*1024)break;
-     out.write(buffer,0,count);
-    }
-    if(count!=-1 || !saved.equals(android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP)))continue;
-    vehicle.put(HeadlightPhoto.KEY,HeadlightPhoto.encode(HeadlightPhoto.read(entry)));
-    changed=true;
-   }catch(java.io.IOException error){
-    android.util.Log.d("MoeAvto","Catalog lamp geometry not migrated",error);
    }
   }
   return changed;
  }
 
- private void restoreCatalogHeadlights(){
+ private void restoreLegacyPhotoCredits(){
   try{
-   if(migrateCatalogHeadlights(this,cars))
+   if(migrateLegacyPhotoCredits(cars))
     store.save(new GarageStore.Snapshot(cars,events,selected,theme,notebook));
-  }catch(JSONException|RuntimeException error){
-   android.util.Log.e("MoeAvto","Could not migrate catalog headlights",error);
+  }catch(RuntimeException error){
+   android.util.Log.e("MoeAvto","Could not migrate legacy photo credit",error);
    reload();
   }
  }
@@ -330,7 +303,7 @@ public class MainActivity extends Activity {
   }
   if(persist(()->{
    target.put(PhotoSupport.KEY,image);
-   if("car".equals(kind)){target.remove(HeadlightPhoto.KEY);target.remove(VehiclePhotos.CREDIT);}
+   if("car".equals(kind)){target.remove(VehiclePhotos.LEGACY_LAMPS);target.remove(VehiclePhotos.CREDIT);}
   })){
    if(notebookSection!=null)notebook(notebookSection);else openScreen(screen);
   }
@@ -874,7 +847,7 @@ public class MainActivity extends Activity {
      if (option == 0) PhotoSupport.preview(this, record);
      else if (option == 1) pickPhoto(kind, record.optString("id"));
      else if (option == 3 && hasCredit) VehiclePhotos.showCredit(this,credit);
-     else if (option == 2 && persist(() -> { record.remove(PhotoSupport.KEY); if ("car".equals(kind)) { record.remove(HeadlightPhoto.KEY); record.remove(VehiclePhotos.CREDIT); } })) refresh.run();
+     else if (option == 2 && persist(() -> { record.remove(PhotoSupport.KEY); if ("car".equals(kind)) { record.remove(VehiclePhotos.LEGACY_LAMPS); record.remove(VehiclePhotos.CREDIT); } })) refresh.run();
     }).show();
  }
 
@@ -1041,7 +1014,7 @@ public class MainActivity extends Activity {
      if (persist(() -> {
       JSONObject updated = existing == null ? new JSONObject() : new JSONObject(existing.toString());
       if(existing!=null && updated.has(VehiclePhotos.CREDIT) && identityChanged) {
-       updated.remove(VehiclePhotos.CREDIT);updated.remove(PhotoSupport.KEY);updated.remove(HeadlightPhoto.KEY);
+       updated.remove(VehiclePhotos.CREDIT);updated.remove(PhotoSupport.KEY);updated.remove(VehiclePhotos.LEGACY_LAMPS);
       }
       updated.put("name", model);
       updated.put("type", vehicleType);
