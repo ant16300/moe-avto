@@ -512,7 +512,7 @@ public class MainActivity extends Activity {
    photo.setImageBitmap(image);
    photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
    photo.setContentDescription("Фото автомобиля");
-   photo.setOnClickListener(v -> PhotoSupport.preview(this, vehicle));
+   photo.setOnClickListener(v -> photoActions(vehicle, "car", this::show));
    summary.addView(photo, new LinearLayout.LayoutParams(-1, dp(180)));
   } else {
    addGarageIllustration(summary, vehicle);
