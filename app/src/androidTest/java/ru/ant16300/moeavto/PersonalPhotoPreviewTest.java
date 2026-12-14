@@ -158,6 +158,63 @@ public final class PersonalPhotoPreviewTest {
         }
     }
 
+    @Test public void garageRejectsUnvalidatedCutoutAndNeverOffersOriginal() throws Exception {
+        Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+        Context context=ins.getTargetContext();
+        Bitmap bitmap=Bitmap.createBitmap(120,80,Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(Color.WHITE);
+        final String original;
+        try{original=PhotoSupport.encodeArtwork(bitmap);}finally{bitmap.recycle();}
+        AtomicReference<String> saved=new AtomicReference<>();
+        java.util.concurrent.atomic.AtomicInteger calls=new java.util.concurrent.atomic.AtomicInteger();
+        MainActivity activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try{
+            ins.runOnMainSync(()->PhotoSupport.confirmValidatedPersonalPhoto(activity,original,saved::set,
+                    source->{calls.incrementAndGet();return source;},()->{}));
+            await("Другое фото",true);
+            assertEquals(0,calls.get());
+            assertNull(saved.get());
+            press("Отмена");
+            ins.waitForIdleSync();
+            PhotoSupport.ValidatedBackgroundRemover processor=new PhotoSupport.ValidatedBackgroundRemover(){
+                public void validate(Bitmap source) throws Exception {
+                    throw new PhotoSupport.UnsuitablePhoto(PhotoSupport.Rejection.PRIVATE_DATA);
+                }
+                public Bitmap remove(Bitmap source){calls.incrementAndGet();return source;}
+            };
+            ins.runOnMainSync(()->PhotoSupport.confirmValidatedPersonalPhoto(activity,original,saved::set,processor,()->{}));
+            await("Другое фото",true);
+            onView(withText(PhotoSupport.Rejection.PRIVATE_DATA.message)).inRoot(isDialog()).check(matches(isDisplayed()));
+            assertEquals(0,calls.get());
+            assertNull(saved.get());
+            press("Отмена");
+            ins.waitForIdleSync();
+            PhotoSupport.ValidatedBackgroundRemover valid=new PhotoSupport.ValidatedBackgroundRemover(){
+                public void validate(Bitmap source){calls.incrementAndGet();}
+                public Bitmap remove(Bitmap source){
+                    Bitmap output=Bitmap.createBitmap(source.getWidth(),source.getHeight(),Bitmap.Config.ARGB_8888);
+                    android.graphics.Paint paint=new android.graphics.Paint();
+                    paint.setColor(Color.WHITE);
+                    new android.graphics.Canvas(output).drawRect(30,20,90,60,paint);
+                    return output;
+                }
+            };
+            ins.runOnMainSync(()->PhotoSupport.confirmValidatedPersonalPhoto(activity,original,saved::set,valid,()->{}));
+            await("Сохранить",true);
+            onView(withText("Исходное фото")).inRoot(isDialog()).check(matches(
+                    androidx.test.espresso.matcher.ViewMatchers.withEffectiveVisibility(
+                    androidx.test.espresso.matcher.ViewMatchers.Visibility.GONE)));
+            press("Сохранить");
+            assertEquals(1,calls.get());
+            assertNotNull(saved.get());
+            assertNotEquals(original,saved.get());
+        }finally{
+            ins.runOnMainSync(activity::finish);
+            ins.waitForIdleSync();
+        }
+    }
+
     @Test public void unavailableProcessorOffersOnlyOriginalWithoutManualSetup() throws Exception {
         Instrumentation ins=InstrumentationRegistry.getInstrumentation();
         Context context=ins.getTargetContext();

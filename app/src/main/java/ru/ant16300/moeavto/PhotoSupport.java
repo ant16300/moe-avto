@@ -199,6 +199,26 @@ final class PhotoSupport {
         Bitmap remove(Bitmap source) throws Exception;
     }
 
+    /** Suitability and cutout are separate capabilities. A foreground mask alone is not a verdict. */
+    interface ValidatedBackgroundRemover extends BackgroundRemover {
+        void validate(Bitmap source) throws Exception;
+    }
+
+    /** The actual garage import must never use an unvalidated or unprocessed original. */
+    static void confirmValidatedPersonalPhoto(MainActivity activity,String encoded,
+            java.util.function.Consumer<String> save,BackgroundRemover candidate,Runnable retry){
+        java.util.Objects.requireNonNull(retry);
+        BackgroundRemover guarded=null;
+        if(candidate instanceof ValidatedBackgroundRemover){
+            ValidatedBackgroundRemover processor=(ValidatedBackgroundRemover)candidate;
+            guarded=source->{
+                processor.validate(source);
+                return processor.remove(source);
+            };
+        }
+        automaticPhoto(activity,encoded,save,guarded,retry);
+    }
+
     static void confirmPersonalPhoto(MainActivity activity,String encoded,java.util.function.Consumer<String> save){
         confirmPersonalPhoto(activity,encoded,save,null);
     }
@@ -236,7 +256,7 @@ final class PhotoSupport {
         form.addView(view,new android.widget.LinearLayout.LayoutParams(-1,activity.dp(240)));
         AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Фото автомобиля").setView(form)
             .setNegativeButton("Отмена",null)
-            .setNeutralButton("Исходное фото",(d,w)->{if(!retryRequired[0])save.accept(encoded);})
+            .setNeutralButton("Исходное фото",(d,w)->{if(retry==null&&!retryRequired[0])save.accept(encoded);})
             .setPositiveButton("Сохранить",(d,w)->{
                 if(retryRequired[0]){
                     if(retry!=null)activity.getWindow().getDecorView().post(()->{
@@ -281,7 +301,7 @@ final class PhotoSupport {
                     chosen[0]=ready;
                     view.setImageBitmap(cut);
                     status.setText("Фото готово");
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(true);
+                    if(retry==null)dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(true);
                 }else{
                     if(retry!=null){
                         retryRequired[0]=true;
@@ -314,7 +334,7 @@ final class PhotoSupport {
         }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
         // Do not permit a user-facing import to bypass a pending suitability verdict.
-        if(retry!=null)dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
+        if(retry!=null)dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
         try{PHOTO_TASKS.execute(task);}
         catch(java.util.concurrent.RejectedExecutionException busy){
             if(retry!=null){
