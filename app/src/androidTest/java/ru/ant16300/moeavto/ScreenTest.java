@@ -95,7 +95,8 @@ public final class ScreenTest {
                 }
                 activity=launch(instrumentation,context);
                 assertVisible(instrumentation,activity,"Geely Monjaro");
-                assertVisible(instrumentation,activity,"Фото автомобиля пока не добавлено");
+                androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withContentDescription("Иллюстрация автомобиля"))
+                    .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
                 assertVisible(instrumentation,activity,"Добавить фото авто");
                 MainActivity current=activity;
                 instrumentation.runOnMainSync(()->{
@@ -113,7 +114,8 @@ public final class ScreenTest {
                 androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Отмена"))
                     .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
                     .perform(androidx.test.espresso.action.ViewActions.click());
-                assertVisible(instrumentation,activity,"Фото автомобиля пока не добавлено");
+                androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withContentDescription("Иллюстрация автомобиля"))
+                    .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
                 finish(instrumentation,activity);
                 activity=null;
             }

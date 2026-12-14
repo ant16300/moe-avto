@@ -515,11 +515,7 @@ public class MainActivity extends Activity {
    photo.setOnClickListener(v -> PhotoSupport.preview(this, vehicle));
    summary.addView(photo, new LinearLayout.LayoutParams(-1, dp(180)));
   } else {
-   text(summary, "Фото автомобиля пока не добавлено", 14, secondary, false);
-   Button addPhoto=new Button(this);
-   addPhoto.setText("Добавить фото авто");
-   addPhoto.setOnClickListener(v->pickPhoto("car",vehicle.optString("id")));
-   summary.addView(addPhoto);
+   addGarageIllustration(summary, vehicle);
   }
   text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
 
@@ -553,6 +549,42 @@ public class MainActivity extends Activity {
   if (!"Электричество".equals(fuelType)) button("Зарядка", () -> event(-1, null, "Электричество"));
   button("Управление гаражом", () -> garageMenu(vehicle));
   button("Добавить автомобиль", this::addCar);
+ }
+
+ /** The approved illustration is a packaged resource, not a saved vehicle photo. */
+ private void addGarageIllustration(LinearLayout summary, JSONObject vehicle) {
+  LinearLayout hero = new LinearLayout(this);
+  hero.setOrientation(LinearLayout.VERTICAL);
+  hero.setBackground(surface(0xff17372f, 18, false));
+  hero.setClipToOutline(true);
+  LinearLayout.LayoutParams heroParams = new LinearLayout.LayoutParams(-1, -2);
+  heroParams.topMargin = dp(8);
+  heroParams.bottomMargin = dp(8);
+  summary.addView(hero, heroParams);
+
+  Button addPhoto = new Button(this);
+  addPhoto.setAllCaps(false);
+  addPhoto.setText("Добавить фото авто");
+  addPhoto.setTextColor(0xfff1fff5);
+  addPhoto.setTextSize(13);
+  addPhoto.setMinHeight(dp(48));
+  addPhoto.setMinimumHeight(dp(48));
+  addPhoto.setPadding(dp(12), dp(6), dp(12), dp(6));
+  addPhoto.setBackground(surface(0xff245344, 18, true));
+  addPhoto.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_add_car_photo, 0, 0, 0);
+  addPhoto.setCompoundDrawablePadding(dp(7));
+  addPhoto.setOnClickListener(v -> pickPhoto("car", vehicle.optString("id")));
+  LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-2, -2);
+  buttonParams.gravity = Gravity.END;
+  buttonParams.setMargins(dp(8), dp(8), dp(8), dp(4));
+  hero.addView(addPhoto, buttonParams);
+
+  ImageView illustration = new ImageView(this);
+  illustration.setImageResource(R.drawable.garage_approved);
+  illustration.setAdjustViewBounds(true);
+  illustration.setScaleType(ImageView.ScaleType.FIT_CENTER);
+  illustration.setContentDescription("Иллюстрация автомобиля");
+  hero.addView(illustration, new LinearLayout.LayoutParams(-1, -2));
  }
 
  private void dashboardShortcut(LinearLayout row, String title, Runnable click, boolean primary) {
