@@ -170,11 +170,16 @@ def test_update(previous, candidate):
     launch()
     tap("Гараж")
     find(VEHICLE)
-    find("Заправка", widget="android.widget.Button")
-    find("Расход", widget="android.widget.Button")
+    find_in_scroll("Иллюстрация автомобиля")
+    tap("Гараж")
+    find_in_scroll("Добавить фото авто", widget="android.widget.Button")
+    tap("Гараж")
+    find_in_scroll("Заправка", widget="android.widget.Button")
+    tap("Гараж")
+    find_in_scroll("Расход", widget="android.widget.Button")
     tap("Журнал")
     verify_saved_entry()
-    print("Signed in-place update preserved the vehicle and its journal entry.", flush=True)
+    print("Signed in-place update preserved the vehicle and its journal entry; the new garage controls are accessible.", flush=True)
 
 
 def verify_saved_entry():
