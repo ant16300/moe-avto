@@ -17,6 +17,8 @@ public class MainActivity extends Activity {
  private static final int PICK_PHOTO = 305;
  private static final int RECOGNIZE_PHOTO = 306;
  private static final int CAPTURE_CAR_PHOTO = 307;
+ private static final int PICK_PDF = 308;
+ private String pdfEventId, pdfCarId;
  private int recognitionType;
  private String recognitionCar;
  private String receiptFuel;
@@ -47,6 +49,8 @@ public class MainActivity extends Activity {
     photoKind = state.getString("photoKind");
     photoId = state.getString("photoId");
     pendingCameraFile = state.getString("pendingCameraFile");
+    pdfEventId = state.getString("pdfEventId");
+    pdfCarId = state.getString("pdfCarId");
     String section = state.getString("notebookSection");
     if (section != null) notebookSection = NotebookEditor.Section.valueOf(section);
    }
@@ -70,6 +74,8 @@ public class MainActivity extends Activity {
   state.putString("photoKind", photoKind);
   state.putString("photoId", photoId);
   state.putString("pendingCameraFile", pendingCameraFile);
+  state.putString("pdfEventId", pdfEventId);
+  state.putString("pdfCarId", pdfCarId);
   if (notebookSection != null) state.putString("notebookSection", notebookSection.name());
   super.onSaveInstanceState(state);
  }
@@ -138,6 +144,13 @@ public class MainActivity extends Activity {
  @Override protected void onActivityResult(int request, int result, Intent data) {
   super.onActivityResult(request, result, data);
   backup.onResult(request, result, data);
+  if(request==PICK_PDF){
+   String event=pdfEventId,car=pdfCarId;
+   pdfEventId=null;pdfCarId=null;
+   if(result==RESULT_OK&&data!=null&&data.getData()!=null&&event!=null&&car!=null)
+    PdfAttachmentEditor.importFile(this,data.getData(),car,event);
+   return;
+  }
   if (request == PICK_PHOTO && result == RESULT_OK && data != null && data.getData() != null) {
    importPhoto(data.getData(), photoKind, photoId);
   }
@@ -834,7 +847,7 @@ public class MainActivity extends Activity {
   if (car() != null) new NotebookEditor(this, section).render();
  }
 
- private void photoActions(JSONObject record, String kind, Runnable refresh) {
+ void photoActions(JSONObject record, String kind, Runnable refresh) {
   if (!record.has(PhotoSupport.KEY)) {
    pickPhoto(kind, record.optString("id"));
    return;
@@ -1535,6 +1548,9 @@ public class MainActivity extends Activity {
        : "Электричество".equals(fuel) ? "После предыдущей зарядки" : "После заправки тем же топливом";
      interval = "\n" + relation + " · " + number(distance) + " км";
     }
+    int pdfCount=PdfAttachments.list(notebook,record.optString("car"),record.optString("id")).size();
+    if(pdfCount>0)interval+="\nPDF: "+pdfCount;
+    if(record.has(PhotoSupport.KEY))interval+="\nЕсть фото";
     button(title + "\n" + fill + (service.isEmpty() ? "" : service + "\n")
        + (description.isEmpty() ? "" : description + "\n") + number(record.optLong("km"))
        + " км" + (MileageRules.isReading(record) ? "" : " · " + number(record.optDouble("cost")) + " ₽") + interval, () -> eventActions(index, title));
@@ -1588,6 +1604,17 @@ public class MainActivity extends Activity {
   }, "vehicle-report").start();
  }
 
+ void choosePdf(String carId,String eventId){
+  pdfCarId=carId;pdfEventId=eventId;
+  try{
+   startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/pdf")
+     .addCategory(Intent.CATEGORY_OPENABLE),PICK_PDF);
+  }catch(ActivityNotFoundException error){
+   pdfCarId=null;pdfEventId=null;
+   Toast.makeText(this,"Системный выбор PDF недоступен",Toast.LENGTH_LONG).show();
+  }
+ }
+
  private void eventActions(int index, String title) {
   if(MileageRules.isReading(events.optJSONObject(index))){
    new AlertDialog.Builder(this).setTitle(title).setItems(new String[]{"Редактировать","Удалить"},(dialog,choice)->{
@@ -1599,19 +1626,23 @@ public class MainActivity extends Activity {
    }).show();return;
   }
   new AlertDialog.Builder(this).setTitle(title).setItems(
-    new String[]{"Редактировать", "Удалить", "Фото чека или заказ-наряда"}, (dialog, action) -> {
+    new String[]{"Редактировать", "Удалить", "Фото и PDF-вложения"}, (dialog, action) -> {
      if (action == 0) {
       event(index);
      } else if (action == 2) {
       JSONObject record = events.optJSONObject(index);
       if (record.has("id") || persist(() -> record.put("id", java.util.UUID.randomUUID().toString()))) {
-       photoActions(record, "event", this::history);
+       PdfAttachmentEditor.menu(this,record);
       }
      } else {
       new AlertDialog.Builder(this).setTitle("Удалить запись?")
         .setNegativeButton("Отмена", null)
         .setPositiveButton("Удалить", (confirm, which) -> {
-         if (persist(() -> events.remove(index))) history();
+         if (persist(() -> {
+          JSONObject record=events.getJSONObject(index);
+          PdfAttachments.removeForEvent(notebook,record.optString("car"),record.optString("id"));
+          events.remove(index);
+         })) history();
         }).show();
      }
     }).show();
