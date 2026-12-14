@@ -18,6 +18,8 @@ public class MainActivity extends Activity {
  private static final int PICK_PHOTO = 305;
  private static final int RECOGNIZE_PHOTO = 306;
  private static final int CAPTURE_CAR_PHOTO = 307;
+ private static final int PICK_REPAIR_PDF = 308;
+ private String attachmentCar, attachmentEvent;
  private int recognitionType;
  private String recognitionCar;
  private String receiptFuel;
@@ -48,6 +50,8 @@ public class MainActivity extends Activity {
     photoKind = state.getString("photoKind");
     photoId = state.getString("photoId");
     pendingCameraFile = state.getString("pendingCameraFile");
+    attachmentCar = state.getString("attachmentCar");
+    attachmentEvent = state.getString("attachmentEvent");
     String section = state.getString("notebookSection");
     if (section != null) notebookSection = NotebookEditor.Section.valueOf(section);
    }
@@ -71,6 +75,8 @@ public class MainActivity extends Activity {
   state.putString("photoKind", photoKind);
   state.putString("photoId", photoId);
   state.putString("pendingCameraFile", pendingCameraFile);
+  state.putString("attachmentCar", attachmentCar);
+  state.putString("attachmentEvent", attachmentEvent);
   if (notebookSection != null) state.putString("notebookSection", notebookSection.name());
   super.onSaveInstanceState(state);
  }
@@ -167,6 +173,13 @@ public class MainActivity extends Activity {
  @Override protected void onActivityResult(int request, int result, Intent data) {
   super.onActivityResult(request, result, data);
   backup.onResult(request, result, data);
+  if(request == PICK_REPAIR_PDF){
+   String carId=attachmentCar, eventId=attachmentEvent;
+   attachmentCar=null; attachmentEvent=null;
+   if(result==RESULT_OK && data!=null && data.getData()!=null && carId!=null && eventId!=null)
+    importRepairPdf(data.getData(),carId,eventId);
+   return;
+  }
   if (request == PICK_PHOTO && result == RESULT_OK && data != null && data.getData() != null) {
    importPhoto(data.getData(), photoKind, photoId);
   }
@@ -1270,6 +1283,10 @@ public class MainActivity extends Activity {
      }
      String typeName = type.getSelectedItem().toString();
      boolean serviceEvent = "ТО".equals(typeName) || "Ремонт".equals(typeName);
+     if(existing!=null && !serviceEvent && repairPdfCount(activeCarId,existing.optString("id"))>0){
+      Toast.makeText(this,"Сначала удалите PDF-вложения, чтобы изменить категорию записи",Toast.LENGTH_LONG).show();
+      return;
+     }
      if (plan != null && !serviceEvent) {
       Toast.makeText(this, "Выберите ТО или ремонт", Toast.LENGTH_SHORT).show();
       return;
@@ -1613,11 +1630,112 @@ public class MainActivity extends Activity {
   }, "vehicle-report").start();
  }
 
+ private int repairPdfCount(String carId,String eventId){
+  if(eventId.isEmpty())return 0;
+  int count=0;
+  for(int i=0;i<notebook.length();i++)if(RepairAttachment.belongsTo(notebook.optJSONObject(i),carId,eventId))count++;
+  return count;
+ }
+
+ private JSONObject repairOwner(String carId,String eventId){
+  if(eventId.isEmpty())return null;
+  JSONObject found=null;
+  for(int i=0;i<events.length();i++){
+   JSONObject e=events.optJSONObject(i);
+   if(e!=null && carId.equals(e.optString("car")) && eventId.equals(e.optString("id"))){
+    if(found!=null)return null;
+    found=e;
+   }
+  }
+  if(found==null)return null;
+  String type=found.optString("type");
+  return "ТО".equals(type)||"Ремонт".equals(type)?found:null;
+ }
+
+ private void repairPdfs(String carId,String eventId){
+  if(repairOwner(carId,eventId)==null)return;
+  java.util.ArrayList<JSONObject> files=new java.util.ArrayList<>();
+  java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+  labels.add("Добавить PDF (до 600 КБ)");
+  for(int i=0;i<notebook.length();i++){
+   JSONObject note=notebook.optJSONObject(i);
+   if(RepairAttachment.belongsTo(note,carId,eventId)){files.add(note);labels.add(note.optString("title"));}
+  }
+  new AlertDialog.Builder(this).setTitle("PDF-вложения · "+files.size()+"/"+RepairAttachment.MAX_PER_EVENT)
+    .setItems(labels.toArray(new String[0]),(dialog,choice)->{
+     if(choice==0){
+      if(files.size()>=RepairAttachment.MAX_PER_EVENT){Toast.makeText(this,"Достигнут лимит вложений",Toast.LENGTH_LONG).show();return;}
+      attachmentCar=carId;attachmentEvent=eventId;
+      try{
+       startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/pdf")
+        .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY,true),PICK_REPAIR_PDF);
+      }catch(ActivityNotFoundException error){
+       attachmentCar=null;attachmentEvent=null;
+       Toast.makeText(this,"Системный выбор файла недоступен",Toast.LENGTH_LONG).show();
+      }
+     }else{
+      JSONObject note=files.get(choice-1);
+      new AlertDialog.Builder(this).setTitle(note.optString("title")).setItems(new String[]{"Открыть","Удалить"},(d,a)->{
+       if(a==0)RepairPdfViewer.show(this,note);
+       else new AlertDialog.Builder(this).setTitle("Удалить PDF-вложение?")
+         .setNegativeButton("Отмена",null).setPositiveButton("Удалить",(dd,which)->{
+          if(persist(()->{
+           for(int i=0;i<notebook.length();i++){
+            JSONObject n=notebook.optJSONObject(i);
+            if(RepairAttachment.belongsTo(n,carId,eventId)&&note.optString("id").equals(n.optString("id"))){notebook.remove(i);break;}
+           }
+          }))repairPdfs(carId,eventId);
+         }).show();
+      }).setNegativeButton("Назад",(d,a)->repairPdfs(carId,eventId)).show();
+     }
+    }).setNegativeButton("Закрыть",null).show();
+ }
+
+ private void importRepairPdf(android.net.Uri uri,String carId,String eventId){
+  if(!"content".equals(uri.getScheme())||repairOwner(carId,eventId)==null)return;
+  boolean queued=PhotoSupport.enqueuePhotoTask(()->{
+   try{
+    final JSONObject attachment;
+    try(java.io.InputStream input=getContentResolver().openInputStream(uri)){
+     byte[] bytes=RepairAttachment.readPdf(input);
+     RepairPdfViewer.checkReadable(this,bytes);
+     String name="Документ.pdf";
+     try(android.database.Cursor cursor=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+      if(cursor!=null&&cursor.moveToFirst()&&!cursor.isNull(0))name=cursor.getString(0);
+     }catch(RuntimeException ignored){}
+     attachment=RepairAttachment.newPdf(carId,eventId,name,bytes);
+    }
+    runOnUiThread(()->{
+     if(isDestroyed()||isFinishing())return;
+     if(repairOwner(carId,eventId)==null||repairPdfCount(carId,eventId)>=RepairAttachment.MAX_PER_EVENT){
+      Toast.makeText(this,"Запись недоступна или достигнут лимит вложений",Toast.LENGTH_LONG).show();return;
+     }
+     if(persist(()->notebook.put(attachment))){
+      Toast.makeText(this,"PDF добавлен",Toast.LENGTH_SHORT).show();
+      if(car()!=null&&carId.equals(car().optString("id")))repairPdfs(carId,eventId);
+     }
+    });
+   }catch(java.io.IOException|JSONException|RuntimeException error){
+    runOnUiThread(()->{
+     if(!isDestroyed()&&!isFinishing())Toast.makeText(this,"Не удалось открыть PDF. Проверьте формат, защиту паролем и размер (до 600 КБ).",Toast.LENGTH_LONG).show();
+    });
+   }
+  });
+  if(!queued)Toast.makeText(this,"Обработка другого файла ещё не завершена",Toast.LENGTH_SHORT).show();
+ }
+
  private void eventActions(int index, String title) {
+  JSONObject item=events.optJSONObject(index);
+  if(item==null)return;
+  boolean service="ТО".equals(item.optString("type"))||"Ремонт".equals(item.optString("type"));
+  String[] options=service?new String[]{"Редактировать","Удалить","Фото чека или заказ-наряда","PDF-вложения"}
+      :new String[]{"Редактировать","Удалить","Фото чека или заказ-наряда"};
   new AlertDialog.Builder(this).setTitle(title).setItems(
-    new String[]{"Редактировать", "Удалить", "Фото чека или заказ-наряда"}, (dialog, action) -> {
+    options, (dialog, action) -> {
      if (action == 0) {
       event(index);
+     } else if (action == 3 && service) {
+      if(item.has("id")&&!item.optString("id").isEmpty() || persist(()->item.put("id",java.util.UUID.randomUUID().toString())))repairPdfs(item.optString("car"),item.optString("id"));
      } else if (action == 2) {
       JSONObject record = events.optJSONObject(index);
       if (record.has("id") || persist(() -> record.put("id", java.util.UUID.randomUUID().toString()))) {
