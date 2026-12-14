@@ -12,23 +12,19 @@ class PersonalPhotoPackageTests(unittest.TestCase):
     def test_source(self):
         with tempfile.TemporaryDirectory() as tmp:
             assets = Path(tmp)
-            root = assets / "vehicle-render-library"
-            root.mkdir()
-            index = root / "index.json"
-            index.write_text("[]")
+            (assets / "tessdata").mkdir()
+            (assets / "tessdata/eng.traineddata").write_bytes(b"OCR")
             policy.verify_source(assets)
-            for value in ('[{}]', '{}', 'null'):
-                index.write_text(value)
-                with self.assertRaises(ValueError):
-                    policy.verify_source(assets)
-            index.write_text("[]")
-            (root / "hidden.webp").write_bytes(b"fixture")
-            with self.assertRaises(ValueError):
-                policy.verify_source(assets)
-            (root / "hidden.webp").unlink()
-            (assets / "legacy-photo").mkdir()
-            with self.assertRaises(ValueError):
-                policy.verify_source(assets)
+            for name in ("vehicle-render-library/index.json", "vehicle-catalog.tsv", "legacy-photo/photo.b64", "segmentation/model.onnx", "unexpected.tflite"):
+                with self.subTest(name=name):
+                    path = assets / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(b"fixture")
+                    with self.assertRaises(ValueError):
+                        policy.verify_source(assets)
+                    path.unlink()
+                    if path.parent != assets:
+                        path.parent.rmdir()
 
     def test_package(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -37,18 +33,14 @@ class PersonalPhotoPackageTests(unittest.TestCase):
                 with ZipFile(apk, "w") as archive:
                     for name, value in entries:
                         archive.writestr(name, value)
-            good = [(policy.INDEX, "[]"), ("assets/vehicle-catalog.json", "{}")]
+            good = [("assets/tessdata/eng.traineddata", "OCR"), ("res/drawable/garage_art.webp", "illustration")]
             create(good)
             policy.verify_apk(apk)
-            cases = [
-                [(policy.INDEX, "[{}]")], [], good + [(policy.PREFIX + "car.webp", "photo")],
-                good + [(policy.INDEX, "[]")],
-                good + [("assets/legacy-photo/photo.b64", "fixture")],
-                good + [("assets/vehicle-photo-library/car.webp", "old")]
-            ]
-            for bad in cases:
-                with self.subTest(bad=bad):
-                    create(bad)
+            for name in ("assets/vehicle-render-library/index.json", "assets/vehicle-catalog.tsv",
+                         "assets/legacy-photo/photo.b64", "assets/vehicle-photo-library/car.webp",
+                         "assets/model.onnx", "lib/arm64-v8a/libonnxruntime.so"):
+                with self.subTest(name=name):
+                    create(good + [(name, "obsolete")])
                     with self.assertRaises(ValueError):
                         policy.verify_apk(apk)
 

@@ -65,22 +65,14 @@ if (providers.gradleProperty('ciUpgradeVersionCode').isPresent()) {
 }
 
 
-// No stock photo catalog in distributable APKs. Keep saved-photo compatibility
-// and test-only fixtures, but prevent retired stock resources from returning.
+// Prevent retired stock catalogs and test fixtures from returning to the APK.
 tasks.register('verifyGeneratedVehicleArtwork') {
     doLast {
         def assets = file('src/main/assets')
-        ['vehicle-photo-seed','vehicle-photo-library','vehicle-render-library'].each { name ->
-            def directory = new File(assets, name)
-            if (directory.exists()) {
-                def remaining = fileTree(directory).files.findAll { it.name != 'index.json' }
-                if (!remaining.isEmpty()) {
-                    throw new GradleException('Retired stock photo resources: ' + name)
-                }
-                def index = new File(directory, 'index.json')
-                if (index.exists() && new groovy.json.JsonSlurper().parse(index) != []) {
-                    throw new GradleException('Stock photo catalog must remain empty: ' + name)
-                }
+        ['vehicle-photo-seed','vehicle-photo-library','vehicle-render-library',
+         'legacy-photo','vehicle-catalog.tsv','vehicle-catalog-attribution.txt','vehicle-catalog.json'].each { name ->
+            if (new File(assets, name).exists()) {
+                throw new GradleException('Retired stock photo resources: ' + name)
             }
         }
     }
