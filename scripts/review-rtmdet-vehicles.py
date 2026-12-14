@@ -91,7 +91,7 @@ def main():
         for im in images[:LIMIT]:
             filename = f'{im["id"]:012d}.jpg'
             assert filename == im["file_name"]
-            with urllib.request.urlopen("https://images.cocodataset.org/" + im["sourceSplit"] + "/" + filename, timeout=30) as response:
+            with urllib.request.urlopen("https://s3.amazonaws.com/images.cocodataset.org/" + im["sourceSplit"] + "/" + filename, timeout=30) as response:
                 raw = response.read(12000001)
             assert len(raw) <= 12000000
             with Image.open(io.BytesIO(raw)) as source:
