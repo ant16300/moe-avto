@@ -203,8 +203,6 @@ final class PhotoSupport {
             return;
         }
         android.widget.LinearLayout form = activity.fields();
-        activity.text(form, "Проверьте, что в кадре только ваше авто, снимок чёткий и нет документов или лишних личных данных.",
-                14, activity.secondaryColor(), false);
         ImageView view = new ImageView(activity);
         view.setImageBitmap(source);
         view.setScaleType(ImageView.ScaleType.FIT_CENTER);

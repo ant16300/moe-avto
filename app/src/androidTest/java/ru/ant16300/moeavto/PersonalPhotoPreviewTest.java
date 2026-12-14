@@ -31,8 +31,7 @@ public final class PersonalPhotoPreviewTest {
         try {
             ins.runOnMainSync(()->PhotoSupport.confirmOriginalCarPhoto(activity,original,saved::set));
             await("Сохранить",true);
-            onView(withText("Проверьте, что в кадре только ваше авто, снимок чёткий и нет документов или лишних личных данных."))
-                    .inRoot(isDialog()).check(matches(isDisplayed()));
+            onView(withContentDescription("Фото автомобиля")).inRoot(isDialog()).check(matches(isDisplayed()));
             assertNull(saved.get());
             press("Отмена");
             assertNull(saved.get());
