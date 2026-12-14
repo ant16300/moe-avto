@@ -303,6 +303,11 @@ final class PhotoSupport {
         });
         dialog.show();
         if(remover==null){
+            if(retry!=null){
+                retryRequired[0]=true;
+                offerDifferentPhoto(dialog,status,"Проверка фото временно недоступна. Попробуйте ещё раз или выберите другое.",true);
+                return;
+            }
             status.setText("Используем исходное фото");
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
             return;
