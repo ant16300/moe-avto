@@ -197,11 +197,14 @@ jobs:
           set -euo pipefail
           mkdir -p materials/screenshots
           gh run download "$ANDROID_RUN" --name MoeAvto-API-35-screenshots --dir captures
-          for name in 01-garage-dark.png 02-journal-dark.png 03-settings-dark.png 04-garage-light.png 05-journal-light.png; do
+          # The approved empty-photo illustration and the personal-photo garage
+          # are both real app states, captured by the same successful CI run.
+          for name in 01-garage-dark.png 02-journal-dark.png 03-settings-dark.png 04-garage-light.png 05-journal-light.png 07-garage-illustration-dark.png 08-garage-illustration-light.png; do
+            test -s "captures/$name"
             cp "captures/$name" materials/screenshots/
           done
           python3 -m pip install Pillow
-          test "$(find materials/screenshots -type f -name '*.png' | wc -l)" -ge 3
+          test "$(find materials/screenshots -type f -name '*.png' | wc -l)" -eq 7
           cp docs/rustore-icon.png docs/privacy.md docs/release-1.1.1.md docs/rustore-upload-1.1.1.txt materials/
           python3 ci/prepare-rustore-media.py materials/rustore-icon.png materials/screenshots
           cp candidate/moe-avto.apk candidate/SHA256SUMS materials/
