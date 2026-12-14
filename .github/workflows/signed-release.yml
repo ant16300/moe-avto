@@ -8,7 +8,6 @@ on:
       - 'ci/test-signed-upgrade.py'
       - 'scripts/verify-personal-photo-package.py'
       - 'scripts/test-personal-photo-package.py'
-      - 'docs/model-license-evidence/**'
       - 'scripts/verify-approved-icon.py'
       - 'docs/approved-app-icon.json'
       - 'docs/rustore-icon.png'
@@ -51,9 +50,9 @@ jobs:
       - run: python scripts/test-personal-photo-package.py
       - name: Verify personal-photo-only sources before signing
         run: python scripts/verify-personal-photo-package.py
-      - name: Block release while production AI and model rights remain unresolved
+      - name: Block release until simplified garage is fully verified
         run: |
-          echo "::error::Release blocked: production background removal, automatic headlight detection, quality validation and distribution rights are not yet approved."
+          echo "::error::Release blocked: approved illustration integration and final regression checks are outstanding."
           exit 1
       - name: Verify owner-approved launcher and RuStore icon
         run: python scripts/verify-approved-icon.py
