@@ -1632,7 +1632,10 @@ public class MainActivity extends Activity {
   AlertDialog dialog=editor("История для покупателя",fields);
   dialog.setOnShowListener(ignored->{
    Button next=dialog.getButton(DialogInterface.BUTTON_POSITIVE);
-   next.setText("Предпросмотр");
+   // Keep the action bar on one line even on narrow screens with large fonts.
+   next.setText("Просмотр");
+   next.setAllCaps(false);
+   dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setAllCaps(false);
    next.setOnClickListener(v->{
     if(car()==null||!carId.equals(car().optString("id"))){dialog.dismiss();return;}
     VehicleReport.BuyerFields chosen=new VehicleReport.BuyerFields(
@@ -1647,16 +1650,25 @@ public class MainActivity extends Activity {
 
  private void previewBuyerReport(VehicleReport report,VehicleReport.BuyerFields chosen,String carId){
   LinearLayout fields=fields();
+  Button change=new Button(this);
+  change.setText("Изменить состав");
+  change.setAllCaps(false);
+  fields.addView(change);
   TextView preview=text(fields,report.preview(),15,foreground,false);
   preview.setTextIsSelectable(true);
   ScrollView scroll=new ScrollView(this);
   scroll.addView(fields);
-  new AlertDialog.Builder(this).setTitle("Предварительный просмотр")
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Предварительный просмотр")
     .setView(scroll).setNegativeButton("Отмена",null)
-    .setNeutralButton("Изменить состав",(d,w)->chooseBuyerFields(chosen,carId))
     .setPositiveButton("Поделиться",(d,w)->new AlertDialog.Builder(this).setTitle("Формат отчёта")
       .setItems(new String[]{"PDF","CSV"},(format,index)->shareReport(report,index==0))
-      .setNegativeButton("Отмена",null).show()).show();
+      .setNegativeButton("Отмена",null).show()).create();
+  change.setOnClickListener(v->{dialog.dismiss();chooseBuyerFields(chosen,carId);});
+  dialog.setOnShowListener(ignored->{
+   dialog.getButton(DialogInterface.BUTTON_POSITIVE).setAllCaps(false);
+   dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setAllCaps(false);
+  });
+  dialog.show();
  }
 
  private void shareReport(VehicleReport.Scope scope, boolean pdf, boolean redact) {

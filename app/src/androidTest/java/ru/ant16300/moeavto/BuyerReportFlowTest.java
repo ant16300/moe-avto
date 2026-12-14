@@ -54,9 +54,9 @@ public final class BuyerReportFlowTest {
         assertEquals(colors[0],colors[1]);
         onView(withText("Пробег")).inRoot(isDialog()).perform(scrollTo(),click());
         onView(withText("Пробег")).inRoot(isDialog()).check(matches(not(isChecked())));
-        onView(withText("Предпросмотр")).inRoot(isDialog()).perform(click());
+        onView(withText("Просмотр")).inRoot(isDialog()).perform(click());
         onView(withText(containsString("Test vehicle"))).inRoot(isDialog()).check(matches(isDisplayed()));
-        onView(withText("Изменить состав")).inRoot(isDialog()).perform(click());
+        onView(withText("Изменить состав")).inRoot(isDialog()).perform(scrollTo(),click());
         onView(withText("Название автомобиля")).inRoot(isDialog()).check(matches(isChecked()));
         onView(withText("Пробег")).inRoot(isDialog()).check(matches(not(isChecked())));
         onView(withText("Отмена")).inRoot(isDialog()).perform(click());
