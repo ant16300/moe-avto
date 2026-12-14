@@ -1,0 +1,38 @@
+name: RF-DETR matched vehicle mask comparison (research only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [research/headlight-dataset-expansion]
+    paths:
+      - '.github/workflows/rfdetr-matched-review.yml'
+      - 'scripts/review-rfdetr-matched.py'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install research dependencies
+        run: |
+          python -m pip install torch==2.15.0 torchvision --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install rfdetr==1.13.1 pycocotools==2.0.10
+          python -m pip freeze > dependency-versions.txt
+      - name: Fetch pinned COCO annotations
+        run: |
+          curl -fL --proto '=https' --proto-redir '=https' --max-filesize 300000000 --max-time 240 --retry 2 -o annotations.zip https://s3.amazonaws.com/images.cocodataset.org/annotations/annotations_trainval2017.zip
+          echo '113a836d90195ee1f884e704da6304dfaaecff1f023f49b6ca93c4aaae470268  annotations.zip' | sha256sum --check
+      - name: Evaluate fixed thresholds
+        run: python scripts/review-rfdetr-matched.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rfdetr-matched-review
+          path: |
+            rfdetr-matched-review.json
+            dependency-versions.txt
+          retention-days: 7
