@@ -44,7 +44,16 @@ public final class ScreenTest {
                     + "\"time\":1796637600000,\"km\":42180,\"cost\":1968,\"fuel\":\"Бензин\","
                     + "\"quantity\":32,\"full\":true}]");
             attachReviewedPhoto(context,cars.getJSONObject(0));
-            store.save(cars, events, 0, "dark");
+            // Synthetic entries are used only for screenshots and UI checks.
+            // A planned estimate is intentionally greater than the actual expenses.
+            JSONArray notes=new JSONArray()
+                .put(new org.json.JSONObject().put("id","demo-plan").put("kind","workPlan")
+                    .put("car","a").put("title","Замена тормозных колодок").put("category","Ремонт")
+                    .put("km",45000).put("estimate","18000").put("details","Колодки, очиститель").put("notify",false))
+                .put(new org.json.JSONObject().put("id","demo-plan-2").put("kind","workPlan")
+                    .put("car","a").put("title","Замена масла").put("category","ТО")
+                    .put("km",47000).put("estimate","8500").put("notify",false));
+            store.save(new GarageStore.Snapshot(cars,events,0,"dark",notes));
         }
         MainActivity activity = null;
         File output = new File(context.getFilesDir(), "screenshots");
@@ -56,6 +65,16 @@ public final class ScreenTest {
             click(instrumentation, activity, "Журнал");
             assertVisible(instrumentation, activity, "Поделиться отчётом");
             screenshot(instrumentation, activity, output, "02-journal-dark.png");
+            click(instrumentation, activity, "Предстоящие работы");
+            assertVisible(instrumentation, activity, "Запланировать работу");
+            assertVisible(instrumentation, activity, "Сметы не входят в фактические расходы.");
+            screenshot(instrumentation, activity, output, "09-planned-work-dark.png");
+            MainActivity spendingActivity=activity;
+            instrumentation.runOnMainSync(()->spendingActivity.spending(false,java.time.YearMonth.of(2026,12)));
+            instrumentation.waitForIdleSync();
+            String actualTotal=activity.number(13951)+" ₽";
+            assertVisible(instrumentation,activity,actualTotal);
+            screenshot(instrumentation,activity,output,"10-spending-dark.png");
             click(instrumentation, activity, "Ещё");
             assertVisible(instrumentation, activity, "Резервная копия");
             screenshot(instrumentation, activity, output, "03-settings-dark.png");
