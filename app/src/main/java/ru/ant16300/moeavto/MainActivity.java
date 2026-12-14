@@ -1588,17 +1588,23 @@ public class MainActivity extends Activity {
  }
 
  private void chooseBuyerFields(){
+  chooseBuyerFields(VehicleReport.BuyerFields.defaults(),car()==null?"":car().optString("id"));
+ }
+
+ void chooseBuyerFields(VehicleReport.BuyerFields selection,String carId){
   JSONObject vehicle=car();
-  if(vehicle==null)return;
-  String carId=vehicle.optString("id");
+  if(vehicle==null||!carId.equals(vehicle.optString("id")))return;
   LinearLayout fields=fields();
   text(fields,"Даты и виды работ включаются всегда. VIN, госномер, контакты, документы и вложения отдельно не передаются.",14,secondary,false);
   String[] names={"Название автомобиля","Пробег","Описание работ","Название автосервиса","Стоимость работ"};
   CheckBox[] checks=new CheckBox[names.length];
+  boolean[] initial={selection.name,selection.mileage,selection.description,selection.service,selection.prices};
   for(int i=0;i<names.length;i++){
    checks[i]=new CheckBox(this);
    checks[i].setText(names[i]);
-   checks[i].setChecked(i==1);
+   checks[i].setChecked(initial[i]);
+   checks[i].setPaintFlags(checks[i].getPaintFlags() & ~android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
+   checks[i].setTextColor(foreground);
    fields.addView(checks[i]);
   }
   text(fields,"Описание и название сервиса могут содержать личные сведения. Проверьте их перед отправкой.",13,secondary,false);
@@ -1608,16 +1614,17 @@ public class MainActivity extends Activity {
    next.setText("Предпросмотр");
    next.setOnClickListener(v->{
     if(car()==null||!carId.equals(car().optString("id"))){dialog.dismiss();return;}
-    VehicleReport report=new VehicleReport(car(),events,new VehicleReport.BuyerFields(
-        checks[0].isChecked(),checks[1].isChecked(),checks[2].isChecked(),checks[3].isChecked(),checks[4].isChecked()));
+    VehicleReport.BuyerFields chosen=new VehicleReport.BuyerFields(
+        checks[0].isChecked(),checks[1].isChecked(),checks[2].isChecked(),checks[3].isChecked(),checks[4].isChecked());
+    VehicleReport report=new VehicleReport(car(),events,chosen);
     dialog.dismiss();
-    previewBuyerReport(report);
+    previewBuyerReport(report,chosen,carId);
    });
   });
   dialog.show();
  }
 
- private void previewBuyerReport(VehicleReport report){
+ private void previewBuyerReport(VehicleReport report,VehicleReport.BuyerFields chosen,String carId){
   LinearLayout fields=fields();
   TextView preview=text(fields,report.preview(),15,foreground,false);
   preview.setTextIsSelectable(true);
@@ -1625,8 +1632,10 @@ public class MainActivity extends Activity {
   scroll.addView(fields);
   new AlertDialog.Builder(this).setTitle("Предварительный просмотр")
     .setView(scroll).setNegativeButton("Отмена",null)
-    .setNeutralButton("Изменить состав",(d,w)->chooseBuyerFields())
-    .setPositiveButton("Поделиться PDF",(d,w)->shareReport(report,true)).show();
+    .setNeutralButton("Изменить состав",(d,w)->chooseBuyerFields(chosen,carId))
+    .setPositiveButton("Поделиться",(d,w)->new AlertDialog.Builder(this).setTitle("Формат отчёта")
+      .setItems(new String[]{"PDF","CSV"},(format,index)->shareReport(report,index==0))
+      .setNegativeButton("Отмена",null).show()).show();
  }
 
  private void shareReport(VehicleReport.Scope scope, boolean pdf, boolean redact) {
