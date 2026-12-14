@@ -45,6 +45,16 @@ jobs:
         run: |
           bash ci/check-apk.sh app/build/outputs/apk/debug/app-debug.apk
           python3 scripts/verify-personal-photo-package.py app/build/outputs/apk/debug/app-debug.apk
+          python3 ci/check-license-assets.py app/build/outputs/apk/debug/app-debug.apk
+      - name: Inventory release runtime dependencies
+        run: |
+          mkdir -p dependency-audit
+          gradle :app:dependencies --configuration releaseRuntimeClasspath --console=plain > dependency-audit/release-runtime.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MoeAvto-release-runtime-inventory
+          path: dependency-audit/release-runtime.txt
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: MoeAvto-debug

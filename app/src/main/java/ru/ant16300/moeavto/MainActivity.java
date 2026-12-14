@@ -791,6 +791,11 @@ public class MainActivity extends Activity {
    Button sources=new Button(this);sources.setText("Источники сохранённых изображений");
    sources.setOnClickListener(view->VehiclePhotos.showSources(this,cars));fields.addView(sources);
   }
+  Button licenses=new Button(this);
+  licenses.setText("Лицензии сторонних компонентов");
+  licenses.setAllCaps(false);
+  licenses.setOnClickListener(v->showThirdPartyNotices());
+  fields.addView(licenses);
   ScrollView scroll=new ScrollView(this);scroll.addView(fields);
   new AlertDialog.Builder(this).setTitle("Моё авто").setView(scroll)
     .setNeutralButton("Конфиденциальность", (window, which) -> openWebsite(
@@ -798,6 +803,22 @@ public class MainActivity extends Activity {
     .setNegativeButton("Связаться", (window, which) -> openWebsite(
       "https://github.com/ant16300/moe-avto/issues"))
     .setPositiveButton("Закрыть", null).show();
+ }
+
+ private void showThirdPartyNotices(){
+  try(java.io.InputStream input=getAssets().open("licenses/THIRD_PARTY_NOTICES.txt");
+      java.io.ByteArrayOutputStream output=new java.io.ByteArrayOutputStream()){
+   byte[] buffer=new byte[4096];int count;
+   while((count=input.read(buffer))!=-1)output.write(buffer,0,count);
+   LinearLayout fields=fields();
+   TextView body=text(fields,output.toString("UTF-8"),14,foreground,false);
+   body.setTextIsSelectable(true);
+   ScrollView scroll=new ScrollView(this);scroll.addView(fields);
+   new AlertDialog.Builder(this).setTitle("Лицензии сторонних компонентов")
+       .setView(scroll).setPositiveButton("Закрыть",null).show();
+  }catch(java.io.IOException error){
+   Toast.makeText(this,"Не удалось открыть сведения о лицензиях",Toast.LENGTH_LONG).show();
+  }
  }
 
  private void openWebsite(String url) {
