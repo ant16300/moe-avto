@@ -95,11 +95,12 @@ final class NotebookEditor {
                     LocalDate.now(), warranty);
             if (!expiry.isEmpty()) text.append("\n").append(expiry);
         }
+        if (RecordReminder.from(note, java.time.ZoneId.systemDefault()) != null) text.append("\nНапоминание включено");
         if (note.has(PhotoSupport.KEY)) text.append("\nЕсть фото");
         return text.toString();
     }
 
-    private void actions(int index) {
+    void actions(int index) {
         JSONObject note = activity.notebook.optJSONObject(index);
         boolean photos = section != Section.CONTACTS && section != Section.PLANS;
         List<String> options = new ArrayList<>(java.util.Arrays.asList("Редактировать", "Удалить"));
@@ -154,6 +155,20 @@ final class NotebookEditor {
             if (field.equals("Телефон")) fields[i].setInputType(InputType.TYPE_CLASS_PHONE);
             if (old != null) fields[i].setText(old.optString("field" + i));
         }
+        boolean notifySupported = RecordReminder.supported(section.key);
+        CheckBox notify = new CheckBox(activity);
+        notify.setText("Напомнить о сроке");
+        notify.setChecked(old != null && old.optBoolean("notifyRecord"));
+        EditText lead = activity.field(form, "За сколько дней (0–365)", true);
+        lead.setInputType(InputType.TYPE_CLASS_NUMBER);
+        lead.setText(old == null ? "7" : old.optString("notifyLeadDays", "7"));
+        if (notifySupported) {
+            form.addView(notify);
+            lead.setEnabled(notify.isChecked());
+            notify.setOnCheckedChangeListener((button, checked) -> lead.setEnabled(checked));
+        } else {
+            lead.setVisibility(android.view.View.GONE);
+        }
         if (recognized != null && section == Section.DOCUMENTS) {
             title.setText(recognized.documentTitle);
             fields[0].setText(recognized.documentNumber);
@@ -195,6 +210,31 @@ final class NotebookEditor {
                         }
                         values[i] = value;
                     }
+                    int days = 0;
+                    if (notifySupported && notify.isChecked()) {
+                        try {
+                            days = Integer.parseInt(lead.getText().toString().trim());
+                            if (days < 0 || days > 365) throw new NumberFormatException();
+                        } catch (NumberFormatException invalid) {
+                            lead.setError("Укажите число от 0 до 365");
+                            return;
+                        }
+                        int dateIndex = section == Section.PLANS ? 0 : section == Section.DOCUMENTS ? 1 : 6;
+                        boolean kmOnly = section == Section.PLANS && !values[1].isEmpty();
+                        if (values[dateIndex].isEmpty() && !kmOnly) {
+                            fields[dateIndex].setError("Укажите срок для напоминания");
+                            return;
+                        }
+                        if (!values[dateIndex].isEmpty() && LocalDate.parse(values[dateIndex], DATE).getYear() < 2000) {
+                            fields[dateIndex].setError("Проверьте год");
+                            return;
+                        }
+                        if (section == Section.PARTS && shopping.isChecked()) {
+                            notify.setError("Гарантия доступна для установленных запчастей");
+                            return;
+                        }
+                    }
+                    final int leadDays = days;
                     if (activity.persist(() -> {
                         JSONObject note = old == null ? new JSONObject() : new JSONObject(old.toString());
                         note.put("kind", section.key).put("title", name)
@@ -202,6 +242,12 @@ final class NotebookEditor {
                         if (old == null) note.put("id", UUID.randomUUID().toString());
                         if (recognized != null) note.put(PhotoSupport.KEY, recognized.image);
                         if (section == Section.PARTS) note.put("shopping", shopping.isChecked());
+                        if (notifySupported && notify.isChecked()) {
+                            note.put("notifyRecord", true).put("notifyLeadDays", leadDays);
+                        } else {
+                            note.remove("notifyRecord");
+                            note.remove("notifyLeadDays");
+                        }
                         for (int i = 0; i < values.length; i++) {
                             String key = "field" + i;
                             if (values[i].isEmpty()) note.remove(key);
@@ -212,6 +258,11 @@ final class NotebookEditor {
                     })) {
                         dialog.dismiss();
                         activity.notebook(section);
+                        if (notifySupported && notify.isChecked() && android.os.Build.VERSION.SDK_INT >= 33
+                                && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            activity.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 23);
+                        }
                     }
                 }));
         dialog.show();

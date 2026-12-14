@@ -73,15 +73,18 @@ public final class ReminderReceiver extends BroadcastReceiver {
         boolean canNotify = permission && notifications.areNotificationsEnabled();
         for (int i = 0; i < snapshot.notebook.length(); i++) {
             JSONObject note = snapshot.notebook.optJSONObject(i);
+            JSONObject derived = RecordReminder.from(note, java.time.ZoneId.systemDefault());
+            if (derived != null) note = derived;
             if (!ReminderRules.active(note)) continue;
             JSONObject car = cars.get(note.optString("car"));
             if (car == null) continue;
             if (ReminderRules.isDue(note, car, now)) {
                 String id = note.optString("id");
-                String token = ReminderRules.summary(note);
+                String summary = derived == null ? ReminderRules.summary(note) : RecordReminder.summary(note);
+                String token = derived == null ? summary : summary + "|" + note.optLong("date", -1);
                 due.put(id, token);
                 if (canNotify && !token.equals(delivered.getString(id, ""))) {
-                    notify(context, notifications, car, note, token);
+                    notify(context, notifications, car, note, summary);
                     changes.putString(id, token);
                 }
             } else {

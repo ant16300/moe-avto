@@ -358,7 +358,7 @@ public class MainActivity extends Activity {
    if(vehicle==null||!ids.get(0).equals(vehicle.optString("id")))continue;
    for(int n=0;n<notes.length();n++){
     JSONObject note=notes.optJSONObject(n);
-    if(note!=null&&"reminder".equals(note.optString("kind"))&&ids.get(0).equals(note.optString("car"))&&ids.get(1).equals(note.optString("id")))return new int[]{c,n};
+    if(note!=null&&("reminder".equals(note.optString("kind"))||RecordReminder.supported(note.optString("kind")))&&ids.get(0).equals(note.optString("car"))&&ids.get(1).equals(note.optString("id")))return new int[]{c,n};
    }
   }
   return null;
@@ -377,6 +377,16 @@ public class MainActivity extends Activity {
    }
    if(selected!=target[0]&&!persist(()->selected=target[0])){
     reminders();return true;
+   }
+   JSONObject note=notebook.optJSONObject(target[1]);
+   if(note!=null && RecordReminder.supported(note.optString("kind"))){
+    for(NotebookEditor.Section section:NotebookEditor.Section.values()){
+     if(section.key.equals(note.optString("kind"))){
+      notebook(section);
+      new NotebookEditor(this,section).actions(target[1]);
+      return true;
+     }
+    }
    }
    reminders();
    new ReminderEditor(this).actions(target[1]);
