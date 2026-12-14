@@ -22,7 +22,7 @@ public final class EncryptedBackupTest {
         String name = "restore-" + UUID.randomUUID();
         android.content.Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         JSONArray cars = new JSONArray("[{\"id\":\"a\",\"name\":\"Лада\",\"km\":42}]");
-        cars.getJSONObject(0).put(HeadlightPhoto.KEY, new JSONArray("[[0.1,0.2,0.3,0.4],[0.6,0.2,0.8,0.4]]"));
+        cars.getJSONObject(0).put("headlightRegions", new JSONArray("[[0.1,0.2,0.3,0.4],[0.6,0.2,0.8,0.4]]"));
         cars.getJSONObject(0).put(PhotoSupport.KEY, "test-photo-data");
         JSONArray events = new JSONArray("[{\"car\":\"a\",\"type\":\"ТО\",\"cost\":2500,\"time\":1,\"km\":42}]");
         JSONArray notebook = new JSONArray("[{\"id\":\"n1\",\"car\":\"a\",\"kind\":\"document\","
@@ -38,7 +38,9 @@ public final class EncryptedBackupTest {
             destination.save(decoded);
             GarageStore.Snapshot restored = destination.load();
             assertEquals(cars.toString(), restored.cars.toString());
-            assertEquals(2, HeadlightPhoto.read(restored.cars.getJSONObject(0)).size());
+            // Legacy metadata remains readable without reviving the retired animation.
+            assertEquals(2, restored.cars.getJSONObject(0).getJSONArray("headlightRegions").length());
+            assertEquals("test-photo-data", restored.cars.getJSONObject(0).getString(PhotoSupport.KEY));
             assertEquals(events.toString(), restored.events.toString());
             assertEquals(notebook.toString(), restored.notebook.toString());
             assertEquals("dark", restored.theme);
