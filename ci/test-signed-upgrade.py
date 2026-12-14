@@ -113,6 +113,31 @@ def fill(hint, value):
     raise RuntimeError(f"Could not focus input: {hint}")
 
 
+def dismiss_keyboard():
+    ime = adb("shell", "dumpsys", "input_method")
+    if re.search(r"\b(?:mInputShown|mIsInputViewShown)=true\b", ime):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(0.5)
+
+
+def save_editor_and_wait_for_journal():
+    # A tap while the keyboard is resizing the old Activity may not reach
+    # the save button. Verify the dialog actually closed before proceeding.
+    dismiss_keyboard()
+    for attempt in range(3):
+        tap("Сохранить", widget="android.widget.Button")
+        try:
+            find("Журнал", widget="android.widget.Button")
+            return
+        except RuntimeError:
+            if attempt == 2:
+                raise
+            # Retry only while the same editor remains open. Never tap a
+            # different control on a new screen or create a second record.
+            find("Сохранить", widget="android.widget.Button")
+            dismiss_keyboard()
+
+
 def install(path, *, update=False):
     flags = ["-r"] if update else []
     print(adb("install", "--no-incremental", *flags, path, timeout=90).strip(), flush=True)
@@ -149,20 +174,15 @@ def test_update(previous, candidate):
             launch()
     fill("Марка и модель", VEHICLE)
     fill("Пробег, км", "12345")
-    tap("Сохранить")
-    find(VEHICLE)
-    # The previous public version can leave the soft keyboard visible after
-    # closing the editor on a compact emulator. Dismiss it only if shown.
-    ime = adb("shell", "dumpsys", "input_method")
-    if re.search(r"\b(?:mInputShown|mIsInputViewShown)=true\b", ime):
-        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    save_editor_and_wait_for_journal()
+    find(VEHICLE, widget="android.widget.TextView")
     # The journal tab provides the same event editor without depending on
     # the garage dashboard height or the vehicle artwork.
     tap("Журнал")
     tap("Добавить событие")
     fill("Описание", NOTE)
     fill("Общая стоимость, ₽", "4350")
-    tap("Сохранить")
+    save_editor_and_wait_for_journal()
     tap("Журнал")
     verify_saved_entry()
 
