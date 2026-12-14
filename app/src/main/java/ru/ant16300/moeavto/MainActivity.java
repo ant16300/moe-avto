@@ -586,7 +586,7 @@ public class MainActivity extends Activity {
   dashboardShortcut(shortcuts, "ТО", this::reminders, false);
   showFuel(vehicle);
   showDashboardReminder(vehicle);
-  button("Предстоящие работы", () -> notebook(NotebookEditor.Section.PLANS));
+  showDashboardRecords(vehicle, dailyDistance);
 
   java.time.ZoneId zone = java.time.ZoneId.systemDefault();
   java.time.YearMonth month = java.time.YearMonth.now(zone);
@@ -654,6 +654,32 @@ public class MainActivity extends Activity {
    }
   }));
   dialog.show();
+ }
+
+ private void showDashboardRecords(JSONObject vehicle, Double daily) {
+  java.time.LocalDate today=java.time.LocalDate.now();
+  JSONObject plan=DashboardRecords.nearestPlan(notebook,vehicle,today,daily);
+  JSONObject document=DashboardRecords.nearestDocument(notebook,vehicle,today);
+  LinearLayout panel=card();
+  text(panel,"Предстоящие работы и документы",17,foreground,true);
+  String planText=plan==null?"Предстоящие работы · пока нет":plan.optString("title")+"\n"+DashboardRecords.planDetail(plan,vehicle,today);
+  panel.addView(actionButton(planText,()->openDashboardRecord(NotebookEditor.Section.PLANS,vehicle.optString("id"),plan),false));
+  String docText=document==null?"Документы · нет указанных сроков":document.optString("title")+"\n"+NotebookEditor.expiryStatus(document.optString("field1"),today,false);
+  panel.addView(actionButton(docText,()->openDashboardRecord(NotebookEditor.Section.DOCUMENTS,vehicle.optString("id"),document),false));
+ }
+
+ private void openDashboardRecord(NotebookEditor.Section section,String carId,JSONObject record) {
+  if(car()==null||!carId.equals(car().optString("id")))return;
+  notebook(section);
+  if(record==null)return;
+  String id=record.optString("id");
+  for(int i=0;i<notebook.length();i++){
+   JSONObject current=notebook.optJSONObject(i);
+   if(current!=null&&carId.equals(current.optString("car"))&&section.key.equals(current.optString("kind"))&&id.equals(current.optString("id"))){
+    new NotebookEditor(this,section).actions(i);
+    return;
+   }
+  }
  }
 
  private void showDashboardReminder(JSONObject vehicle) {
