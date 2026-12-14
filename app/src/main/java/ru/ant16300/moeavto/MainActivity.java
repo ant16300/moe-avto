@@ -513,6 +513,13 @@ public class MainActivity extends Activity {
    photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
    photo.setContentDescription("Фото автомобиля");
    photo.setOnClickListener(v -> photoActions(vehicle, "car", this::show));
+   Button editPhoto = actionButton("Изменить фото", () -> photoActions(vehicle, "car", this::show), false);
+   editPhoto.setTextSize(13);
+   editPhoto.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_add_car_photo, 0, 0, 0);
+   editPhoto.setCompoundDrawablePadding(dp(7));
+   LinearLayout.LayoutParams editParams = new LinearLayout.LayoutParams(-2, -2);
+   editParams.gravity = Gravity.END;
+   summary.addView(editPhoto, editParams);
    summary.addView(photo, new LinearLayout.LayoutParams(-1, dp(180)));
   } else {
    addGarageIllustration(summary, vehicle);

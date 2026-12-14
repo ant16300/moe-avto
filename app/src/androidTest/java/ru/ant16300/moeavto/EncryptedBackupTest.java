@@ -47,6 +47,18 @@ public final class EncryptedBackupTest {
         }
     }
 
+    @Test public void backupFilenameAndShareGrantAreSafe() {
+        assertEquals("Моё авто — 2026-12-14_09-08-07.moeavto",
+                BackupController.backupName(java.time.LocalDateTime.of(2026,12,14,9,8,7)));
+        android.net.Uri uri=android.net.Uri.parse("content://test.documents/document/backup");
+        android.content.Intent share=BackupController.shareIntent(uri);
+        assertEquals(android.content.Intent.ACTION_SEND, share.getAction());
+        assertEquals(uri, share.getParcelableExtra(android.content.Intent.EXTRA_STREAM));
+        assertEquals(uri, share.getClipData().getItemAt(0).getUri());
+        assertEquals(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION, share.getFlags());
+        assertEquals(1, share.getExtras().size());
+    }
+
     @Test public void rejectsWrongPasswordAndTampering() throws Exception {
         char[] password = "тестовый пароль".toCharArray();
         ByteArrayOutputStream output = new ByteArrayOutputStream();

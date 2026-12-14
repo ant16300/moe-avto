@@ -84,7 +84,7 @@ public final class PersonalPhotoPreviewTest {
             onView(withContentDescription("Фото автомобиля")).check(matches(isDisplayed()));
             assertGarage(context,firstEncoded,events);
 
-            onView(withContentDescription("Фото автомобиля")).perform(click());
+            onView(withText("Изменить фото")).perform(androidx.test.espresso.action.ViewActions.scrollTo(),click());
             press("Заменить");
             onView(withText("Галерея")).inRoot(isDialog()).check(matches(isDisplayed()));
             press("Отмена");
