@@ -54,6 +54,27 @@ public final class VehicleReportTest {
         }
     }
 
+    @Test public void maintenanceReportHidesPricesAndOptionalFieldsByDefault() throws Exception {
+        JSONObject car = new JSONObject().put("id","a").put("name","личная машина").put("km",1000).put("vin","SECRET-VIN");
+        JSONArray events = new JSONArray()
+                .put(new JSONObject().put("car","a").put("type","ТО").put("cost",12345)
+                        .put("time",1).put("km",999).put("description","личная заметка")
+                        .put("service","личный сервис").put("serviceContact","SECRET-PHONE"))
+                .put(new JSONObject().put("car","a").put("type","Заправка").put("km",888))
+                .put(new JSONObject().put("car","b").put("type","Ремонт").put("km",777));
+        VehicleReport report = new VehicleReport(car,events,VehicleReport.Scope.BUYER,false,false,false);
+        String preview = String.join("\n",report.reportLines());
+        assertTrue(preview.contains("999 км"));
+        assertTrue(preview.contains("не подтверждает техническое состояние"));
+        for(String forbidden:new String[]{"12345","личная машина","личная заметка","личный сервис","SECRET","888 км","777 км"})
+            assertFalse(forbidden,preview.contains(forbidden));
+        VehicleReport withName = new VehicleReport(car,events,VehicleReport.Scope.BUYER,true,false,false);
+        String selected=String.join("\n",withName.reportLines());
+        assertTrue(selected.contains("личная машина"));
+        assertFalse(selected.contains("личная заметка"));
+        assertFalse(selected.contains("12345"));
+    }
+
     private VehicleReport report(boolean redact) throws Exception {
         JSONObject car = new JSONObject("{\"id\":\"a\",\"name\":\"личный автомобиль\",\"km\":30}");
         JSONArray events = new JSONArray("[{\"car\":\"a\",\"type\":\"ТО\",\"cost\":2500,"

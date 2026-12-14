@@ -38,7 +38,7 @@ final class VehicleReport {
     enum Scope {
         EXPENSES("Отчёт по расходам", true),
         SERVICE("Сервисная история", true),
-        BUYER("История для покупателя", false);
+        BUYER("Отчёт об обслуживании", false);
 
         final String title;
         final boolean prices;
@@ -60,8 +60,13 @@ final class VehicleReport {
     }
 
     VehicleReport(JSONObject vehicle, JSONArray history, Scope scope, boolean redact) {
+        this(vehicle, history, scope, !redact, !redact, !redact);
+    }
+
+    VehicleReport(JSONObject vehicle, JSONArray history, Scope scope, boolean includeName,
+            boolean includeNotes, boolean includeService) {
         this.scope = scope;
-        car = redact ? "Автомобиль" : vehicle.optString("name");
+        car = includeName ? vehicle.optString("name") : "Автомобиль";
         mileage = vehicle.optLong("km");
         for (int i = 0; i < history.length(); i++) {
             JSONObject record = history.optJSONObject(i);
@@ -71,11 +76,28 @@ final class VehicleReport {
             String category = record.optString("type");
             if (scope != Scope.EXPENSES && !"ТО".equals(category) && !"Ремонт".equals(category)
                     && !"Запчасти".equals(category)) continue;
-            Row row = new Row(record, redact);
+            Row row = new Row(record, includeNotes, includeService);
             rows.add(row);
             total = total.add(row.cost);
         }
         rows.sort(Comparator.comparingLong((Row row) -> row.time).reversed());
+    }
+
+    List<String> reportLines() {
+        DateFormat date = DateFormat.getDateInstance(DateFormat.MEDIUM, RUSSIAN);
+        List<String> lines = new ArrayList<>();
+        lines.add("Моё авто · " + scope.title);
+        lines.add(car + " · " + mileage + " км");
+        if (scope.prices) lines.add("Всего расходов: " + amount(total) + " ₽");
+        if (rows.isEmpty()) lines.add("Записей пока нет");
+        for (Row row : rows) {
+            lines.add(date.format(new Date(row.time)) + " · " + row.category + " · "
+                    + row.mileage + " км" + (scope.prices ? " · " + amount(row.cost) + " ₽" : ""));
+            if (!row.service.isEmpty()) lines.add(row.service);
+            if (!row.description.isEmpty()) lines.add(row.description);
+        }
+        if (scope == Scope.BUYER) lines.add("Отчёт составлен по записям владельца и не подтверждает техническое состояние автомобиля.");
+        return lines;
     }
 
     Intent createShareIntent(Context context, boolean pdf) throws IOException {
@@ -144,7 +166,6 @@ final class VehicleReport {
     }
 
     private void writePdf(File file) throws IOException {
-        DateFormat date = DateFormat.getDateInstance(DateFormat.MEDIUM, RUSSIAN);
         TextPaint body = new TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         body.setColor(Color.BLACK);
         body.setTextSize(12);
@@ -155,15 +176,8 @@ final class VehicleReport {
         try (FileOutputStream output = new FileOutputStream(file)) {
             PageWriter writer = new PageWriter(document);
             try {
-                writer.write("Моё авто · " + scope.title, header);
-                writer.write(car + " · " + mileage + " км", body);
-                if (scope.prices) writer.write("Всего расходов: " + amount(total) + " ₽", body);
-                for (Row row : rows) {
-                    writer.write(date.format(new Date(row.time)) + " · " + row.category + " · "
-                            + row.mileage + " км" + (scope.prices ? " · " + amount(row.cost) + " ₽" : ""), body);
-                    if (!row.service.isEmpty()) writer.write(row.service, body);
-                    if (!row.description.isEmpty()) writer.write(row.description, body);
-                }
+                List<String> lines = reportLines();
+                for (int i = 0; i < lines.size(); i++) writer.write(lines.get(i), i == 0 ? header : body);
             } finally {
                 document.finishPage(writer.page);
             }
@@ -224,11 +238,11 @@ final class VehicleReport {
         final long mileage;
         final BigDecimal cost;
 
-        Row(JSONObject record, boolean redact) {
+        Row(JSONObject record, boolean includeNotes, boolean includeService) {
             time = record.optLong("time");
             category = record.optString("type");
-            description = redact ? "" : record.optString("description");
-            service = redact ? "" : record.optString("service");
+            description = includeNotes ? record.optString("description") : "";
+            service = includeService ? record.optString("service") : "";
             mileage = record.optLong("km");
             cost = BigDecimal.valueOf(record.optDouble("cost", 0));
         }

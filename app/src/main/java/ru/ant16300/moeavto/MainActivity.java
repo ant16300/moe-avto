@@ -1601,17 +1601,41 @@ public class MainActivity extends Activity {
  }
 
  private void chooseReportFormat(VehicleReport.Scope scope) {
+  if(scope==VehicleReport.Scope.BUYER){
+   chooseReportFields(scope,true);
+   return;
+  }
   new AlertDialog.Builder(this).setTitle("Формат отчёта")
-    .setItems(new String[]{"PDF", "CSV"}, (dialog, format) -> new AlertDialog.Builder(this)
-      .setTitle("Данные в отчёте")
-      .setItems(new String[]{"Без названия, заметок и сервиса", "С названием, заметками и сервисом"},
-        (selection, privacy) -> shareReport(scope, format == 0, privacy == 0))
-      .setNegativeButton("Отмена", null).show())
+    .setItems(new String[]{"PDF", "CSV"}, (dialog, format) -> chooseReportFields(scope,format==0))
     .setNegativeButton("Отмена", null).show();
  }
 
- private void shareReport(VehicleReport.Scope scope, boolean pdf, boolean redact) {
-  VehicleReport report = new VehicleReport(car(), events, scope, redact);
+ private void chooseReportFields(VehicleReport.Scope scope,boolean pdf){
+  if(car()==null)return;
+  String carId=car().optString("id");
+  boolean[] include={false,false,false};
+  new AlertDialog.Builder(this).setTitle("Дополнительные данные")
+    .setMultiChoiceItems(new String[]{"Название автомобиля","Заметки к работам","Название автосервиса"},include,(d,i,checked)->include[i]=checked)
+    .setNegativeButton("Отмена",null).setPositiveButton("Предпросмотр",(d,w)->{
+     if(car()==null||!carId.equals(car().optString("id")))return;
+     VehicleReport report=new VehicleReport(car(),events,scope,include[0],include[1],include[2]);
+     previewReport(report,pdf);
+    }).show();
+ }
+
+ private void previewReport(VehicleReport report,boolean pdf){
+  ScrollView scroll=new ScrollView(this);
+  TextView content=new TextView(this);
+  content.setPadding(dp(20),dp(12),dp(20),dp(12));
+  content.setTextSize(15);
+  content.setText(android.text.TextUtils.join("\n\n",report.reportLines()));
+  scroll.addView(content);
+  new AlertDialog.Builder(this).setTitle("Предпросмотр отчёта")
+    .setView(scroll).setNegativeButton("Отмена",null)
+    .setPositiveButton("Поделиться "+(pdf?"PDF":"CSV"),(d,w)->shareReport(report,pdf)).show();
+ }
+
+ private void shareReport(VehicleReport report, boolean pdf) {
   new Thread(() -> {
    try {
     Intent intent = report.createShareIntent(this, pdf);
