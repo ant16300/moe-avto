@@ -1,0 +1,204 @@
+name: RuStore 1.1.1 signed candidate
+
+on:
+  push:
+    branches: [release/rustore-1.1.1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+# This workflow prepares files only. It never publishes to GitHub or RuStore.
+jobs:
+  release:
+    if: github.ref == 'refs/heads/release/rustore-1.1.1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require already verified application source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tested=73f2564205b303cc48f0500481dd3d64faeac81c
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/49264909894" |
+            jq -e --arg sha "$tested" '.head_sha == $sha and .conclusion == "success" and .name == "Android build"'
+          git diff --exit-code "$tested" "$GITHUB_SHA" -- app build.gradle settings.gradle gradle.properties
+          # Only preparation files may differ from the tested revision.
+          while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/signed-release.yml|.github/workflows/rustore-candidate.yml|ci/test-signed-upgrade.py|docs/release-1.1.1.md|docs/rustore-upload-1.1.1.txt) ;;
+              *) echo "Unexpected untested change: $path"; exit 1 ;;
+            esac
+          done < <(git diff --name-only "$tested" "$GITHUB_SHA")
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.3.0
+      - run: python scripts/test-personal-photo-package.py
+      - name: Verify personal-photo-only sources before signing
+        run: python scripts/verify-personal-photo-package.py
+      - name: Verify owner-approved launcher and RuStore icon
+        run: python scripts/verify-approved-icon.py
+      - name: Check release sources
+        run: gradle :app:lintRelease --stacktrace
+      - name: Build and verify signed APK
+        shell: bash
+        env:
+          MOE_AVTO_KEYSTORE_BASE64: ${{ secrets.MOE_AVTO_KEYSTORE_BASE64 }}
+          MOE_AVTO_STORE_PASSWORD: ${{ secrets.MOE_AVTO_STORE_PASSWORD }}
+          MOE_AVTO_KEY_ALIAS: ${{ secrets.MOE_AVTO_KEY_ALIAS }}
+          MOE_AVTO_KEY_PASSWORD: ${{ secrets.MOE_AVTO_KEY_PASSWORD }}
+          MOE_AVTO_CERT_SHA256: ${{ vars.MOE_AVTO_CERT_SHA256 }}
+        run: |
+          for var in MOE_AVTO_KEYSTORE_BASE64 MOE_AVTO_STORE_PASSWORD MOE_AVTO_KEY_ALIAS MOE_AVTO_KEY_PASSWORD MOE_AVTO_CERT_SHA256; do
+            if [[ -z "${!var}" ]]; then
+              echo "::error::Missing configuration: $var"
+              exit 1
+            fi
+          done
+          umask 077
+          MOE_AVTO_KEYSTORE="$(mktemp "$RUNNER_TEMP/moe-avto.XXXXXXXX")"
+          export MOE_AVTO_KEYSTORE
+          trap 'rm -f -- "$MOE_AVTO_KEYSTORE"' EXIT
+          printf '%s' "$MOE_AVTO_KEYSTORE_BASE64" | base64 --decode > "$MOE_AVTO_KEYSTORE"
+          unset MOE_AVTO_KEYSTORE_BASE64
+          expected="$(tr -d '[:space:]:' <<< "$MOE_AVTO_CERT_SHA256" | tr '[:upper:]' '[:lower:]')"
+          if [[ ! "$expected" =~ ^[[:xdigit:]]{64}$ ]]; then
+            echo "::error::The pinned certificate fingerprint must have 64 hexadecimal digits."
+            exit 1
+          fi
+          key_cert="$(keytool -exportcert -keystore "$MOE_AVTO_KEYSTORE" -alias "$MOE_AVTO_KEY_ALIAS" \
+            -storepass:env MOE_AVTO_STORE_PASSWORD | sha256sum | cut -d ' ' -f 1)"
+          if [[ "$expected" != "$key_cert" ]]; then
+            echo "::error::The configured keystore certificate does not match the pinned public fingerprint."
+            printf 'Pinned certificate: %s\nKeystore certificate: %s\n' "$expected" "$key_cert"
+            exit 1
+          fi
+          gradle --no-daemon :app:assembleRelease --stacktrace
+          apk=app/build/outputs/apk/release/app-release.apk
+          bash ci/check-apk.sh "$apk"
+          python3 scripts/verify-personal-photo-package.py "$apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          verified="$("$apksigner" verify --verbose --print-certs "$apk")"
+          printf '%s\n' "$verified"
+          actual="$(awk '/Signer.*certificate SHA-256 digest:/ && length($NF) == 64 && $NF ~ /^[[:xdigit:]]+$/ {
+            print tolower($NF)
+          }' <<< "$verified" | sort -u)"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::The APK signing certificate does not match the pinned fingerprint."
+            printf 'Pinned certificate: %s\nVerified APK certificate: %s\n' "$expected" "$actual"
+            exit 1
+          fi
+          # One universal, non-debuggable APK for every supported ABI.
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/rustore-badging.txt"
+          python3 - "$apk" "$RUNNER_TEMP/rustore-badging.txt" <<'PY'
+          import sys, re, zipfile
+          from pathlib import Path
+          apk, badging = sys.argv[1:]
+          text = Path(badging).read_text()
+          assert re.search(r"^package: name='ru\.ant16300\.moeavto' versionCode='4' versionName='1\.1\.1'", text, re.M), text
+          assert "sdkVersion:'26'" in text and "targetSdkVersion:'35'" in text
+          assert "application-debuggable" not in text
+          with zipfile.ZipFile(apk) as z:
+              arch = {n.split("/")[1] for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")}
+              assert arch == {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}, arch
+          print("Universal release APK: Android 8+, four ABIs, not debuggable.")
+          PY
+          mkdir -p release
+          cp "$apk" release/moe-avto.apk
+          (cd release && sha256sum moe-avto.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MoeAvto-signed
+          path: release/
+          if-no-files-found: error
+  upgrade:
+    name: Verify update from published APK
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: MoeAvto-signed
+          path: candidate
+      - name: Download published APK and verify artifact integrity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_TAG: v1.1.0
+        run: |
+          [[ "$PREVIOUS_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release view "$PREVIOUS_TAG" --json isDraft,isPrerelease | jq -e '.isDraft == false and .isPrerelease == false'
+          gh release download "$PREVIOUS_TAG" --pattern moe-avto.apk --pattern SHA256SUMS --dir previous
+          (cd previous && sha256sum -c SHA256SUMS)
+          (cd candidate && sha256sum -c SHA256SUMS)
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: python3 ci/test-signed-upgrade.py previous/moe-avto.apk candidate/moe-avto.apk
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: MoeAvto-signed-upgrade-diagnostics
+          path: signed-upgrade-diagnostics/
+          if-no-files-found: ignore
+  package:
+    name: Prepare downloadable RuStore release after signed update
+    needs: [release, upgrade]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: MoeAvto-signed
+          path: candidate
+      - name: Package actual app screenshots and RuStore materials
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID_RUN: '49264909894'
+        run: |
+          set -euo pipefail
+          mkdir -p materials/screenshots
+          gh run download "$ANDROID_RUN" --name MoeAvto-API-35-screenshots --dir captures
+          # The approved empty-photo illustration and the personal-photo garage
+          # are both real app states, captured by the same successful CI run.
+          for name in 01-garage-dark.png 02-journal-dark.png 03-settings-dark.png 04-garage-light.png 05-journal-light.png 07-garage-illustration-dark.png 08-garage-illustration-light.png; do
+            test -s "captures/$name"
+            cp "captures/$name" materials/screenshots/
+          done
+          python3 -m pip install Pillow
+          test "$(find materials/screenshots -type f -name '*.png' | wc -l)" -eq 7
+          cp docs/rustore-icon.png docs/privacy.md docs/release-1.1.1.md docs/rustore-upload-1.1.1.txt materials/
+          python3 ci/prepare-rustore-media.py materials/rustore-icon.png materials/screenshots
+          cp candidate/moe-avto.apk candidate/SHA256SUMS materials/
+          (cd materials && zip -q -r ../moe-avto-1.1.1-rustore.zip . && sha256sum -c SHA256SUMS)
+          unzip -tq moe-avto-1.1.1-rustore.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MoeAvto-RuStore-1.1.1
+          path: |
+            candidate/moe-avto.apk
+            candidate/SHA256SUMS
+            moe-avto-1.1.1-rustore.zip
+          if-no-files-found: error
