@@ -1125,7 +1125,7 @@ public class MainActivity extends Activity {
   cost.addTextChangedListener(priceWatcher);
   type.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
    @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-    String category = TYPES[position];
+    String category = parent.getItemAtPosition(position).toString();
     fuelFields.setVisibility("Заправка".equals(category) ? View.VISIBLE : View.GONE);
     serviceFields.setVisibility("ТО".equals(category) || "Ремонт".equals(category) ? View.VISIBLE : View.GONE);
     customCategory.setVisibility("Своя категория".equals(category) ? View.VISIBLE : View.GONE);
