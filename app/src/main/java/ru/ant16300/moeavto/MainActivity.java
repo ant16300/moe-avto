@@ -14,7 +14,6 @@ public class MainActivity extends Activity {
  int selected;
  String theme = "system";
  private int screen;
- private boolean greetGarage;
  private static final int PICK_PHOTO = 305;
  private static final int RECOGNIZE_PHOTO = 306;
  private static final int CAPTURE_CAR_PHOTO = 307;
@@ -235,7 +234,6 @@ public class MainActivity extends Activity {
  void pickPhoto(String kind, String id) {
   if("car".equals(kind)){
    new AlertDialog.Builder(this).setTitle("Добавить фото авто")
-    .setMessage("Один автомобиль целиком в кадре. Выберите хорошее освещение, без документов и лишних личных данных.\n\nСовет: чтобы фары мигнули, выберите фото, на котором видны обе передние фары.")
     .setNeutralButton("Галерея",(dialog,choice)->pickGalleryPhoto(kind,id))
     .setPositiveButton("Камера",(dialog,choice)->captureCarPhoto(id))
     .setNegativeButton("Отмена",null).show();
@@ -305,12 +303,7 @@ public class MainActivity extends Activity {
     runOnUiThread(() -> {
      photoImportPending=false;
      if (isFinishing() || isDestroyed()) return;
-     if("car".equals(kind))PhotoSupport.confirmValidatedPersonalPhoto(this,image,
-      chosen->saveImportedPhoto(kind,id,chosen),PhotoBackground.create(this),()->{
-       if(findPhotoTarget(kind,id)!=null)pickPhoto(kind,id);
-       else Toast.makeText(this,"Запись уже удалена",Toast.LENGTH_LONG).show();
-      });
-     else saveImportedPhoto(kind,id,image);
+     saveImportedPhoto(kind,id,image);
     });
    } catch (java.io.IOException | RuntimeException | OutOfMemoryError error) {
     runOnUiThread(() -> {
@@ -339,7 +332,6 @@ public class MainActivity extends Activity {
    target.put(PhotoSupport.KEY,image);
    if("car".equals(kind)){target.remove(HeadlightPhoto.KEY);target.remove(VehiclePhotos.CREDIT);}
   })){
-   if("car".equals(kind)&&screen==0&&notebookSection==null&&car()!=null&&id.equals(car().optString("id")))greetGarage=true;
    if(notebookSection!=null)notebook(notebookSection);else openScreen(screen);
   }
  }
@@ -544,8 +536,6 @@ public class MainActivity extends Activity {
  }
 
  void show() {
-  boolean greeting = greetGarage;
-  greetGarage = false;
   screen = 0;
   base(true);
   text(root, "МОЁ АВТО", 12, accent, true);
@@ -566,24 +556,51 @@ public class MainActivity extends Activity {
   if (!vehicle.optString("power").isEmpty()) details += " · " + vehicle.optString("power");
   if (!details.isEmpty()) text(summary, details, 15, secondary, false);
   android.graphics.Bitmap image = PhotoSupport.bitmap(vehicle);
-  if (image != null) {
-   HeadlightPhoto photo = new HeadlightPhoto(this, image, HeadlightPhoto.read(vehicle), false);
-   boolean personal=!vehicle.has(VehiclePhotos.CREDIT);
-   if(personal)photo.enablePresentation();
+  FrameLayout hero=new FrameLayout(this);
+  hero.setBackground(surface(0xff183c34,20,false));
+  hero.setClipToOutline(true);
+  summary.addView(hero,new LinearLayout.LayoutParams(-1,dp(180)));
+  ImageView photo=new ImageView(this);
+  photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+  boolean personal=image!=null;
+  if(personal){
+   photo.setImageBitmap(image);
    photo.setContentDescription("Фото автомобиля");
-   photo.setOnClickListener(v -> PhotoSupport.preview(this, vehicle));
-   summary.addView(photo, new LinearLayout.LayoutParams(-1, dp(180)));
-   if(greeting){
-    if(personal)photo.present();
-    else HeadlightPhoto.greet(photo);
+   photo.setOnClickListener(v->PhotoSupport.preview(this,vehicle));
+   photo.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+    @Override public void onViewAttachedToWindow(View v){}
+    @Override public void onViewDetachedFromWindow(View v){
+     photo.setImageDrawable(null);
+     if(!image.isRecycled())image.recycle();
+    }
+   });
+  }else{
+   int illustration=getResources().getIdentifier("garage_hero","drawable",getPackageName());
+   if(illustration!=0){
+    photo.setImageResource(illustration);
+    photo.setContentDescription("Иллюстрация автомобиля");
+   }else{
+    photo.setImageResource(R.mipmap.ic_car);
+    photo.setContentDescription("Фото автомобиля пока не добавлено");
    }
-  } else {
-   text(summary, "Фото автомобиля пока не добавлено", 14, secondary, false);
-   Button addPhoto=new Button(this);
-   addPhoto.setText("Добавить фото авто");
-   addPhoto.setOnClickListener(v->pickPhoto("car",vehicle.optString("id")));
-   summary.addView(addPhoto);
   }
+  hero.addView(photo,new FrameLayout.LayoutParams(-1,-1));
+  Button addPhoto=new Button(this);
+  addPhoto.setText(personal?"Изменить фото":"Добавить фото авто");
+  addPhoto.setTextSize(12);
+  addPhoto.setAllCaps(false);
+  addPhoto.setTextColor(0xfff2fff8);
+  addPhoto.setBackground(surface(0xff20483c,18,false));
+  addPhoto.setPadding(dp(12),0,dp(12),0);
+  addPhoto.setMinHeight(dp(44));
+  addPhoto.setMinimumHeight(dp(44));
+  addPhoto.setOnClickListener(v->{
+   if(personal)photoActions(vehicle,"car",this::show);
+   else pickPhoto("car",vehicle.optString("id"));
+  });
+  FrameLayout.LayoutParams photoButton=new FrameLayout.LayoutParams(-2,dp(44),Gravity.TOP|Gravity.END);
+  photoButton.setMargins(dp(8),dp(8),dp(8),0);
+  hero.addView(addPhoto,photoButton);
   text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
   Double dailyDistance=ReminderRules.dailyDistance(events,vehicle,System.currentTimeMillis(),java.time.ZoneId.systemDefault());
   if(dailyDistance!=null)text(summary,"В среднем "+number(Math.round(dailyDistance))+" км/день · около "+number(Math.round(dailyDistance*30))+" км за 30 дней",13,secondary,false);
@@ -1049,7 +1066,6 @@ public class MainActivity extends Activity {
       }
      })) {
       dialog.dismiss();
-       greetGarage = existing == null;
        show();
        // The dashboard offers a personal photo; never prompt for stock images.
       }
@@ -1065,7 +1081,6 @@ public class MainActivity extends Activity {
   new AlertDialog.Builder(this).setTitle("Гараж").setSingleChoiceItems(names, selected, (dialog, index) -> {
    if (persist(() -> selected = index)) {
     dialog.dismiss();
-    greetGarage = true;
     show();
    }
   }).setNegativeButton("Отмена", null).show();
