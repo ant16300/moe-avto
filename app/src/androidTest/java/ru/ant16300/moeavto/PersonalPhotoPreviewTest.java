@@ -18,6 +18,34 @@ import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 
 public final class PersonalPhotoPreviewTest {
+    @Test public void originalPhotoCanBeSavedWithoutProcessorAndCancelDoesNotSave() throws Exception {
+        Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+        Context context=ins.getTargetContext();
+        Bitmap bitmap=Bitmap.createBitmap(120,80,Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(Color.BLUE);
+        final String original;
+        try { original=PhotoSupport.encodeArtwork(bitmap); } finally { bitmap.recycle(); }
+        AtomicReference<String> saved=new AtomicReference<>();
+        MainActivity activity=(MainActivity)ins.startActivitySync(new Intent(context,MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            ins.runOnMainSync(()->PhotoSupport.confirmOriginalCarPhoto(activity,original,saved::set));
+            await("Сохранить",true);
+            onView(withText("Проверьте, что в кадре только ваше авто, снимок чёткий и нет документов или лишних личных данных."))
+                    .inRoot(isDialog()).check(matches(isDisplayed()));
+            assertNull(saved.get());
+            press("Отмена");
+            assertNull(saved.get());
+            ins.runOnMainSync(()->PhotoSupport.confirmOriginalCarPhoto(activity,original,saved::set));
+            await("Сохранить",true);
+            press("Сохранить");
+            assertEquals(original,saved.get());
+        } finally {
+            ins.runOnMainSync(activity::finish);
+            ins.waitForIdleSync();
+        }
+    }
+
     @Test public void rejectsInvisibleAndOpaqueProcessorOutputs() {
         Bitmap image=Bitmap.createBitmap(120,80,Bitmap.Config.ARGB_8888);
         try{

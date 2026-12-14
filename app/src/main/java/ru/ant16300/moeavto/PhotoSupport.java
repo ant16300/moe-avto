@@ -194,6 +194,34 @@ final class PhotoSupport {
         UnsuitablePhoto(Rejection reason){super(java.util.Objects.requireNonNull(reason).message);this.reason=reason;}
     }
 
+    /** Display the actual imported photo; never require a model or change its background. */
+    static void confirmOriginalCarPhoto(MainActivity activity, String encoded,
+            java.util.function.Consumer<String> save) {
+        Bitmap source = decodeStored(encoded);
+        if (source == null) {
+            android.widget.Toast.makeText(activity, "Не удалось открыть фото", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        android.widget.LinearLayout form = activity.fields();
+        activity.text(form, "Проверьте, что в кадре только ваше авто, снимок чёткий и нет документов или лишних личных данных.",
+                14, activity.secondaryColor(), false);
+        ImageView view = new ImageView(activity);
+        view.setImageBitmap(source);
+        view.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        view.setContentDescription("Фото автомобиля");
+        form.addView(view, new android.widget.LinearLayout.LayoutParams(-1, activity.dp(240)));
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("Фото автомобиля")
+                .setView(form).setNegativeButton("Отмена", null)
+                .setPositiveButton("Сохранить", (d, w) -> save.accept(encoded)).create();
+        dialog.setOnDismissListener(d -> {
+            view.setImageDrawable(null);
+            source.recycle();
+        });
+        dialog.show();
+        if (dialog.getWindow() != null)
+            dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+    }
+
     /** Optional local processor. No processor or model is enabled in the release build yet. */
     interface BackgroundRemover {
         Bitmap remove(Bitmap source) throws Exception;

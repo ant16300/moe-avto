@@ -14,7 +14,6 @@ public class MainActivity extends Activity {
  int selected;
  String theme = "system";
  private int screen;
- private boolean greetGarage;
  private static final int PICK_PHOTO = 305;
  private static final int RECOGNIZE_PHOTO = 306;
  private static final int CAPTURE_CAR_PHOTO = 307;
@@ -222,7 +221,7 @@ public class MainActivity extends Activity {
  void pickPhoto(String kind, String id) {
   if("car".equals(kind)){
    new AlertDialog.Builder(this).setTitle("Добавить фото авто")
-    .setMessage("Один автомобиль целиком в кадре. Выберите хорошее освещение, без документов и лишних личных данных.\n\nСовет: чтобы фары мигнули, выберите фото, на котором видны обе передние фары.")
+    .setMessage("Один автомобиль целиком в кадре. Выберите чёткое фото при хорошем освещении, без документов и лишних личных данных.")
     .setNeutralButton("Галерея",(dialog,choice)->pickGalleryPhoto(kind,id))
     .setPositiveButton("Камера",(dialog,choice)->captureCarPhoto(id))
     .setNegativeButton("Отмена",null).show();
@@ -292,11 +291,8 @@ public class MainActivity extends Activity {
     runOnUiThread(() -> {
      photoImportPending=false;
      if (isFinishing() || isDestroyed()) return;
-     if("car".equals(kind))PhotoSupport.confirmPersonalPhoto(this,image,
-      chosen->saveImportedPhoto(kind,id,chosen),PhotoBackground.create(this),()->{
-       if(findPhotoTarget(kind,id)!=null)pickPhoto(kind,id);
-       else Toast.makeText(this,"Запись уже удалена",Toast.LENGTH_LONG).show();
-      });
+     if("car".equals(kind))PhotoSupport.confirmOriginalCarPhoto(this,image,
+      chosen->saveImportedPhoto(kind,id,chosen));
      else saveImportedPhoto(kind,id,image);
     });
    } catch (java.io.IOException | RuntimeException | OutOfMemoryError error) {
@@ -326,7 +322,6 @@ public class MainActivity extends Activity {
    target.put(PhotoSupport.KEY,image);
    if("car".equals(kind)){target.remove(HeadlightPhoto.KEY);target.remove(VehiclePhotos.CREDIT);}
   })){
-   if("car".equals(kind)&&screen==0&&notebookSection==null&&car()!=null&&id.equals(car().optString("id")))greetGarage=true;
    if(notebookSection!=null)notebook(notebookSection);else openScreen(screen);
   }
  }
@@ -521,8 +516,6 @@ public class MainActivity extends Activity {
  }
 
  void show() {
-  boolean greeting = greetGarage;
-  greetGarage = false;
   screen = 0;
   base(true);
   text(root, "МОЁ АВТО", 12, accent, true);
@@ -544,16 +537,12 @@ public class MainActivity extends Activity {
   if (!details.isEmpty()) text(summary, details, 15, secondary, false);
   android.graphics.Bitmap image = PhotoSupport.bitmap(vehicle);
   if (image != null) {
-   HeadlightPhoto photo = new HeadlightPhoto(this, image, HeadlightPhoto.read(vehicle), false);
-   boolean personal=!vehicle.has(VehiclePhotos.CREDIT);
-   if(personal)photo.enablePresentation();
+   ImageView photo = new ImageView(this);
+   photo.setImageBitmap(image);
+   photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
    photo.setContentDescription("Фото автомобиля");
    photo.setOnClickListener(v -> PhotoSupport.preview(this, vehicle));
    summary.addView(photo, new LinearLayout.LayoutParams(-1, dp(180)));
-   if(greeting){
-    if(personal)photo.present();
-    else HeadlightPhoto.greet(photo);
-   }
   } else {
    text(summary, "Фото автомобиля пока не добавлено", 14, secondary, false);
    Button addPhoto=new Button(this);
@@ -975,7 +964,6 @@ public class MainActivity extends Activity {
       }
      })) {
       dialog.dismiss();
-       greetGarage = existing == null;
        show();
        // The dashboard offers a personal photo; never prompt for stock images.
       }
@@ -991,7 +979,6 @@ public class MainActivity extends Activity {
   new AlertDialog.Builder(this).setTitle("Гараж").setSingleChoiceItems(names, selected, (dialog, index) -> {
    if (persist(() -> selected = index)) {
     dialog.dismiss();
-    greetGarage = true;
     show();
    }
   }).setNegativeButton("Отмена", null).show();
