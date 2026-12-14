@@ -20,7 +20,7 @@ final class PhotoSupport {
     private static final int MAX_EDGE = 1440;
     private static final long MAX_IMPORT_PIXELS = 4_194_304L;
 
-    // At most one native inference at a time, even if a preview is cancelled.
+    // Bound concurrent image and document decoding allocations.
     private static final java.util.concurrent.ThreadPoolExecutor PHOTO_TASKS =
         new java.util.concurrent.ThreadPoolExecutor(1,1,30,java.util.concurrent.TimeUnit.SECONDS,
             new java.util.concurrent.ArrayBlockingQueue<>(1),r->new Thread(r,"prepare-car-photo"));
@@ -29,8 +29,7 @@ final class PhotoSupport {
 
     private PhotoSupport() {}
 
-    // Share the bounded worker with background removal so decoding and native
-    // inference cannot allocate their largest buffers concurrently.
+    // Share the bounded worker with document viewing and photo imports.
     static boolean enqueuePhotoTask(Runnable task) {
         try {
             PHOTO_TASKS.execute(task);
@@ -93,7 +92,6 @@ final class PhotoSupport {
 
     // Preserve the usual full-resolution encoding. Only if the existing
     // storage limit would reject the import, retry with bounded smaller copies.
-    // This runs before segmentation, so subsequent mask coordinates remain aligned.
     static String encodeImportedPhoto(Bitmap original) throws IOException {
         try {
             return encodeArtwork(original);
@@ -119,7 +117,7 @@ final class PhotoSupport {
         return encodeWithFormat(bitmap, Bitmap.CompressFormat.JPEG);
     }
 
-    /** Personal and catalog cutouts must retain transparency when stored in the garage. */
+    /** Preserve transparency for imported images and existing saved photos. */
     @SuppressWarnings("deprecation") // WEBP supports alpha on all supported API levels.
     static String encodeArtwork(Bitmap bitmap) throws IOException {
         return encodeWithFormat(bitmap, bitmap.hasAlpha()
@@ -155,205 +153,6 @@ final class PhotoSupport {
         }catch(RuntimeException|OutOfMemoryError error){
             return null;
         }
-    }
-
-    // Check the actual output, not merely the bitmap's alpha-capable format.
-    // Avoid replacing a photo with an invisible result or an entirely opaque copy.
-    static boolean hasUsableCutout(Bitmap bitmap) {
-        if (bitmap == null || bitmap.isRecycled() || !bitmap.hasAlpha()) return false;
-        int width=bitmap.getWidth(),height=bitmap.getHeight();
-        if(width<1||height<1||width>MAX_EDGE||height>MAX_EDGE)return false;
-        int[] row=new int[width];
-        boolean foreground=false,background=false;
-        for(int y=0;y<height;y++){
-            bitmap.getPixels(row,0,width,0,y,width,1);
-            for(int pixel:row){
-                int alpha=pixel>>>24;
-                foreground|=alpha>=128;
-                background|=alpha<128;
-                if(foreground&&background)return true;
-            }
-        }
-        return false;
-    }
-
-    // A semantic rejection is different from a technical failure: do not
-    // replace a saved car photo with an image the processor explicitly rejected.
-    enum Rejection {
-        NO_CAR("Автомобиль не найден. Переснимите фото или выберите другое."),
-        MULTIPLE_CARS("В кадре несколько автомобилей. Оставьте только своё авто."),
-        PRIVATE_DATA("В кадре есть документы или лишние личные данные. Выберите другое фото."),
-        POOR_QUALITY("Снимок нечёткий или пересвеченный. Выберите другое фото."),
-        POOR_LIGHT("Снимок слишком тёмный или нечёткий. Выберите хорошее освещение."),
-        CROPPED_CAR("Автомобиль не помещается в кадр целиком. Отойдите немного дальше.");
-        final String message;
-        Rejection(String message){this.message=message;}
-    }
-    static final class UnsuitablePhoto extends Exception {
-        final Rejection reason;
-        UnsuitablePhoto(Rejection reason){super(java.util.Objects.requireNonNull(reason).message);this.reason=reason;}
-    }
-
-    /** Optional local processor. No processor or model is enabled in the release build yet. */
-    interface BackgroundRemover {
-        Bitmap remove(Bitmap source) throws Exception;
-    }
-
-    /** Suitability and cutout are separate capabilities. A foreground mask alone is not a verdict. */
-    interface ValidatedBackgroundRemover extends BackgroundRemover {
-        void validate(Bitmap source) throws Exception;
-    }
-
-    /** The actual garage import must never use an unvalidated or unprocessed original. */
-    static void confirmValidatedPersonalPhoto(MainActivity activity,String encoded,
-            java.util.function.Consumer<String> save,BackgroundRemover candidate,Runnable retry){
-        java.util.Objects.requireNonNull(retry);
-        BackgroundRemover guarded=null;
-        if(candidate instanceof ValidatedBackgroundRemover){
-            ValidatedBackgroundRemover processor=(ValidatedBackgroundRemover)candidate;
-            guarded=source->{
-                processor.validate(source);
-                return processor.remove(source);
-            };
-        }
-        automaticPhoto(activity,encoded,save,guarded,retry);
-    }
-
-    static void confirmPersonalPhoto(MainActivity activity,String encoded,java.util.function.Consumer<String> save){
-        confirmPersonalPhoto(activity,encoded,save,null);
-    }
-
-    static void confirmPersonalPhoto(MainActivity activity,String encoded,java.util.function.Consumer<String> save,
-            BackgroundRemover remover){
-        confirmPersonalPhoto(activity,encoded,save,remover,null);
-    }
-
-    static void confirmPersonalPhoto(MainActivity activity,String encoded,java.util.function.Consumer<String> save,
-            BackgroundRemover remover,Runnable retry){
-        automaticPhoto(activity,encoded,save,remover,retry);
-    }
-
-
-    /** One preview: process automatically; explicit semantic rejection prevents saving. */
-    private static void automaticPhoto(MainActivity activity,String encoded,
-            java.util.function.Consumer<String> save,BackgroundRemover remover,Runnable retry){
-        Bitmap original=decodeStored(encoded);
-        if(original==null){
-            android.widget.Toast.makeText(activity,"Не удалось открыть фото",android.widget.Toast.LENGTH_LONG).show();
-            return;
-        }
-        final Bitmap source=original;
-        final Bitmap[] displayed={source};
-        final String[] chosen={encoded};
-        final boolean[] retryRequired={false};
-        android.widget.LinearLayout form=activity.fields();
-        android.widget.TextView status=activity.text(form,"Подготавливаем фото…",14,activity.secondaryColor(),false);
-        ImageView view=new ImageView(activity);
-        view.setImageBitmap(source);
-        view.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        view.setBackgroundColor(0xff233540);
-        view.setContentDescription("Фото автомобиля");
-        form.addView(view,new android.widget.LinearLayout.LayoutParams(-1,activity.dp(240)));
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Фото автомобиля").setView(form)
-            .setNegativeButton("Отмена",null)
-            .setNeutralButton("Исходное фото",(d,w)->{if(retry==null&&!retryRequired[0])save.accept(encoded);})
-            .setPositiveButton("Сохранить",(d,w)->{
-                if(retryRequired[0]){
-                    if(retry!=null)activity.getWindow().getDecorView().post(()->{
-                        if(!activity.isFinishing()&&!activity.isDestroyed())retry.run();
-                    });
-                }else save.accept(chosen[0]);
-            }).create();
-        final java.util.concurrent.atomic.AtomicBoolean closed=new java.util.concurrent.atomic.AtomicBoolean();
-        Runnable task=()->{
-            if(closed.get())return;
-            String processed=null;
-            Rejection reason=null;
-            Bitmap owned=null,result=null;
-            try{
-                owned=decodeStored(encoded);
-                if(owned!=null&&!closed.get()){
-                    result=remover.remove(owned);
-                    if(!closed.get()&&result!=null&&result!=owned&&result.hasAlpha()
-                        &&result.getWidth()==owned.getWidth()&&result.getHeight()==owned.getHeight()
-                        &&hasUsableCutout(result))
-                        processed=encodeArtwork(result);
-                }
-            }catch(UnsuitablePhoto unsuitable){reason=unsuitable.reason;}
-            catch(Exception|LinkageError|OutOfMemoryError ignored){}
-            finally{
-                if(result!=null&&result!=owned&&!result.isRecycled())result.recycle();
-                if(owned!=null&&!owned.isRecycled())owned.recycle();
-            }
-            if(closed.get())return;
-            final String ready=processed;
-            final Rejection failure=reason;
-            activity.runOnUiThread(()->{
-                if(closed.get()||activity.isFinishing()||activity.isDestroyed()||!dialog.isShowing())return;
-                if(failure!=null){
-                    retryRequired[0]=true;
-                    offerDifferentPhoto(dialog,status,failure.message,retry!=null);
-                    return;
-                }
-                Bitmap cut=decodeStored(ready);
-                if(cut!=null){
-                    displayed[0]=cut;
-                    chosen[0]=ready;
-                    view.setImageBitmap(cut);
-                    status.setText("Фото готово");
-                    if(retry==null)dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(true);
-                }else{
-                    if(retry!=null){
-                        retryRequired[0]=true;
-                        offerDifferentPhoto(dialog,status,"Не удалось обработать фото. Попробуйте ещё раз или выберите другое.",true);
-                        return;
-                    }
-                    status.setText("Используем исходное фото");
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
-                }
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-            });
-        };
-        dialog.setOnDismissListener(d->{
-            closed.set(true);
-            PHOTO_TASKS.remove(task);
-            view.setImageDrawable(null);
-            if(displayed[0]!=source)displayed[0].recycle();
-            source.recycle();
-        });
-        dialog.show();
-        if(remover==null){
-            if(retry!=null){
-                retryRequired[0]=true;
-                offerDifferentPhoto(dialog,status,"Проверка фото временно недоступна. Попробуйте ещё раз или выберите другое.",true);
-                return;
-            }
-            status.setText("Используем исходное фото");
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
-            return;
-        }
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-        // Do not permit a user-facing import to bypass a pending suitability verdict.
-        if(retry!=null)dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
-        try{PHOTO_TASKS.execute(task);}
-        catch(java.util.concurrent.RejectedExecutionException busy){
-            if(retry!=null){
-                retryRequired[0]=true;
-                offerDifferentPhoto(dialog,status,"Обработка ещё не завершена. Попробуйте чуть позже.",true);
-            }else{
-                status.setText("Используем исходное фото");
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
-            }
-        }
-    }
-
-    private static void offerDifferentPhoto(AlertDialog dialog,android.widget.TextView status,
-            String message,boolean canRetry){
-        status.setText(message);
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(android.view.View.GONE);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Другое фото");
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(canRetry);
     }
 
     static void preview(MainActivity activity, JSONObject record) {

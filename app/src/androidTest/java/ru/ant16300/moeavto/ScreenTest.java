@@ -95,7 +95,6 @@ public final class ScreenTest {
                 }
                 activity=launch(instrumentation,context);
                 assertVisible(instrumentation,activity,"Geely Monjaro");
-                assertVisible(instrumentation,activity,"Фото автомобиля пока не добавлено");
                 assertVisible(instrumentation,activity,"Добавить фото авто");
                 MainActivity current=activity;
                 instrumentation.runOnMainSync(()->{
@@ -105,10 +104,6 @@ public final class ScreenTest {
                 screenshot(instrumentation,activity,output,
                     "dark".equals(theme)?"07-garage-illustration-dark.png":"08-garage-illustration-light.png");
                 click(instrumentation,activity,"Добавить фото авто");
-                androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(
-                    "Один автомобиль целиком в кадре. Выберите хорошее освещение, без документов и лишних личных данных.\n\nСовет: чтобы фары мигнули, выберите фото, на котором видны обе передние фары."))
-                    .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-                    .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
                 for(String label:new String[]{"Галерея","Камера","Отмена"}){
                     androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(label))
                         .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
@@ -117,7 +112,7 @@ public final class ScreenTest {
                 androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Отмена"))
                     .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
                     .perform(androidx.test.espresso.action.ViewActions.click());
-                assertVisible(instrumentation,activity,"Фото автомобиля пока не добавлено");
+                assertVisible(instrumentation,activity,"Добавить фото авто");
                 finish(instrumentation,activity);
                 activity=null;
             }
