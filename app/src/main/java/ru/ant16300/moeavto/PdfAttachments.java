@@ -8,7 +8,7 @@ import java.security.*;
 import java.util.*;
 
 final class PdfAttachments {
-    static final int MAX_FILE=4*1024*1024, MAX_TOTAL=8*1024*1024;
+    static final int MAX_FILE=20*1024*1024;
     private static final int CHUNK=192*1024;
     private PdfAttachments(){}
     static boolean isChunk(JSONObject n){return n!=null&&"pdfChunk".equals(n.optString("kind"));}
@@ -21,42 +21,76 @@ final class PdfAttachments {
         if(name.length()>100)name=name.substring(0,100);
         return (name.isEmpty()?"Документ":name)+".pdf";
     }
+    private static MessageDigest digest(){
+        try{return MessageDigest.getInstance("SHA-256");}
+        catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
+    private static String hex(byte[] sum){
+        StringBuilder result=new StringBuilder(64);
+        for(byte b:sum)result.append(String.format(Locale.ROOT,"%02x",b&255));
+        return result.toString();
+    }
+    // Validate header and trailing EOF marker without allocating the whole file.
+    private static final class PdfCheck {
+        final byte[] head=new byte[5],tail=new byte[2048];
+        int size;
+        final MessageDigest digest=PdfAttachments.digest();
+        void add(byte[] bytes,int count)throws IOException{
+            if(count<0||size>MAX_FILE-count)throw new IOException("PDF too large");
+            if(size<head.length)System.arraycopy(bytes,0,head,size,Math.min(count,head.length-size));
+            if(count>=tail.length)System.arraycopy(bytes,count-tail.length,tail,0,tail.length);
+            else {
+                int previous=Math.min(size,tail.length-count);
+                System.arraycopy(tail,Math.min(size,tail.length)-previous,tail,0,previous);
+                System.arraycopy(bytes,0,tail,previous,count);
+            }
+            digest.update(bytes,0,count);size+=count;
+        }
+        String finish()throws IOException{
+            if(size<10||!new String(head,StandardCharsets.US_ASCII).equals("%PDF-"))
+                throw new IOException("Not PDF");
+            if(!new String(tail,0,Math.min(size,tail.length),StandardCharsets.ISO_8859_1).contains("%%EOF"))
+                throw new IOException("Incomplete PDF");
+            return hex(digest.digest());
+        }
+    }
     static byte[] read(InputStream input)throws IOException{
         ByteArrayOutputStream out=new ByteArrayOutputStream();
+        PdfCheck check=new PdfCheck();
         byte[] buffer=new byte[32768];int count;
         while((count=input.read(buffer))!=-1){
             if(count==0)continue;
-            if(out.size()>MAX_FILE-count)throw new IOException("PDF too large");
-            out.write(buffer,0,count);
+            check.add(buffer,count);out.write(buffer,0,count);
         }
-        byte[] result=out.toByteArray();checkPdf(result);return result;
-    }
-    static void checkPdf(byte[] bytes)throws IOException{
-        if(bytes.length<10||bytes.length>MAX_FILE||!new String(bytes,0,5,StandardCharsets.US_ASCII).equals("%PDF-"))
-            throw new IOException("Not PDF");
-        String tail=new String(bytes,Math.max(0,bytes.length-2048),Math.min(2048,bytes.length),StandardCharsets.ISO_8859_1);
-        if(!tail.contains("%%EOF"))throw new IOException("Incomplete PDF");
-    }
-    private static String hash(byte[] bytes){
-        try{
-            byte[] sum=MessageDigest.getInstance("SHA-256").digest(bytes);
-            StringBuilder result=new StringBuilder(64);
-            for(byte b:sum)result.append(String.format(Locale.ROOT,"%02x",b&255));
-            return result.toString();
-        }catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+        check.finish();return out.toByteArray();
     }
     static JSONArray encode(String car,String event,String name,byte[] data)throws IOException,JSONException{
-        checkPdf(data);
+        return encode(car,event,name,new ByteArrayInputStream(data));
+    }
+    // Only one raw chunk is held at a time; JSON chunks are kept for the
+    // existing transactional garage store and encrypted backup format.
+    static JSONArray encode(String car,String event,String name,InputStream input)throws IOException,JSONException{
         if(car.isEmpty()||event.isEmpty())throw new IOException("Missing target");
-        String id=UUID.randomUUID().toString(), digest=hash(data);
-        JSONArray result=new JSONArray();
-        for(int offset=0,part=0;offset<data.length;offset+=CHUNK,part++){
-            int length=Math.min(CHUNK,data.length-offset);
+        String id=UUID.randomUUID().toString();
+        JSONArray result=new JSONArray();PdfCheck check=new PdfCheck();
+        byte[] buffer=new byte[CHUNK];int part=0;
+        while(true){
+            int count=0;
+            while(count<buffer.length){
+                int n=input.read(buffer,count,buffer.length-count);
+                if(n<0)break;
+                if(n==0){int value=input.read();if(value<0)break;buffer[count++]=(byte)value;}
+                else count+=n;
+            }
+            if(count==0)break;
+            check.add(buffer,count);
             result.put(new JSONObject().put("kind","pdfChunk").put("id",UUID.randomUUID().toString())
                 .put("car",car).put("eventId",event).put("attachmentId",id).put("title",safeName(name))
-                .put("part",part).put("size",data.length).put("sha256",digest)
-                .put("data",Base64.encodeToString(data,offset,length,Base64.NO_WRAP)));
+                .put("part",part++).put("data",Base64.encodeToString(buffer,0,count,Base64.NO_WRAP)));
+            if(count<buffer.length)break;
         }
+        String digest=check.finish();
+        for(int i=0;i<result.length();i++)result.getJSONObject(i).put("size",check.size).put("sha256",digest);
         return result;
     }
     static List<JSONObject> list(JSONArray notes,String car,String event){
@@ -68,40 +102,40 @@ final class PdfAttachments {
         }
         return result;
     }
-    static long total(JSONArray notes){
-        long sum=0;
-        for(int i=0;i<notes.length();i++){
-            JSONObject n=notes.optJSONObject(i);
-            if(isChunk(n)&&n.optInt("part",-1)==0)sum+=Math.max(0,n.optInt("size",0));
-        }
-        return sum;
-    }
     static byte[] decode(JSONArray parts)throws IOException,JSONException{
+        ByteArrayOutputStream output=new ByteArrayOutputStream();
+        decodeTo(parts,output);
+        return output.toByteArray();
+    }
+    static void decodeTo(JSONArray parts,OutputStream output)throws IOException,JSONException{
         if(parts.length()==0)throw new IOException("No PDF chunks");
         JSONObject first=parts.getJSONObject(0);
         int size=first.getInt("size");
         if(size<10||size>MAX_FILE||parts.length()!=(size+CHUNK-1)/CHUNK)throw new IOException("Invalid PDF size");
-        byte[] result=new byte[size];boolean[] found=new boolean[parts.length()];
+        JSONObject[] ordered=new JSONObject[parts.length()];
         for(int i=0;i<parts.length();i++){
             JSONObject n=parts.getJSONObject(i);
             int part=n.getInt("part");
-            if(!isChunk(n)||part<0||part>=found.length||found[part]||n.getInt("size")!=size
+            if(!isChunk(n)||part<0||part>=ordered.length||ordered[part]!=null||n.getInt("size")!=size
                 ||!first.getString("attachmentId").equals(n.getString("attachmentId"))
                 ||!first.getString("eventId").equals(n.getString("eventId"))
                 ||!first.getString("car").equals(n.getString("car"))
                 ||!first.getString("title").equals(n.getString("title"))
                 ||!first.getString("sha256").equals(n.getString("sha256")))throw new IOException("Invalid PDF chunk");
-            String encoded=n.getString("data");
+            ordered[part]=n;
+        }
+        PdfCheck check=new PdfCheck();
+        for(int part=0;part<ordered.length;part++){
+            String encoded=ordered[part].getString("data");
             if(encoded.length()>((CHUNK+2)/3)*4)throw new IOException("Oversized PDF chunk");
             byte[] bytes;
             try{bytes=Base64.decode(encoded,Base64.NO_WRAP);}catch(IllegalArgumentException ex){throw new IOException("Invalid PDF encoding",ex);}
-            int offset=part*CHUNK,expected=Math.min(CHUNK,size-offset);
+            int expected=Math.min(CHUNK,size-part*CHUNK);
             if(bytes.length!=expected)throw new IOException("Invalid PDF chunk length");
-            System.arraycopy(bytes,0,result,offset,expected);found[part]=true;
+            check.add(bytes,bytes.length);
+            if(output!=null)output.write(bytes);
         }
-        checkPdf(result);
-        if(!hash(result).equals(first.getString("sha256")))throw new IOException("PDF checksum mismatch");
-        return result;
+        if(!check.finish().equals(first.getString("sha256")))throw new IOException("PDF checksum mismatch");
     }
     static JSONArray parts(JSONArray notes,String car,String event,String attachment){
         JSONArray result=new JSONArray();
@@ -131,7 +165,6 @@ final class PdfAttachments {
     // Validate all associations and checksums before restoring any garage data.
     static void validate(JSONArray events,JSONArray notes)throws JSONException{
         Map<String,JSONArray> groups=new HashMap<>();
-        long size=0;
         for(int i=0;i<notes.length();i++){
             JSONObject n=notes.optJSONObject(i);
             if(!isChunk(n))continue;
@@ -141,13 +174,13 @@ final class PdfAttachments {
             JSONArray group=groups.get(id);
             if(group==null){
                 int bytes=n.getInt("size");
-                if(bytes<10||bytes>MAX_FILE||(size+=bytes)>MAX_TOTAL)throw new JSONException("PDF storage limit exceeded");
+                if(bytes<10||bytes>MAX_FILE)throw new JSONException("PDF storage limit exceeded");
                 group=new JSONArray();groups.put(id,group);
             }
             group.put(n);
         }
         for(JSONArray group:groups.values()){
-            try{decode(group);}catch(IOException error){throw new JSONException("Invalid PDF attachment: "+error.getMessage());}
+            try{decodeTo(group,null);}catch(IOException error){throw new JSONException("Invalid PDF attachment: "+error.getMessage());}
         }
     }
 }

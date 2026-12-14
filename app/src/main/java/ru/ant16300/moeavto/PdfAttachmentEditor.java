@@ -53,24 +53,33 @@ final class PdfAttachmentEditor {
                 try(Cursor cursor=resolver.query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
                     if(cursor!=null&&cursor.moveToFirst()&&!cursor.isNull(0))name=cursor.getString(0);
                 }catch(RuntimeException ignored){}
-                byte[] bytes;
+                JSONArray parts;
                 try(InputStream input=resolver.openInputStream(uri)){
                     if(input==null)throw new IOException("No stream");
-                    bytes=PdfAttachments.read(input);
+                    parts=PdfAttachments.encode(car,event,name,input);
                 }
-                JSONArray parts=PdfAttachments.encode(car,event,name,bytes);
-                final int size=bytes.length;
+                // Refuse an import that would make a complete backup too large.
+                try(GarageStore store=new GarageStore(a.getApplicationContext())){
+                    BackupArchive.ensureRoomForAttachments(store.load(),parts);
+                }
                 a.runOnUiThread(()->{
                     if(a.isFinishing()||a.isDestroyed()||PdfAttachments.target(a.events,car,event)==null)return;
-                    if(PdfAttachments.total(a.notebook)+size>PdfAttachments.MAX_TOTAL){
-                        toast(a,"Лимит PDF-вложений гаража — 8 МБ. Удалите ненужный файл.");return;
+                    try{
+                        BackupArchive.ensureRoomForAttachments(new GarageStore.Snapshot(
+                            a.cars,a.events,a.selected,a.theme,a.notebook),parts);
+                    }catch(BackupArchive.ArchiveTooLargeException error){
+                        toast(a,"Недостаточно места в полной резервной копии для этого PDF. Удалите ненужные вложения.");return;
+                    }catch(JSONException error){
+                        toast(a,"Не удалось проверить размер резервной копии.");return;
                     }
                     if(a.persist(()->{for(int j=0;j<parts.length();j++)a.notebook.put(parts.getJSONObject(j));})){
                         a.history();toast(a,"PDF добавлен");
                     }
                 });
+            }catch(BackupArchive.ArchiveTooLargeException error){
+                a.runOnUiThread(()->toast(a,"Этот PDF не помещается в полную резервную копию. Удалите ненужные вложения."));
             }catch(IOException|JSONException|RuntimeException error){
-                a.runOnUiThread(()->toast(a,"Не удалось добавить PDF. Проверьте файл (до 4 МБ)."));
+                a.runOnUiThread(()->toast(a,"Не удалось добавить PDF. Проверьте файл (до 20 МиБ)."));
             }
         });
     }
@@ -79,13 +88,12 @@ final class PdfAttachmentEditor {
         IO.execute(()->{
             File file=null;
             try{
-                byte[] data=PdfAttachments.decode(parts);
                 File directory=new File(a.getCacheDir(),"pdf-open");
                 if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("No cache");
                 File[] old=directory.listFiles();
                 if(old!=null)for(File previous:old)if(previous.lastModified()<System.currentTimeMillis()-86400000L)previous.delete();
                 file=File.createTempFile("document-",".pdf",directory);
-                try(OutputStream output=new FileOutputStream(file)){output.write(data);}
+                try(OutputStream output=new BufferedOutputStream(new FileOutputStream(file))){PdfAttachments.decodeTo(parts,output);}
                 Uri uri=FileProvider.getUriForFile(a,a.getPackageName()+".reports",file);
                 Intent intent=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/pdf")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
