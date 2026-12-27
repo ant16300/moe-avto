@@ -426,7 +426,7 @@ public class MainActivity extends Activity {
   view.setTextColor(color);
   if (bold) view.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
   LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-  params.bottomMargin = dp(8);
+  params.bottomMargin = dp(5);
   parent.addView(view, params);
   return view;
  }
@@ -451,16 +451,19 @@ public class MainActivity extends Activity {
   button.setAllCaps(false);
   button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
   button.setTextColor(primary ? buttonText : foreground);
-  button.setBackground(surface(primary ? accent : panel, 16, true));
-  button.setMinHeight(dp(52));
-  button.setPadding(dp(16), dp(12), dp(16), dp(12));
+  button.setBackground(surface(primary ? accent : panel, 14, true));
+  button.setStateListAnimator(null);
+  button.setElevation(0f);
+  button.setMinimumHeight(dp(48));
+  button.setMinHeight(dp(48));
+  button.setPadding(dp(14), dp(8), dp(14), dp(8));
   button.setOnClickListener(v -> onClick.run());
   return button;
  }
 
  private void action(String value, Runnable onClick, boolean primary) {
   LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-  params.bottomMargin = dp(10);
+  params.bottomMargin = dp(8);
   root.addView(actionButton(value, onClick, primary), params);
  }
 
@@ -471,10 +474,10 @@ public class MainActivity extends Activity {
  LinearLayout card() {
   LinearLayout card = new LinearLayout(this);
   card.setOrientation(LinearLayout.VERTICAL);
-  card.setPadding(dp(18), dp(16), dp(18), dp(12));
-  card.setBackground(surface(panel, 22, false));
+  card.setPadding(dp(14), dp(12), dp(14), dp(10));
+  card.setBackground(surface(panel, 19, false));
   LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-  params.bottomMargin = dp(14);
+  params.bottomMargin = dp(10);
   root.addView(card, params);
   return card;
  }
@@ -497,7 +500,7 @@ public class MainActivity extends Activity {
   frame.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
   root = new LinearLayout(this);
   root.setOrientation(LinearLayout.VERTICAL);
-  root.setPadding(dp(20), dp(18), dp(20), dp(12));
+  root.setPadding(dp(16), dp(12), dp(16), dp(12));
   scroll.addView(root);
   if (navigation) {
    HorizontalScrollView bar = new HorizontalScrollView(this);
@@ -509,7 +512,7 @@ public class MainActivity extends Activity {
    bar.addView(tabs);
    String[] names = {"Гараж", "Журнал", "Ещё"};
    int[] icons = {R.drawable.nav_garage, R.drawable.nav_journal, R.drawable.nav_more};
-   tabs.setPadding(dp(10), dp(6), dp(10), dp(6));
+   tabs.setPadding(dp(8), dp(3), dp(8), dp(3));
    for (int i = 0; i < names.length; i++) {
     int index = i;
     boolean active = i == screen;
@@ -521,9 +524,11 @@ public class MainActivity extends Activity {
     tab.setTextColor(active ? accent : secondary);
     tab.setSelected(active);
     tab.setGravity(Gravity.CENTER);
-    tab.setMinimumHeight(dp(60));
-    tab.setMinHeight(dp(60));
-    tab.setPadding(dp(10), dp(6), dp(10), dp(6));
+    tab.setMinimumHeight(dp(56));
+    tab.setMinHeight(dp(56));
+    tab.setStateListAnimator(null);
+    tab.setElevation(0f);
+    tab.setPadding(dp(8), dp(4), dp(8), dp(4));
     android.graphics.drawable.Drawable icon = getDrawable(icons[i]).mutate();
     icon.setTint(active ? accent : secondary);
     tab.setCompoundDrawablesWithIntrinsicBounds(null, icon, null, null);
@@ -587,18 +592,29 @@ public class MainActivity extends Activity {
    LinearLayout.LayoutParams editParams = new LinearLayout.LayoutParams(-2, -2);
    editParams.gravity = Gravity.END;
    summary.addView(editPhoto, editParams);
-   summary.addView(photo, new LinearLayout.LayoutParams(-1, dp(180)));
+   summary.addView(photo, new LinearLayout.LayoutParams(-1, dp(148)));
   } else {
    addGarageIllustration(summary, vehicle);
   }
-  text(summary,"Пробег",12,secondary,false);
-  text(summary, number(vehicle.optLong("km")) + " км", 27, foreground, true);
+  boolean wide=getResources().getConfiguration().screenWidthDp>=360
+      && getResources().getConfiguration().fontScale<=1.15f;
+  LinearLayout odometer=new LinearLayout(this);
+  odometer.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+  odometer.setGravity(Gravity.CENTER_VERTICAL);
+  summary.addView(odometer,new LinearLayout.LayoutParams(-1,-2));
+  LinearLayout reading=new LinearLayout(this);
+  reading.setOrientation(LinearLayout.VERTICAL);
+  odometer.addView(reading,new LinearLayout.LayoutParams(wide?0:-1,-2,wide?1:0));
+  text(reading,"Пробег",12,secondary,false);
+  text(reading,number(vehicle.optLong("km"))+" км",25,foreground,true);
+  Button mileage=actionButton("Обновить пробег",()->new MileageEditor(this).reading(-1,null),false);
+  mileage.setTextSize(13);
+  mileage.setTextColor(accent);
+  mileage.setGravity(Gravity.CENTER);
+  mileage.setBackground(surface(dark?0xff264238:0xffe6f4ee,12,true));
+  odometer.addView(mileage,new LinearLayout.LayoutParams(wide?-2:-1,-2));
   Double daily=ReminderRules.dailyDistance(events,vehicle,System.currentTimeMillis(),java.time.ZoneId.systemDefault());
   if(daily!=null)text(summary,"В среднем "+number(daily)+" км/сут · "+number(daily*30.4375)+" км/мес",13,secondary,false);
-  Button mileage = actionButton("Обновить пробег",()->new MileageEditor(this).reading(-1,null),false);
-  mileage.setTextColor(accent);
-  mileage.setMinHeight(dp(48));
-  summary.addView(mileage);
 
   LinearLayout shortcuts = new LinearLayout(this);
   root.addView(shortcuts);
@@ -656,7 +672,9 @@ public class MainActivity extends Activity {
   addPhoto.setMinHeight(dp(48));
   addPhoto.setMinimumHeight(dp(48));
   addPhoto.setPadding(dp(12), dp(6), dp(12), dp(6));
-  addPhoto.setBackground(surface(0xff245344, 18, true));
+  addPhoto.setBackground(surface(0xff245344, 13, true));
+  addPhoto.setStateListAnimator(null);
+  addPhoto.setElevation(0f);
   addPhoto.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_add_car_photo, 0, 0, 0);
   addPhoto.setCompoundDrawablePadding(dp(7));
   addPhoto.setOnClickListener(v -> pickPhoto("car", vehicle.optString("id")));
@@ -678,11 +696,13 @@ public class MainActivity extends Activity {
   }
  }
 
- private void dashboardShortcut(LinearLayout row, String title, Runnable click, boolean primary, int iconRes) {
+ void dashboardShortcut(LinearLayout row, String title, Runnable click, boolean primary, int iconRes) {
   Button button = actionButton(title, click, primary);
   button.setGravity(Gravity.CENTER);
-  button.setPadding(dp(4), dp(9), dp(4), dp(9));
-  button.setMinHeight(dp(62));
+  button.setTextSize(13);
+  button.setPadding(dp(6), dp(7), dp(6), dp(7));
+  button.setMinimumHeight(dp(iconRes == 0 ? 48 : 54));
+  button.setMinHeight(dp(iconRes == 0 ? 48 : 54));
   if (iconRes != 0) {
    android.graphics.drawable.Drawable icon = getDrawable(iconRes).mutate();
    icon.setTint(primary ? buttonText : accent);
@@ -691,13 +711,13 @@ public class MainActivity extends Activity {
   }
   LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
   if (row.getChildCount() != 0) params.setMarginStart(dp(6));
-  params.bottomMargin = dp(12);
+  params.bottomMargin = dp(7);
   row.addView(button, params);
  }
 
  // Keep all labels readable at the user's chosen font size. Reflow only when
  // the actual available width cannot hold three equal-width buttons.
- private void fitDashboardShortcuts(LinearLayout row) {
+ void fitDashboardShortcuts(LinearLayout row) {
   row.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom) -> {
    int width=right-left;
    if(width<=0)return;
@@ -715,7 +735,7 @@ public class MainActivity extends Activity {
     LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(
         stacked?ViewGroup.LayoutParams.MATCH_PARENT:0,ViewGroup.LayoutParams.WRAP_CONTENT,stacked?0:1);
     if(!stacked&&i!=0)params.setMarginStart(dp(6));
-    params.bottomMargin=dp(stacked?6:12);
+    params.bottomMargin=dp(stacked?5:7);
     row.getChildAt(i).setLayoutParams(params);
    }
   });
@@ -743,8 +763,8 @@ public class MainActivity extends Activity {
   Double daily=ReminderRules.dailyDistance(events,vehicle,now,zone);
   JSONObject reminder = ReminderRules.next(notebook, vehicle,daily,now,zone);
   LinearLayout panel = card();
-  panel.setBackground(surface(dark ? 0xff3b3024 : 0xfffff0dd, 20, false));
-  text(panel, "БЛИЖАЙШЕЕ НАПОМИНАНИЕ", 11, dark ? 0xffffd39a : 0xff925a14, true);
+  panel.setBackground(surface(reminder==null?this.panel:(dark ? 0xff3b3024 : 0xfffff0dd),20,false));
+  text(panel,"БЛИЖАЙШЕЕ НАПОМИНАНИЕ",11,reminder==null?secondary:(dark?0xffffd39a:0xff925a14),true);
   int[] status=ReminderRules.status(notebook,vehicle,now);
   if(status[0]>0)text(panel,"Активных: "+status[0]+" · Пора выполнить: "+status[1],13,secondary,false);
   if (reminder == null) {
@@ -840,7 +860,8 @@ public class MainActivity extends Activity {
 
  private void menuRow(LinearLayout parent,String title,Runnable action,int resource) {
   Button row=actionButton(title,action,false);
-  row.setPadding(dp(10),dp(10),dp(10),dp(10));
+  row.setTextSize(14);
+  row.setPadding(dp(10),dp(7),dp(10),dp(7));
   android.graphics.drawable.Drawable icon=getDrawable(resource).mutate();
   icon.setTint(accent);
   row.setCompoundDrawablesRelativeWithIntrinsicBounds(icon,null,null,null);
@@ -1647,13 +1668,13 @@ public class MainActivity extends Activity {
  private void journalActions() {
   LinearLayout actions=new LinearLayout(this);
   root.addView(actions);
-  dashboardShortcut(actions,"Распознать фото",this::chooseRecognition,false,R.drawable.ic_add_car_photo);
-  dashboardShortcut(actions,"Поделиться отчётом",this::chooseReport,false,R.drawable.nav_journal);
+  dashboardShortcut(actions,"Распознать фото",this::chooseRecognition,false,0);
+  dashboardShortcut(actions,"Поделиться отчётом",this::chooseReport,false,0);
   fitDashboardShortcuts(actions);
   Button plans=actionButton("Предстоящие работы",this::plans,false);
   plans.setTextColor(accent);
   LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
-  params.bottomMargin=dp(12);
+  params.bottomMargin=dp(8);
   root.addView(plans,params);
  }
 

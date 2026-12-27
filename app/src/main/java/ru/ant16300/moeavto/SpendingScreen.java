@@ -39,12 +39,15 @@ final class SpendingScreen {
         LocalDate start = yearly ? period.atDay(1).withDayOfYear(1) : period.atDay(1);
         LocalDate end = yearly ? start.plusYears(1) : start.plusMonths(1);
         LocalDate lastStart = yearly ? start.minusYears(1) : start.minusMonths(1);
-        activity.label("Расходы", 31);
-        activity.button(yearly ? "По годам" : "По месяцам", () -> choosePeriod());
+        activity.label("Расходы", 28);
         String title = yearly ? Integer.toString(period.getYear())
                 : period.format(DateTimeFormatter.ofPattern("LLLL yyyy", RUSSIAN));
-        activity.label(title, 23);
-        activity.button("Предыдущий период", () -> shift(-1));
+        activity.label(title.substring(0,1).toUpperCase(RUSSIAN)+title.substring(1),19);
+        LinearLayout controls=new LinearLayout(activity);
+        activity.root.addView(controls,new LinearLayout.LayoutParams(-1,-2));
+        activity.dashboardShortcut(controls,yearly?"По годам":"По месяцам",this::choosePeriod,false,0);
+        activity.dashboardShortcut(controls,"Предыдущий период",()->shift(-1),false,0);
+        activity.fitDashboardShortcuts(controls);
         if (start.isBefore(yearly ? LocalDate.now().withDayOfYear(1) : LocalDate.now().withDayOfMonth(1))) {
             activity.button("Следующий период", () -> shift(1));
         }
@@ -68,26 +71,14 @@ final class SpendingScreen {
         }
 
         LinearLayout totals = activity.card();
-        activity.text(totals, "За период", 16, activity.secondaryColor(), false);
-        activity.text(totals, rubles(recent.total), 28, activity.foregroundColor(), true);
-        activity.text(totals, "За предыдущий период · " + rubles(previous.total), 16,
-                activity.secondaryColor(), false);
-        if (recent.count > 0) {
-            activity.text(totals, "Изменение · " + rubles(recent.total.subtract(previous.total)), 16,
-                    activity.secondaryColor(), false);
-        }
+        activity.text(totals, "За период", 14, activity.secondaryColor(), false);
+        activity.text(totals, rubles(recent.total), 30, activity.foregroundColor(), true);
         if (recent.maxKm > recent.minKm) {
-            BigDecimal perKm = recent.total.divide(BigDecimal.valueOf(recent.maxKm - recent.minKm),
-                    2, RoundingMode.HALF_UP);
-            activity.text(totals, "По пробегу между записями периода · " + rubles(perKm) + "/км",
-                    16, activity.secondaryColor(), false);
+            BigDecimal perKm=recent.total.divide(BigDecimal.valueOf(recent.maxKm-recent.minKm),
+                    2,RoundingMode.HALF_UP);
+            activity.text(totals,"По пробегу между записями периода · "+rubles(perKm)+"/км",
+                    13,activity.secondaryColor(),false);
         }
-        activity.text(totals, "За всё время · " + rubles(lifetime), 16, activity.secondaryColor(), false);
-        if(lastRecordedKm>firstRecordedKm){
-            BigDecimal lifetimeRate=lifetime.divide(BigDecimal.valueOf(lastRecordedKm-firstRecordedKm),2,RoundingMode.HALF_UP);
-            activity.text(totals,"По всему пробегу между записями · "+rubles(lifetimeRate)+"/км",16,activity.secondaryColor(),false);
-        }
-        activity.text(totals,"Учитываются только внесённые расходы; стоимость покупки и амортизация автоматически не рассчитываются.",13,activity.secondaryColor(),false);
         renderTrend(trend(activity.events,id,yearly,period,ZoneId.systemDefault()));
         if (recent.categories.isEmpty()) {
             activity.label("В этом периоде расходов нет", 17);
@@ -110,6 +101,17 @@ final class SpendingScreen {
                 chart.addView(bar);
             }
         }
+        LinearLayout detail=activity.card();
+        activity.text(detail,"Подробнее",19,activity.foregroundColor(),true);
+        activity.text(detail,"За предыдущий период · "+rubles(previous.total),14,activity.secondaryColor(),false);
+        if(recent.count>0)
+            activity.text(detail,"Изменение · "+rubles(recent.total.subtract(previous.total)),14,activity.secondaryColor(),false);
+        activity.text(detail,"За всё время · "+rubles(lifetime),14,activity.secondaryColor(),false);
+        if(lastRecordedKm>firstRecordedKm) {
+            BigDecimal lifetimeRate=lifetime.divide(BigDecimal.valueOf(lastRecordedKm-firstRecordedKm),2,RoundingMode.HALF_UP);
+            activity.text(detail,"По всему пробегу между записями · "+rubles(lifetimeRate)+"/км",14,activity.secondaryColor(),false);
+        }
+        activity.text(detail,"Учитываются только внесённые расходы; стоимость покупки и амортизация автоматически не рассчитываются.",13,activity.secondaryColor(),false);
         activity.button("Калькулятор поездки", this::trip);
     }
 
