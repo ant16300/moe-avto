@@ -108,8 +108,7 @@ final class WorkPlanEditor {
                 }
             })){
                 dialog.dismiss();activity.plans();
-                if(notify.isChecked()&&Build.VERSION.SDK_INT>=33&&activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
-                    activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},23);
+                if(notify.isChecked()) ReminderPermissions.afterSave(activity, false);
             }
         }));
         dialog.show();

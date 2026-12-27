@@ -17,6 +17,7 @@ import sys
 allowed = {
     "android.permission.RECEIVE_BOOT_COMPLETED",
     "android.permission.POST_NOTIFICATIONS",
+    "android.permission.SCHEDULE_EXACT_ALARM",  # Только выбранные пользователем дата и время.
     "ru.ant16300.moeavto.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 actual = set()

@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
    }
    if (state == null && openReminderIntent(getIntent())) { /* Exact event opened. */ }
    else if (notebookSection != null && car() != null) notebook(notebookSection);
+   else if (state != null && state.getBoolean("showingReminders") && car() != null) reminders();
    else openScreen(screen);
    ReminderReceiver.refresh(this);
   } catch (RuntimeException error) {
@@ -68,6 +69,7 @@ public class MainActivity extends Activity {
 
  @Override protected void onSaveInstanceState(Bundle state) {
   state.putInt("screen", screen);
+  state.putBoolean("showingReminders", showingReminders);
   state.putInt("recognitionType", recognitionType);
   state.putString("recognitionCar", recognitionCar);
   state.putString("receiptFuel", receiptFuel);
@@ -321,6 +323,8 @@ public class MainActivity extends Activity {
 
  @Override protected void onNewIntent(Intent intent) {
   super.onNewIntent(intent);
+  refreshReminderStatusOnResume=false;
+  pendingExactReminderOffer=false;
   setIntent(intent);
   if(cars!=null && notebook!=null)openReminderIntent(intent);
  }
@@ -382,9 +386,28 @@ public class MainActivity extends Activity {
   return false;
  }
 
+ boolean pendingExactReminderOffer;
+ boolean refreshReminderStatusOnResume;
+ private boolean showingReminders;
+
+ @Override protected void onResume() {
+  super.onResume();
+  // Returning from Android notification/alarm settings must re-evaluate the schedule.
+  ReminderReceiver.refresh(this);
+  boolean refresh = refreshReminderStatusOnResume;
+  refreshReminderStatusOnResume = false;
+  if (refresh && showingReminders && car()!=null) reminders();
+ }
+
  @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
   super.onRequestPermissionsResult(request, permissions, grants);
-  if (request == 23) ReminderReceiver.refresh(this);
+  if (request == 23) {
+   ReminderReceiver.refresh(this);
+   boolean offerExact = pendingExactReminderOffer;
+   pendingExactReminderOffer = false;
+   if (showingReminders && car()!=null) reminders();
+   if (offerExact && ReminderReceiver.notificationsAllowed(this)) ReminderPermissions.offerExact(this);
+  }
  }
 
  @Override protected void onDestroy() {
@@ -457,6 +480,7 @@ public class MainActivity extends Activity {
  }
 
  private void base(boolean navigation) {
+  showingReminders=false;
   getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
   LinearLayout frame = new LinearLayout(this);
   frame.setOrientation(LinearLayout.VERTICAL);
@@ -918,9 +942,18 @@ public class MainActivity extends Activity {
   notebookSection=null;
   screen = 2;
   base(true);
+  showingReminders=true;
   label("Напоминания", 30);
   button("Назад", this::settings);
-  if (car() != null) new ReminderEditor(this).render();
+  if (car() != null) {
+   boolean timed=false;
+   for (int i=0;i<notebook.length();i++) {
+    JSONObject note=notebook.optJSONObject(i);
+    if (ReminderRules.active(note) && note.has("date")) { timed=true; break; }
+   }
+   ReminderPermissions.renderStatus(this,timed);
+   new ReminderEditor(this).render();
+  }
  }
 
  private void chooseTheme() {

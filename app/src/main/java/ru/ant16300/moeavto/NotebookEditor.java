@@ -229,10 +229,7 @@ final class NotebookEditor {
                     })) {
                         dialog.dismiss();
                         activity.notebook(section);
-                        if(lead>=0 && android.os.Build.VERSION.SDK_INT>=33
-                            && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                                != android.content.pm.PackageManager.PERMISSION_GRANTED)
-                            activity.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},23);
+                        if(lead>=0) ReminderPermissions.afterSave(activity, false);
                     }
                 }));
         dialog.show();

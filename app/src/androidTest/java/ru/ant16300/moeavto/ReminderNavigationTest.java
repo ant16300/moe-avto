@@ -21,6 +21,19 @@ public final class ReminderNavigationTest {
  private JSONObject note(String car,String id,String title) throws Exception{
   return new JSONObject().put("id",id).put("car",car).put("kind","reminder").put("title",title).put("km",100000);
  }
+ @Test public void onlyUserTimedRemindersRequestExactScheduling() throws Exception {
+  JSONObject reminder=note("a","one","Замена масла");
+  assertFalse(ReminderReceiver.usesExactTime(reminder));
+  reminder.put("date", System.currentTimeMillis()+60000);
+  assertTrue(ReminderReceiver.usesExactTime(reminder));
+  reminder.put("completed",true);
+  assertFalse(ReminderReceiver.usesExactTime(reminder));
+  for (String kind : new String[]{"document","workPlan","mileageReminder"}) {
+   JSONObject flexible=new JSONObject().put("kind",kind).put("date",System.currentTimeMillis()+60000);
+   assertFalse(ReminderReceiver.usesExactTime(flexible));
+  }
+ }
+
  @Test public void intentsAreUniqueAndResolveByStableIds() throws Exception {
   Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
   JSONArray cars=new JSONArray().put(car("a","A")).put(car("b","B"));

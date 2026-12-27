@@ -21,7 +21,7 @@ import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
 public final class ReminderReceiver extends BroadcastReceiver {
-    private static final String CHANNEL = "vehicle_reminders";
+    static final String CHANNEL = "vehicle_reminders";
     static final String OPEN_REMINDER = "ru.ant16300.moeavto.OPEN_REMINDER";
     private static final String ACTION = "ru.ant16300.moeavto.REMINDER_CHECK";
     private static final ExecutorService TASKS = Executors.newSingleThreadExecutor();
@@ -65,12 +65,9 @@ public final class ReminderReceiver extends BroadcastReceiver {
             cars.put(car.optString("id"), car);
         }
         Map<String, String> due = new HashMap<>();
-        long next = Long.MAX_VALUE;
+        long next = Long.MAX_VALUE, nextExact = Long.MAX_VALUE;
         long now = System.currentTimeMillis();
-        boolean permission = Build.VERSION.SDK_INT < 33
-                || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                        == PackageManager.PERMISSION_GRANTED;
-        boolean canNotify = permission && notifications.areNotificationsEnabled();
+        boolean canNotify = notificationsAllowed(context);
         for (int i = 0; i < snapshot.notebook.length(); i++) {
             JSONObject note = snapshot.notebook.optJSONObject(i);
             if (MileageRules.enabled(note)) {
@@ -92,7 +89,10 @@ public final class ReminderReceiver extends BroadcastReceiver {
                     changes.putString(id, token);
                 }
             } else {
-                next = Math.min(next, note.optLong("date", Long.MAX_VALUE));
+                long time = note.optLong("date", Long.MAX_VALUE);
+                if (usesExactTime(note))
+                    nextExact = Math.min(nextExact, time);
+                else next = Math.min(next, time);
             }
         }
         for (String id : delivered.getAll().keySet()) {
@@ -105,10 +105,41 @@ public final class ReminderReceiver extends BroadcastReceiver {
         Intent intent = new Intent(context, ReminderReceiver.class).setAction(ACTION);
         PendingIntent alarm = PendingIntent.getBroadcast(context, 1, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent exact = PendingIntent.getBroadcast(context, 2, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         alarms.cancel(alarm);
-        if (next != Long.MAX_VALUE) {
-            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm);
+        alarms.cancel(exact);
+        if (nextExact != Long.MAX_VALUE) {
+            if (canScheduleExact(context)) {
+                try {
+                    alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextExact, exact);
+                } catch (SecurityException unavailable) {
+                    // Revocation or platform restriction: keep an approximate reminder.
+                    next = Math.min(next, nextExact);
+                }
+            } else next = Math.min(next, nextExact);
         }
+        if (next != Long.MAX_VALUE)
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm);
+    }
+
+    static boolean usesExactTime(JSONObject note) {
+        return ReminderRules.active(note) && note.optLong("date", -1) >= 0;
+    }
+
+    static boolean canScheduleExact(Context context) {
+        if (Build.VERSION.SDK_INT < 31) return true;
+        AlarmManager alarms = context.getSystemService(AlarmManager.class);
+        return alarms != null && alarms.canScheduleExactAlarms();
+    }
+
+    static boolean notificationsAllowed(Context context) {
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) return false;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null || !manager.areNotificationsEnabled()) return false;
+        NotificationChannel channel = manager.getNotificationChannel(CHANNEL);
+        return channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
     }
 
     static Intent notificationIntent(Context context,String carId,String reminderId) {

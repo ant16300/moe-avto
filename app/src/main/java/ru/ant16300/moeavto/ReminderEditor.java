@@ -75,8 +75,7 @@ final class ReminderEditor {
                     .put("id",UUID.randomUUID().toString()).put("car",car.optString("id"))
                     .put("title","Замена масла").put("km",at+step).put("repeatKm",step)))){
                 dialog.dismiss();activity.reminders();
-                if(Build.VERSION.SDK_INT>=33&&activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
-                    activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},23);
+                ReminderPermissions.afterSave(activity, false);
             }
         }));dialog.show();
     }
@@ -109,6 +108,12 @@ final class ReminderEditor {
         LinearLayout form = activity.fields();
         EditText title = activity.field(form, "Название", false);
         EditText date = activity.field(form, "Дата и время, ДД.ММ.ГГГГ ЧЧ:ММ", false);
+        android.widget.Button chooseDate = new android.widget.Button(activity);
+        chooseDate.setAllCaps(false);
+        chooseDate.setText("Выбрать дату и время");
+        chooseDate.setMinHeight(activity.dp(48));
+        chooseDate.setOnClickListener(v -> chooseDateTime(date));
+        form.addView(chooseDate);
         EditText km = integer(form, "Пробег, км");
         EditText hours = integer(form, "Моточасы");
         EditText days = integer(form, "Повторять через дней");
@@ -186,13 +191,25 @@ final class ReminderEditor {
                     })) {
                         dialog.dismiss();
                         activity.reminders();
-                        if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(
-                                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                            activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 23);
-                        }
+                        ReminderPermissions.afterSave(activity, thresholds[0] >= 0);
                     }
                 }));
         dialog.show();
+    }
+
+    private void chooseDateTime(EditText dateField) {
+        LocalDateTime initial;
+        try {
+            initial = LocalDateTime.parse(dateField.getText().toString().trim(), ReminderRules.DATE);
+        } catch (java.time.DateTimeException invalid) {
+            initial = LocalDateTime.now().withSecond(0).withNano(0);
+        }
+        final LocalDateTime selected = initial;
+        new android.app.DatePickerDialog(activity, (picker, year, month, day) ->
+                new android.app.TimePickerDialog(activity, (time, hour, minute) ->
+                        dateField.setText(LocalDateTime.of(year, month + 1, day, hour, minute).format(ReminderRules.DATE)),
+                        selected.getHour(), selected.getMinute(), true).show(),
+                selected.getYear(), selected.getMonthValue() - 1, selected.getDayOfMonth()).show();
     }
 
     private EditText integer(LinearLayout form, String hint) {
