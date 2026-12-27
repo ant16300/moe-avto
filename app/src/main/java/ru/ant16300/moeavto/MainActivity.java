@@ -85,12 +85,12 @@ public class MainActivity extends Activity {
   dark = "dark".equals(theme) || ("system".equals(theme)
     && mode == android.content.res.Configuration.UI_MODE_NIGHT_YES);
   setTheme(dark ? R.style.Theme_MoeAvto_Dark : R.style.Theme_MoeAvto_Light);
-  bg = dark ? 0xff10191e : 0xffeff5f5;
-  panel = dark ? 0xff1d3036 : 0xffffffff;
-  accent = dark ? 0xff81e3cf : 0xff0a695c;
-  foreground = dark ? 0xfff0f7f6 : 0xff15282d;
-  secondary = dark ? 0xffb0c6c7 : 0xff486065;
-  buttonText = dark ? 0xff092a27 : Color.WHITE;
+  bg = dark ? 0xff101a1c : 0xfff4f7f6;
+  panel = dark ? 0xff1b2b2c : 0xffffffff;
+  accent = dark ? 0xff77dec0 : 0xff116b52;
+  foreground = dark ? 0xfff2f7f6 : 0xff152a28;
+  secondary = dark ? 0xffa2b9b6 : 0xff576f68;
+  buttonText = dark ? 0xff10382e : Color.WHITE;
   androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
   androidx.core.view.WindowInsetsControllerCompat controller =
     androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
@@ -527,7 +527,7 @@ public class MainActivity extends Activity {
   }
   JSONObject vehicle = car();
   LinearLayout summary = card();
-  summary.setBackground(surface(dark ? 0xff233540 : 0xffdeeeed, 24, false));
+  summary.setBackground(surface(panel, 20, false));
   text(summary, vehicle.optString("name"), 26, foreground, true);
   String details = vehicle.optString("type");
   if (!vehicle.optString("year").isEmpty()) details += " · " + vehicle.optString("year");
@@ -701,8 +701,8 @@ public class MainActivity extends Activity {
   Double daily=ReminderRules.dailyDistance(events,vehicle,now,zone);
   JSONObject reminder = ReminderRules.next(notebook, vehicle,daily,now,zone);
   LinearLayout panel = card();
-  panel.setBackground(surface(dark ? 0xff382c20 : 0xffffefdc, 20, false));
-  text(panel, "БЛИЖАЙШЕЕ НАПОМИНАНИЕ", 11, dark ? 0xffffce91 : 0xff8c4f13, true);
+  panel.setBackground(surface(dark ? 0xff3b3024 : 0xfffff0dd, 20, false));
+  text(panel, "БЛИЖАЙШЕЕ НАПОМИНАНИЕ", 11, dark ? 0xffffd39a : 0xff925a14, true);
   int[] status=ReminderRules.status(notebook,vehicle,now);
   if(status[0]>0)text(panel,"Активных: "+status[0]+" · Пора выполнить: "+status[1],13,secondary,false);
   if (reminder == null) {
