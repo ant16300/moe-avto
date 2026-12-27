@@ -1,14 +1,14 @@
 <resources>
     <style name="Theme.MoeAvto.Light" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#0A695C</item>
+        <item name="android:colorAccent">#116B52</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowBackground">#EFF5F5</item>
+        <item name="android:windowBackground">#F4F7F6</item>
     </style>
     <style name="Theme.MoeAvto.Dark" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:colorAccent">#81E3CF</item>
+        <item name="android:colorAccent">#77DEC0</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowBackground">#10191E</item>
+        <item name="android:windowBackground">#101A1C</item>
     </style>
 </resources>
