@@ -49,12 +49,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Verify the runner Android SDK
-        run: |
-          set -euo pipefail
-          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
-          command -v adb
-          test -n "$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print -quit)"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -69,6 +63,11 @@ jobs:
           python scripts/verify-personal-photo-package.py
           python scripts/verify-approved-icon.py
           gradle :app:verifyGeneratedVehicleArtwork :app:verifyReleaseModelIsolation :app:lintRelease --stacktrace
+          # Gradle provisions the required SDK on the runner before verifying APK tooling.
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          tools_dir="$(dirname "$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)")"
+          test -x "$tools_dir/apksigner"
+          test -x "$tools_dir/aapt"
       - name: Build signed owner-only candidate
         env:
           MOE_AVTO_KEYSTORE_BASE64: ${{ secrets.MOE_AVTO_KEYSTORE_BASE64 }}
