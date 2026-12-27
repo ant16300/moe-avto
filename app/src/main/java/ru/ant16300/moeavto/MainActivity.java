@@ -555,7 +555,7 @@ public class MainActivity extends Activity {
   screen = 0;
   base(true);
   text(root, "МОЁ АВТО", 12, accent, true);
-  label("Мой гараж", 32);
+  label("Мой гараж", 28);
   if (cars.length() == 0) {
    LinearLayout welcome = card();
    text(welcome, "Ваш гараж пока пуст", 24, foreground, true);
@@ -566,7 +566,9 @@ public class MainActivity extends Activity {
   JSONObject vehicle = car();
   LinearLayout summary = card();
   summary.setBackground(surface(panel, 20, false));
-  text(summary, vehicle.optString("name"), 26, foreground, true);
+  TextView vehicleTitle = text(summary, vehicle.optString("name"), 21, foreground, true);
+  vehicleTitle.setOnClickListener(v -> garageMenu(vehicle));
+  vehicleTitle.setContentDescription(vehicle.optString("name") + ", управление гаражом");
   String details = vehicle.optString("type");
   if (!vehicle.optString("year").isEmpty()) details += " · " + vehicle.optString("year");
   if (!vehicle.optString("power").isEmpty()) details += " · " + vehicle.optString("power");
@@ -589,21 +591,26 @@ public class MainActivity extends Activity {
   } else {
    addGarageIllustration(summary, vehicle);
   }
-  text(summary, number(vehicle.optLong("km")) + " км", 29, foreground, true);
+  text(summary,"Пробег",12,secondary,false);
+  text(summary, number(vehicle.optLong("km")) + " км", 27, foreground, true);
   Double daily=ReminderRules.dailyDistance(events,vehicle,System.currentTimeMillis(),java.time.ZoneId.systemDefault());
   if(daily!=null)text(summary,"В среднем "+number(daily)+" км/сут · "+number(daily*30.4375)+" км/мес",13,secondary,false);
-  summary.addView(actionButton("Обновить пробег",()->new MileageEditor(this).reading(-1,null),false));
+  Button mileage = actionButton("Обновить пробег",()->new MileageEditor(this).reading(-1,null),false);
+  mileage.setTextColor(accent);
+  mileage.setMinHeight(dp(48));
+  summary.addView(mileage);
 
   LinearLayout shortcuts = new LinearLayout(this);
   root.addView(shortcuts);
   String fuelType = defaultFuel();
   dashboardShortcut(shortcuts, "Электричество".equals(fuelType) ? "Зарядка" : "Заправка",
-       () -> event(-1, null, fuelType), true);
-  dashboardShortcut(shortcuts, "Расход", () -> fuel(fuelType), false);
-  dashboardShortcut(shortcuts, "ТО", this::reminders, false);
+       () -> event(-1, null, fuelType), true, R.drawable.action_fuel);
+  dashboardShortcut(shortcuts, "ТО", this::reminders, false, R.drawable.action_service);
+  dashboardShortcut(shortcuts, "Событие", () -> event(-1), false, R.drawable.action_add);
   fitDashboardShortcuts(shortcuts);
-  showFuel(vehicle);
   showDashboardReminder(vehicle);
+  text(root,"Сводка",19,foreground,true);
+  showDashboardMetrics(vehicle, fuelType);
   JSONObject nextExpiry=ExpiryRules.next(notebook,vehicle);
   if(nextExpiry!=null){
    LinearLayout expiryCard=card();
@@ -623,22 +630,6 @@ public class MainActivity extends Activity {
    planned.setOnClickListener(v -> plans());
   }
 
-  java.time.ZoneId zone = java.time.ZoneId.systemDefault();
-  java.time.YearMonth month = java.time.YearMonth.now(zone);
-  double total = 0, fuelTotal = 0;
-  for (int i = 0; i < events.length(); i++) {
-   JSONObject record = events.optJSONObject(i);
-   if (!belongsToCar(record) || !month.equals(java.time.YearMonth.from(
-       java.time.Instant.ofEpochMilli(record.optLong("time")).atZone(zone)))) continue;
-   total += record.optDouble("cost", 0);
-   if ("Заправка".equals(record.optString("type"))) fuelTotal += record.optDouble("cost", 0);
-  }
-  LinearLayout spending = card();
-  text(spending, "Расходы за месяц", 17, secondary, false);
-  text(spending, number(total) + " ₽", 25, foreground, true);
-  text(spending, "Топливо и зарядка: " + number(fuelTotal) + " ₽", 14, secondary, false);
-  spending.setOnClickListener(v -> spending(false, month));
-  button("Статистика расходов", () -> spending(false, month));
   action("Добавить событие", () -> event(-1), true);
   if (!"Электричество".equals(fuelType)) button("Зарядка", () -> event(-1, null, "Электричество"));
   button("Управление гаражом", () -> garageMenu(vehicle));
@@ -647,8 +638,9 @@ public class MainActivity extends Activity {
 
  /** The approved illustration is a packaged resource, not a saved vehicle photo. */
  private void addGarageIllustration(LinearLayout summary, JSONObject vehicle) {
-  LinearLayout hero = new LinearLayout(this);
-  hero.setOrientation(LinearLayout.VERTICAL);
+  boolean largeText = getResources().getConfiguration().fontScale > 1.2f
+      || getResources().getConfiguration().screenWidthDp < 360;
+  FrameLayout hero = new FrameLayout(this);
   hero.setBackground(surface(0xff17372f, 18, false));
   hero.setClipToOutline(true);
   LinearLayout.LayoutParams heroParams = new LinearLayout.LayoutParams(-1, -2);
@@ -668,23 +660,35 @@ public class MainActivity extends Activity {
   addPhoto.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_add_car_photo, 0, 0, 0);
   addPhoto.setCompoundDrawablePadding(dp(7));
   addPhoto.setOnClickListener(v -> pickPhoto("car", vehicle.optString("id")));
-  LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-2, -2);
-  buttonParams.gravity = Gravity.END;
-  buttonParams.setMargins(dp(8), dp(8), dp(8), dp(4));
-  hero.addView(addPhoto, buttonParams);
-
   ImageView illustration = new ImageView(this);
   illustration.setImageResource(R.drawable.garage_approved);
   illustration.setAdjustViewBounds(true);
   illustration.setScaleType(ImageView.ScaleType.FIT_CENTER);
   illustration.setContentDescription("Иллюстрация автомобиля");
-  hero.addView(illustration, new LinearLayout.LayoutParams(-1, -2));
+  hero.addView(illustration, new FrameLayout.LayoutParams(-1, -2));
+  if (largeText) {
+   // Keep the entire approved illustration visible at large accessibility text sizes.
+   LinearLayout.LayoutParams standalone = new LinearLayout.LayoutParams(-1,-2);
+   standalone.bottomMargin=dp(8);
+   summary.addView(addPhoto,standalone);
+  } else {
+   FrameLayout.LayoutParams buttonParams = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+   buttonParams.setMargins(dp(8),dp(8),dp(8),dp(8));
+   hero.addView(addPhoto,buttonParams);
+  }
  }
 
- private void dashboardShortcut(LinearLayout row, String title, Runnable click, boolean primary) {
+ private void dashboardShortcut(LinearLayout row, String title, Runnable click, boolean primary, int iconRes) {
   Button button = actionButton(title, click, primary);
   button.setGravity(Gravity.CENTER);
-  button.setPadding(dp(2), dp(10), dp(2), dp(10));
+  button.setPadding(dp(4), dp(9), dp(4), dp(9));
+  button.setMinHeight(dp(62));
+  if (iconRes != 0) {
+   android.graphics.drawable.Drawable icon = getDrawable(iconRes).mutate();
+   icon.setTint(primary ? buttonText : accent);
+   button.setCompoundDrawablesWithIntrinsicBounds(null,icon,null,null);
+   button.setCompoundDrawablePadding(dp(4));
+  }
   LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
   if (row.getChildCount() != 0) params.setMarginStart(dp(6));
   params.bottomMargin = dp(12);
@@ -753,6 +757,18 @@ public class MainActivity extends Activity {
     : reminder.has("km") ? "Осталось " + number(reminder.optLong("km") - vehicle.optLong("km")) + " км"
     : ReminderRules.summary(reminder);
   text(panel, detail, 15, secondary, false);
+  long step=reminder.optLong("repeatKm",0);
+  long target=reminder.optLong("km",-1);
+  if (step>0 && target>=0) {
+   long remaining=Math.max(0,target-vehicle.optLong("km"));
+   int progress=(int)Math.round(100.0*Math.max(0.0,Math.min(1.0,1.0-remaining/(double)step)));
+   ProgressBar meter=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+   meter.setMax(100);
+   meter.setProgress(progress);
+   meter.setProgressTintList(android.content.res.ColorStateList.valueOf(dark?0xffffd39a:0xff925a14));
+   meter.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+   panel.addView(meter,new LinearLayout.LayoutParams(-1,dp(8)));
+  }
   text(panel, ReminderRules.summary(reminder), 13, secondary, false);
   java.time.LocalDate forecast=ReminderRules.estimate(reminder,vehicle,daily,now,zone);
   if(forecast!=null)text(panel,"По среднему пробегу — примерно "+forecast.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu")),13,secondary,false);
@@ -796,23 +812,40 @@ public class MainActivity extends Activity {
   screen = 2;
   notebookSection = null;
   base(true);
-  label("Ещё", 32);
+  text(root,"МОЁ АВТО",12,accent,true);
+  label("Ещё", 28);
   if (car() != null) {
-   for (NotebookEditor.Section section : NotebookEditor.Section.values()) {
-    button(section.title, () -> notebook(section));
+   text(root,"Автомобиль",19,foreground,true);
+   LinearLayout vehicleMenu=card();
+   vehicleMenu.setPadding(dp(10),dp(6),dp(10),dp(6));
+   menuRow(vehicleMenu,"Напоминания",this::reminders,R.drawable.ic_reminder);
+   menuRow(vehicleMenu,"Предстоящие работы",this::plans,R.drawable.action_service);
+   menuRow(vehicleMenu,"Напоминание о пробеге",()->new MileageEditor(this).configure(),R.drawable.nav_garage);
+   for (NotebookEditor.Section section:NotebookEditor.Section.values()) {
+    menuRow(vehicleMenu,section.title,()->notebook(section),
+         section==NotebookEditor.Section.DOCUMENTS?R.drawable.nav_journal:R.drawable.action_service);
    }
+   menuRow(vehicleMenu,"Статистика расходов",()->spending(false,java.time.YearMonth.now()),R.drawable.action_chart);
   }
-  if (car() != null) {
-   button("Предстоящие работы", this::plans);
-   button("Напоминания", this::reminders);
-   button("Напоминание о пробеге",()->new MileageEditor(this).configure());
-  }
-  button("Резервная копия", backup::choose);
-  button("Помощник", this::assistant);
-  button("Оформление", this::chooseTheme);
-  button("Проверить обновления в RuStore", () -> openWebsite(
-    "https://www.rustore.ru/catalog/app/ru.ant16300.moeavto"));
-  button("О приложении", this::showAbout);
+  text(root,"Приложение",19,foreground,true);
+  LinearLayout appMenu=card();
+  appMenu.setPadding(dp(10),dp(6),dp(10),dp(6));
+  menuRow(appMenu,"Резервная копия",backup::choose,R.drawable.action_backup);
+  menuRow(appMenu,"Помощник",this::assistant,R.drawable.nav_more);
+  menuRow(appMenu,"Оформление",this::chooseTheme,R.drawable.action_theme);
+  menuRow(appMenu,"Проверить обновления в RuStore",()->openWebsite(
+    "https://www.rustore.ru/catalog/app/ru.ant16300.moeavto"),R.drawable.nav_garage);
+  menuRow(appMenu,"О приложении",this::showAbout,R.drawable.nav_journal);
+ }
+
+ private void menuRow(LinearLayout parent,String title,Runnable action,int resource) {
+  Button row=actionButton(title,action,false);
+  row.setPadding(dp(10),dp(10),dp(10),dp(10));
+  android.graphics.drawable.Drawable icon=getDrawable(resource).mutate();
+  icon.setTint(accent);
+  row.setCompoundDrawablesRelativeWithIntrinsicBounds(icon,null,null,null);
+  row.setCompoundDrawablePadding(dp(12));
+  parent.addView(row,new LinearLayout.LayoutParams(-1,-2));
  }
 
  private void showAbout() {
@@ -1134,13 +1167,59 @@ public class MainActivity extends Activity {
   }).setNegativeButton("Отмена", null).show();
  }
 
- private void showFuel(JSONObject vehicle) {
+ private LinearLayout metricCard(LinearLayout row, boolean stacked) {
+  LinearLayout box = new LinearLayout(this);
+  box.setOrientation(LinearLayout.VERTICAL);
+  box.setPadding(dp(12),dp(13),dp(12),dp(10));
+  box.setBackground(surface(panel,18,false));
+  LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(stacked?-1:0,stacked?-2:-1,stacked?0:1);
+  if (!stacked && row.getChildCount()>0) params.setMarginStart(dp(8));
+  if (stacked) params.bottomMargin=dp(8);
+  row.addView(box,params);
+  return box;
+ }
+
+ private void showDashboardMetrics(JSONObject vehicle,String fuelType) {
+  java.util.Map<String,FuelStatistics.Result> summaries=FuelStatistics.recent(events,vehicle.optString("id"));
+  boolean stacked=getResources().getConfiguration().fontScale>1.15f
+      || getResources().getConfiguration().screenWidthDp<360 || summaries.size()>1;
+  LinearLayout metrics=new LinearLayout(this);
+  metrics.setOrientation(stacked?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
+  metrics.setBaselineAligned(false);
+  LinearLayout.LayoutParams metricsParams=new LinearLayout.LayoutParams(-1,-2);
+  metricsParams.bottomMargin=dp(12);
+  root.addView(metrics,metricsParams);
+  LinearLayout consumption=metricCard(metrics,stacked);
+  showFuel(vehicle,summaries,consumption);
+  Button fuelDetails=actionButton("Расход",()->fuel(fuelType),false);
+  fuelDetails.setTextColor(accent);
+  fuelDetails.setGravity(Gravity.CENTER);
+  fuelDetails.setBackground(surface(dark?0xff264238:0xffd5eee3,12,true));
+  consumption.addView(fuelDetails);
+  java.time.ZoneId zone=java.time.ZoneId.systemDefault();
+  java.time.YearMonth month=java.time.YearMonth.now(zone);
+  double total=0,fuelTotal=0;
+  for (int i=0;i<events.length();i++) {
+   JSONObject record=events.optJSONObject(i);
+   if (!belongsToCar(record) || !month.equals(java.time.YearMonth.from(
+       java.time.Instant.ofEpochMilli(record.optLong("time")).atZone(zone)))) continue;
+   total+=record.optDouble("cost",0);
+   if ("Заправка".equals(record.optString("type"))) fuelTotal+=record.optDouble("cost",0);
+  }
+  final LinearLayout spending=metricCard(metrics,stacked);
+  text(spending,"Расходы за месяц",13,secondary,false);
+  text(spending,number(total)+" ₽",22,foreground,true);
+  text(spending,"Топливо и зарядка: "+number(fuelTotal)+" ₽",12,secondary,false);
+  spending.setOnClickListener(v->spending(false,month));
+  button("Статистика расходов",()->spending(false,month));
+ }
+
+ private void showFuel(JSONObject vehicle, java.util.Map<String,FuelStatistics.Result> summaries,
+       LinearLayout consumption) {
   String id=vehicle.optString("id");
-  java.util.Map<String, FuelStatistics.Result> summaries=FuelStatistics.recent(events,id);
-  LinearLayout consumption=card();
-  text(consumption,"Средний расход",17,secondary,false);
+  text(consumption,"Средний расход",13,secondary,false);
   if(summaries.isEmpty()){
-   text(consumption,"Пока недостаточно данных",18,foreground,true);
+   text(consumption,"Пока недостаточно данных",15,foreground,true);
    text(consumption,"Нужны две полные заправки с разным пробегом.",13,secondary,false);
    consumption.setOnClickListener(v->fuel(defaultFuel()));
    return;
@@ -1150,7 +1229,8 @@ public class MainActivity extends Activity {
    String kind=entry.getKey();
    FuelStatistics.Result result=entry.getValue();
    boolean electric="Электричество".equals(kind);
-   text(consumption,kind+" · "+number(result.quantityPer100Km)+(electric?" кВт·ч/100 км":" л/100 км"),20,foreground,true);
+   text(consumption,kind,12,secondary,false);
+   text(consumption,number(result.quantityPer100Km)+(electric?" кВт·ч/100 км":" л/100 км"),20,foreground,true);
    text(consumption,"Завершённых циклов: "+result.count+" из 3 · "+number(result.costPerKm)+" ₽/км",13,secondary,false);
    Integer change=FuelStatistics.changePercent(cycles.get(kind));
    if(change!=null && change>=15)text(consumption,"Расход вырос на "+change+"% относительно предыдущих 3 циклов",13,secondary,false);
@@ -1509,16 +1589,14 @@ public class MainActivity extends Activity {
  void history() {
   screen = 1;
   base(true);
-  label("Журнал", 32);
+  text(root,"МОЁ АВТО",12,accent,true);
+  label("Журнал", 28);
   if (car() == null) {
    label("Добавьте автомобиль, чтобы вести журнал", 17);
    button("Добавить автомобиль", this::addCar);
    return;
   }
   action("Добавить событие", () -> event(-1), true);
-  button("Предстоящие работы", this::plans);
-  button("Распознать фото", this::chooseRecognition);
-  button("Поделиться отчётом", this::chooseReport);
   java.util.Set<String> categories = new java.util.TreeSet<>();
   for (int i = 0; i < events.length(); i++) {
    JSONObject record = events.optJSONObject(i);
@@ -1531,13 +1609,18 @@ public class MainActivity extends Activity {
    search.setIconifiedByDefault(false);
    search.setQueryHint("Поиск по журналу");
    search.setQuery(journalQuery, false);
+   search.setBackground(surface(panel,14,false));
    toolbar.addView(search);
-   button(journalCategory.isEmpty() ? "Все категории" : journalCategory,
-     () -> chooseJournalCategory(categories));
-   button(newestFirst ? "Сначала новые" : "Сначала старые", () -> {
-    newestFirst = !newestFirst;
+   LinearLayout filters=new LinearLayout(this);
+   toolbar.addView(filters);
+   dashboardShortcut(filters,journalCategory.isEmpty()?"Все категории":journalCategory,
+       ()->chooseJournalCategory(categories),false,0);
+   dashboardShortcut(filters,newestFirst?"Сначала новые":"Сначала старые",()->{
+    newestFirst=!newestFirst;
     history();
-   });
+   },false,0);
+   fitDashboardShortcuts(filters);
+   journalActions();
    LinearLayout matches = new LinearLayout(this);
    matches.setOrientation(LinearLayout.VERTICAL);
    toolbar.addView(matches);
@@ -1556,8 +1639,22 @@ public class MainActivity extends Activity {
    });
    search.clearFocus();
   } else {
+   journalActions();
    label("История пока пуста", 18);
   }
+ }
+
+ private void journalActions() {
+  LinearLayout actions=new LinearLayout(this);
+  root.addView(actions);
+  dashboardShortcut(actions,"Распознать фото",this::chooseRecognition,false,R.drawable.ic_add_car_photo);
+  dashboardShortcut(actions,"Поделиться отчётом",this::chooseReport,false,R.drawable.nav_journal);
+  fitDashboardShortcuts(actions);
+  Button plans=actionButton("Предстоящие работы",this::plans,false);
+  plans.setTextColor(accent);
+  LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+  params.bottomMargin=dp(12);
+  root.addView(plans,params);
  }
 
  private void chooseJournalCategory(java.util.Set<String> categories) {
@@ -1591,8 +1688,17 @@ public class MainActivity extends Activity {
    matching.sort(newestFirst ? chronology.reversed() : chronology);
    java.text.DateFormat date = java.text.DateFormat.getDateInstance(
      java.text.DateFormat.MEDIUM, java.util.Locale.forLanguageTag("ru"));
+   String previousDate=null;
+   LinearLayout dayGroup=null;
    for (int index : matching) {
     JSONObject record = events.optJSONObject(index);
+    String dateLabel=date.format(new java.util.Date(record.optLong("time")));
+    if (!dateLabel.equals(previousDate)) {
+     text(container,dateLabel,13,secondary,true);
+     dayGroup=card();
+     dayGroup.setPadding(dp(6),dp(4),dp(6),dp(4));
+     previousDate=dateLabel;
+    }
     String title = record.optString("type") + " · " + date.format(new java.util.Date(record.optLong("time")));
     String fuel = record.optString("fuel");
     String fill = fuel.isEmpty() ? "" : fuel + " · " + record.optString("quantity")
@@ -1619,9 +1725,31 @@ public class MainActivity extends Activity {
     int pdfCount=PdfAttachments.list(notebook,record.optString("car"),record.optString("id")).size();
     if(pdfCount>0)interval+="\nPDF: "+pdfCount;
     if(record.has(PhotoSupport.KEY))interval+="\nЕсть фото";
-    button(title + "\n" + fill + (service.isEmpty() ? "" : service + "\n")
+    String details=title + "\n" + fill + (service.isEmpty() ? "" : service + "\n")
        + (description.isEmpty() ? "" : description + "\n") + number(record.optLong("km"))
-       + " км" + (MileageRules.isReading(record) ? "" : " · " + number(record.optDouble("cost")) + " ₽") + interval, () -> eventActions(index, title));
+       + " км" + (MileageRules.isReading(record) ? "" : " · " + number(record.optDouble("cost")) + " ₽") + interval;
+    Button entry=actionButton(details,()->eventActions(index,title),false);
+    entry.setTextSize(14);
+    android.text.SpannableString styled=new android.text.SpannableString(details);
+    styled.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),0,title.length(),
+       android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    styled.setSpan(new android.text.style.ForegroundColorSpan(secondary),title.length(),details.length(),
+       android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    entry.setText(styled);
+    int iconRes=!fuel.isEmpty()?R.drawable.action_fuel:
+       "ТО".equals(record.optString("type"))||"Ремонт".equals(record.optString("type"))
+          ?R.drawable.action_service:R.drawable.nav_journal;
+    android.graphics.drawable.Drawable icon=getDrawable(iconRes).mutate();
+    icon.setTint(accent);
+    entry.setCompoundDrawablesRelativeWithIntrinsicBounds(icon,null,null,null);
+    entry.setCompoundDrawablePadding(dp(10));
+    entry.setPadding(dp(10),dp(10),dp(10),dp(10));
+    if (dayGroup.getChildCount()>0) {
+     View divider=new View(this);
+     divider.setBackgroundColor(dark?0xff314344:0xffdce7e3);
+     dayGroup.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+    }
+    dayGroup.addView(entry,new LinearLayout.LayoutParams(-1,-2));
    }
    if (matching.isEmpty()) label("Совпадений нет", 18);
   } finally {
