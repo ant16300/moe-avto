@@ -10,5 +10,7 @@
   "baseline_110_sha256": "f2edbf4dee1c2930a7343881c23508061f8b3dcf307c1c2519fc680c1a4dd037",
   "baseline_111_sha256": "9335527c558c7f86fb9a248b05d12356132cae436085904fc4a3af6bc9f92ebf",
   "signer_sha256": "c72041c398c1c5b81c11ceec9f47ca523ad073ce733499c52845aca74cdf5d72",
-  "transport_sha256": "2be824ffe1bdc8e49e5d312718a0d5083e423016e89cb544bfd7a1421c31177a"
+  "transport_sha256": "2be824ffe1bdc8e49e5d312718a0d5083e423016e89cb544bfd7a1421c31177a",
+  "verification_retry": 1,
+  "retry_reason": "Runner's setup-android action requested obsolete SDK tools; use preinstalled SDK and fail-closed migration command."
 }
