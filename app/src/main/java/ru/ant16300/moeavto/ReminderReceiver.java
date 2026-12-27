@@ -26,9 +26,9 @@ public final class ReminderReceiver extends BroadcastReceiver {
     private static final String ACTION = "ru.ant16300.moeavto.REMINDER_CHECK";
     private static final ExecutorService TASKS = Executors.newSingleThreadExecutor();
 
-    static void refresh(Context context) {
+    static java.util.concurrent.Future<?> refresh(Context context) {
         Context application = context.getApplicationContext();
-        TASKS.execute(() -> check(application));
+        return TASKS.submit(() -> check(application));
     }
 
     @Override public void onReceive(Context context, Intent intent) {
