@@ -32,6 +32,8 @@ public final class PersonalPhotoPreviewTest {
             ins.runOnMainSync(()->PhotoSupport.confirmOriginalCarPhoto(activity,original,saved::set));
             await("Сохранить",true);
             onView(withContentDescription("Фото автомобиля")).inRoot(isDialog()).check(matches(isDisplayed()));
+            onView(withContentDescription("Область кадрирования фото. По умолчанию фото целиком."))
+                    .inRoot(isDialog()).check(androidx.test.espresso.assertion.ViewAssertions.doesNotExist());
             assertNull(saved.get());
             press("Отмена");
             assertNull(saved.get());

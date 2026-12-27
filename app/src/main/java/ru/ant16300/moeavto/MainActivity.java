@@ -968,19 +968,6 @@ public class MainActivity extends Activity {
   }
  }
 
- private void showReminders() {
-  JSONObject reminder = ReminderRules.next(notebook, car());
-  LinearLayout reminderCard = card();
-  text(reminderCard, "Ближайшее напоминание", 17, secondary, false);
-  if (reminder == null) {
-   text(reminderCard, "Напоминаний пока нет", 18, foreground, true);
-  } else {
-   text(reminderCard, reminder.optString("title"), 19, foreground, true);
-   text(reminderCard, ReminderRules.summary(reminder), 15, secondary, false);
-  }
-  button("Напоминания", this::reminders);
- }
-
  void notebook(NotebookEditor.Section section) {
   screen = 2;
   notebookSection = section;

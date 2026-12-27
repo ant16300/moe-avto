@@ -79,11 +79,50 @@ public final class LargeGarageTest {
         assertEquals(pdf.length(),head.getLong("size"));
         assertEquals("Original service",restored.events.getJSONObject(0).getString("description"));
         assertEquals(notes.length(),restored.notebook.length());
+        verifyPdfBytes(pdf, restored);
         android.util.Log.i("MoeAvtoPerf","large_pdf_bytes="+pdf.length()+" archive_bytes="+archive.length()
           +" save_ms="+save+" reminder_ms="+reminderMs+" full_load_ms="+fullMs+" backup_ms="+backup+" restore_ms="+restore);
+        restored=null;
+        // The default non-encrypted format must also preserve the actual large attachment.
+        start=SystemClock.elapsedRealtime();
+        try(OutputStream output=new BufferedOutputStream(new FileOutputStream(archive))){
+          BackupArchive.write(output,fixture,null);
+        }
+        long plainWrite=SystemClock.elapsedRealtime()-start;
+        try(InputStream input=new BufferedInputStream(new FileInputStream(archive))){
+          assertFalse(BackupArchive.requiresPassword(input));
+        }
+        start=SystemClock.elapsedRealtime();
+        try(InputStream input=new BufferedInputStream(new FileInputStream(archive))){
+          restored=BackupArchive.read(input,null);
+        }
+        assertEquals(notes.length(),restored.notebook.length());
+        assertEquals(fixture.cars.toString(),restored.cars.toString());
+        assertEquals(fixture.events.toString(),restored.events.toString());
+        assertEquals(fixture.theme,restored.theme);
+        verifyPdfBytes(pdf,restored);
+        android.util.Log.i("MoeAvtoPerf","plain_large_archive_bytes="+archive.length()
+          +" write_ms="+plainWrite+" restore_and_verify_ms="+(SystemClock.elapsedRealtime()-start));
       }
     }finally{
       pdf.delete();archive.delete();context.deleteDatabase(key);context.deleteSharedPreferences(key);
     }
+ }
+ private static void verifyPdfBytes(File original, GarageStore.Snapshot restored)throws Exception{
+    java.security.MessageDigest expected=java.security.MessageDigest.getInstance("SHA-256");
+    try(InputStream input=new BufferedInputStream(new FileInputStream(original))){
+      byte[] buffer=new byte[32768];int count;
+      while((count=input.read(buffer))!=-1)expected.update(buffer,0,count);
+    }
+    java.security.MessageDigest actual=java.security.MessageDigest.getInstance("SHA-256");
+    JSONObject head=PdfAttachments.list(restored.notebook,"a","e").get(0);
+    OutputStream sink=new OutputStream(){
+      @Override public void write(int ignored){}
+      @Override public void write(byte[] ignored,int offset,int length){}
+    };
+    try(java.security.DigestOutputStream output=new java.security.DigestOutputStream(sink,actual)){
+      PdfAttachments.decodeTo(PdfAttachments.parts(restored.notebook,"a","e",head.getString("attachmentId")),output);
+    }
+    assertArrayEquals("The recovered PDF bytes must match the source",expected.digest(),actual.digest());
  }
 }
