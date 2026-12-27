@@ -1,0 +1,164 @@
+name: Owner-only signed test APK 1.2.0
+on:
+  push:
+    branches: [prep/car-1.2.0-signed-verification]
+    paths: [owner-approval-1.2.0.json]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify-owner-candidate:
+    if: github.ref == 'refs/heads/prep/car-1.2.0-signed-verification'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TESTED_SHA: 0fc1138b85537f4d4a5ddb892e0998817a9235e4
+      EXPECTED_SIGNER: c72041c398c1c5b81c11ceec9f47ca523ad073ce733499c52845aca74cdf5d72
+      TRANSPORT_SIGNER: 2be824ffe1bdc8e49e5d312718a0d5083e423016e89cb544bfd7a1421c31177a
+      PREV110_SHA: f2edbf4dee1c2930a7343881c23508061f8b3dcf307c1c2519fc680c1a4dd037
+      PREV111_SHA: 9335527c558c7f86fb9a248b05d12356132cae436085904fc4a3af6bc9f92ebf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require owner approval and unchanged tested application sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os,subprocess
+          a=json.load(open("owner-approval-1.2.0.json"))
+          assert a["owner_approved"]=="Подготовь тестовый APK"
+          assert a["scope"]=="Production-signed owner-only test APK. No GitHub release, no RuStore submission, no merge."
+          assert a["source_sha"]==os.environ["TESTED_SHA"] and a["version_code"]==5 and a["version_name"]=="1.2.0"
+          assert a["signer_sha256"]==os.environ["EXPECTED_SIGNER"]
+          assert a["transport_sha256"]==os.environ["TRANSPORT_SIGNER"]
+          assert a["baseline_110_sha256"]==os.environ["PREV110_SHA"] and a["baseline_111_sha256"]==os.environ["PREV111_SHA"]
+          actual=set(subprocess.check_output(["git","diff","--name-only",os.environ["TESTED_SHA"],"HEAD"],text=True).splitlines())
+          assert actual=={".github/workflows/owner-test-1.2.0.yml","owner-approval-1.2.0.json","owner-transport-1.2.0.pem","ci/test-signed-upgrade-120.py"},actual
+          PY
+          r="$(gh api repos/ant16300/moe-avto/actions/runs/52092844967)"
+          jq -e --arg sha "$TESTED_SHA" '.head_sha==$sha and .conclusion=="success" and .status=="completed"' <<< "$r"
+          r="$(gh api repos/ant16300/moe-avto/actions/runs/49279287017)"
+          jq -e '.head_sha=="2eaff743097dcf31a426318026c84be844903dd6" and .conclusion=="success" and .status=="completed"' <<< "$r"
+          transport="$(openssl x509 -in owner-transport-1.2.0.pem -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test "$transport" = "$TRANSPORT_SIGNER"
+          openssl x509 -in owner-transport-1.2.0.pem -noout -checkend 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.3.0
+      - name: Check approved assets and release sources
+        run: |
+          set -euo pipefail
+          python scripts/test-personal-photo-package.py
+          python scripts/verify-personal-photo-package.py
+          python scripts/verify-approved-icon.py
+          gradle :app:verifyGeneratedVehicleArtwork :app:verifyReleaseModelIsolation :app:lintRelease --stacktrace
+      - name: Build signed owner-only candidate
+        env:
+          MOE_AVTO_KEYSTORE_BASE64: ${{ secrets.MOE_AVTO_KEYSTORE_BASE64 }}
+          MOE_AVTO_STORE_PASSWORD: ${{ secrets.MOE_AVTO_STORE_PASSWORD }}
+          MOE_AVTO_KEY_ALIAS: ${{ secrets.MOE_AVTO_KEY_ALIAS }}
+          MOE_AVTO_KEY_PASSWORD: ${{ secrets.MOE_AVTO_KEY_PASSWORD }}
+          MOE_AVTO_CERT_SHA256: ${{ vars.MOE_AVTO_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          for var in MOE_AVTO_KEYSTORE_BASE64 MOE_AVTO_STORE_PASSWORD MOE_AVTO_KEY_ALIAS MOE_AVTO_KEY_PASSWORD MOE_AVTO_CERT_SHA256; do
+            if [[ -z "${!var}" ]]; then echo "::error::Missing signing configuration: $var"; exit 1; fi
+          done
+          expected="$(tr -d '[:space:]:' <<< "$MOE_AVTO_CERT_SHA256" | tr '[:upper:]' '[:lower:]')"
+          test "$expected" = "$EXPECTED_SIGNER"
+          umask 077
+          MOE_AVTO_KEYSTORE="$(mktemp "$RUNNER_TEMP/moe-avto.XXXXXXXX")"
+          export MOE_AVTO_KEYSTORE
+          trap 'rm -f -- "$MOE_AVTO_KEYSTORE"' EXIT
+          printf '%s' "$MOE_AVTO_KEYSTORE_BASE64" | base64 --decode > "$MOE_AVTO_KEYSTORE"
+          unset MOE_AVTO_KEYSTORE_BASE64
+          key_cert="$(keytool -exportcert -keystore "$MOE_AVTO_KEYSTORE" -alias "$MOE_AVTO_KEY_ALIAS" -storepass:env MOE_AVTO_STORE_PASSWORD | sha256sum | cut -d ' ' -f1)"
+          test "$key_cert" = "$EXPECTED_SIGNER"
+          gradle --no-daemon :app:assembleRelease --stacktrace
+          apk=app/build/outputs/apk/release/app-release.apk
+          bash ci/check-apk.sh "$apk"
+          python scripts/verify-personal-photo-package.py "$apk"
+          python ci/check-license-assets.py "$apk"
+          tools_dir="$(dirname "$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)")"
+          "$tools_dir/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/car-signature.txt"
+          cat "$RUNNER_TEMP/car-signature.txt"
+          actual="$(awk '/Signer.*certificate SHA-256 digest:/ && length($NF) == 64 && $NF ~ /^[[:xdigit:]]+$/ {print tolower($NF)}' "$RUNNER_TEMP/car-signature.txt" | sort -u)"
+          test "$actual" = "$EXPECTED_SIGNER"
+          "$tools_dir/aapt" dump badging "$apk" | grep -F "package: name='ru.ant16300.moeavto' versionCode='5' versionName='1.2.0'"
+          mkdir -p owner-candidate
+          install -m 600 "$apk" owner-candidate/moe-avto-1.2.0-test.apk
+          (cd owner-candidate && sha256sum moe-avto-1.2.0-test.apk > SHA256SUMS.txt)
+      - name: Download exact signed baselines and verify both certificates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view v1.1.0 --json isDraft,isPrerelease | jq -e '.isDraft==false and .isPrerelease==false'
+          gh release download v1.1.0 --pattern moe-avto.apk --pattern SHA256SUMS --dir previous110
+          gh run download 49279287017 --name MoeAvto-signed --dir previous111
+          (cd previous110 && sha256sum -c SHA256SUMS)
+          (cd previous111 && sha256sum -c SHA256SUMS)
+          printf '%s  %s\n' "$PREV110_SHA" previous110/moe-avto.apk | sha256sum -c
+          printf '%s  %s\n' "$PREV111_SHA" previous111/moe-avto.apk | sha256sum -c
+          tools_dir="$(dirname "$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)")"
+          for file in previous110/moe-avto.apk previous111/moe-avto.apk; do
+            actual="$("$tools_dir/apksigner" verify --print-certs "$file" | awk '/Signer.*certificate SHA-256 digest:/ && length($NF) == 64 && $NF ~ /^[[:xdigit:]]+$/ {print tolower($NF)}' | sort -u)"
+            test "$actual" = "$EXPECTED_SIGNER"
+          done
+          "$tools_dir/aapt" dump badging previous110/moe-avto.apk | grep -F "package: name='ru.ant16300.moeavto' versionCode='3' versionName='1.1.0'"
+          "$tools_dir/aapt" dump badging previous111/moe-avto.apk | grep -F "package: name='ru.ant16300.moeavto' versionCode='4' versionName='1.1.1'"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify independent signed updates from 1.1.0 and 1.1.1
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb uninstall ru.ant16300.moeavto || true
+            python3 ci/test-signed-upgrade-120.py previous110/moe-avto.apk owner-candidate/moe-avto-1.2.0-test.apk
+            adb uninstall ru.ant16300.moeavto
+            python3 ci/test-signed-upgrade-120.py previous111/moe-avto.apk owner-candidate/moe-avto-1.2.0-test.apk
+      - name: Encrypt exact verified APK for the owner
+        run: |
+          set -euo pipefail
+          (cd owner-candidate && sha256sum -c SHA256SUMS.txt)
+          cp "$RUNNER_TEMP/car-signature.txt" owner-candidate/signature.txt
+          printf 'Source SHA: %s\nVersion 1.2.0 code 5\nSigner SHA256: %s\nSigned in-place update from 1.1.0 and 1.1.1: PASS\n' "$TESTED_SHA" "$EXPECTED_SIGNER" > owner-candidate/verification.txt
+          (cd owner-candidate && zip -q -6 "$RUNNER_TEMP/moe-avto-owner-test.zip" moe-avto-1.2.0-test.apk SHA256SUMS.txt signature.txt verification.txt)
+          unzip -tq "$RUNNER_TEMP/moe-avto-owner-test.zip"
+          mkdir -p encrypted-owner
+          openssl cms -encrypt -binary -aes-256-gcm -in "$RUNNER_TEMP/moe-avto-owner-test.zip" -out encrypted-owner/owner-test.cms -outform DER owner-transport-1.2.0.pem
+          cp owner-candidate/SHA256SUMS.txt encrypted-owner/APK-SHA256SUMS.txt
+          cp owner-candidate/verification.txt encrypted-owner/verification.txt
+          (cd encrypted-owner && sha256sum owner-test.cms > TRANSPORT-SHA256SUMS.txt)
+          rm -f -- "$RUNNER_TEMP/moe-avto-owner-test.zip" owner-candidate/moe-avto-1.2.0-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-owner-test-1.2.0
+          path: encrypted-owner/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: owner-test-migration-diagnostics
+          path: signed-upgrade-diagnostics/window.xml
+          if-no-files-found: ignore

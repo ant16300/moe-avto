@@ -1,0 +1,14 @@
+{
+  "owner_approved": "Подготовь тестовый APK",
+  "approved_at": "2026-12-27T14:23:01+04:00",
+  "scope": "Production-signed owner-only test APK. No GitHub release, no RuStore submission, no merge.",
+  "app": "ru.ant16300.moeavto",
+  "version_name": "1.2.0",
+  "version_code": 5,
+  "source_sha": "0fc1138b85537f4d4a5ddb892e0998817a9235e4",
+  "debug_ci": 52092844967,
+  "baseline_110_sha256": "f2edbf4dee1c2930a7343881c23508061f8b3dcf307c1c2519fc680c1a4dd037",
+  "baseline_111_sha256": "9335527c558c7f86fb9a248b05d12356132cae436085904fc4a3af6bc9f92ebf",
+  "signer_sha256": "c72041c398c1c5b81c11ceec9f47ca523ad073ce733499c52845aca74cdf5d72",
+  "transport_sha256": "2be824ffe1bdc8e49e5d312718a0d5083e423016e89cb544bfd7a1421c31177a"
+}
