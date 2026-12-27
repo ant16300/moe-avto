@@ -484,17 +484,31 @@ public class MainActivity extends Activity {
    tabs.setGravity(Gravity.CENTER);
    bar.addView(tabs);
    String[] names = {"Гараж", "Журнал", "Ещё"};
+   int[] icons = {R.drawable.nav_garage, R.drawable.nav_journal, R.drawable.nav_more};
+   tabs.setPadding(dp(10), dp(6), dp(10), dp(6));
    for (int i = 0; i < names.length; i++) {
     int index = i;
+    boolean active = i == screen;
     Button tab = new Button(this, null, android.R.attr.borderlessButtonStyle);
     tab.setText(names[i]);
     tab.setAllCaps(false);
     tab.setSingleLine(true);
-    tab.setTextColor(i == screen ? accent : foreground);
-    tab.setSelected(i == screen);
-    tab.setMinHeight(dp(56));
+    tab.setTextSize(12);
+    tab.setTextColor(active ? accent : secondary);
+    tab.setSelected(active);
+    tab.setGravity(Gravity.CENTER);
+    tab.setMinimumHeight(dp(60));
+    tab.setMinHeight(dp(60));
+    tab.setPadding(dp(10), dp(6), dp(10), dp(6));
+    android.graphics.drawable.Drawable icon = getDrawable(icons[i]).mutate();
+    icon.setTint(active ? accent : secondary);
+    tab.setCompoundDrawablesWithIntrinsicBounds(null, icon, null, null);
+    tab.setCompoundDrawablePadding(dp(3));
+    tab.setBackground(surface(active ? (dark ? 0xff264238 : 0xffd5eee3) : panel, 16, true));
     tab.setOnClickListener(v -> openScreen(index));
-    tabs.addView(tab, new LinearLayout.LayoutParams(-2, -2, 1));
+    LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-2, -2, 1);
+    tabParams.setMarginStart(i == 0 ? 0 : dp(4));
+    tabs.addView(tab, tabParams);
    }
    frame.addView(bar);
   }
