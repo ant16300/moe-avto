@@ -5,6 +5,7 @@
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_car"
+        android:roundIcon="@mipmap/ic_car"
         android:theme="@style/Theme.MoeAvto.Light"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/private_data_rules">

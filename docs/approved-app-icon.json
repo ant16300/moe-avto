@@ -1,13 +1,21 @@
 {
-  "variant": 2,
-  "approvedOn": "2026-12-13",
-  "originalSha256": "f9922977eb448932176d1a51c7f9a7bbdd903f207a746760f91d77e4c1946edf",
+  "variant": 3,
+  "approvedOn": "2026-12-27",
+  "originalSha256": "080e9dfd957c7cc284b4b305233b33cd23bb285ec844db7bcc8187cafbd354ae",
+  "approvedPreviewSha256": "12116a4c30cf81a35e44cbf8200c255dc581ae0452e90d83dda92952878b02aa",
+  "geometry": "108 dp layers, artwork within centered 66 dp safe square; 72 dp visible viewport",
+  "generator": "scripts/generate-adaptive-icon.py",
   "files": {
-    "docs/rustore-icon.png": "74992ac8c8bfd9627c1db3ab234d53aeae7b07663f038d10f92ad4233313b0ab",
-    "app/src/main/res/mipmap-mdpi/ic_car.png": "a39e3ccb8533aef09eba826fbbbc623079f67e783fc3fa3185a06ef7206c769c",
-    "app/src/main/res/mipmap-xxxhdpi/ic_car.png": "3e8fcc1113c7e46f4b1bd3cc822cfdb1a3799aaa3a9c07a9ff502fcc03d2a756",
-    "app/src/main/res/mipmap-xxhdpi/ic_car.png": "b39d8909fccc48ec220e9e629dc981c5ccb894b7b0c5c533f583626536acc00e",
-    "app/src/main/res/mipmap-xhdpi/ic_car.png": "52d2d20091d9ff98e8eb08317395e1940b60e1b940b49f979a7b69f5e651c2d3",
-    "app/src/main/res/mipmap-hdpi/ic_car.png": "6698a566f681ba9a6a3f70e19fb537b8dc45a3fb2eff67da593e8759021aea2f"
+    "app/src/main/res/drawable-xxxhdpi/car_adaptive_background.png": "a27f6038473833f217dc2de9501f1a7484767464bb5900df9be061850f70deea",
+    "app/src/main/res/drawable-xxxhdpi/car_adaptive_foreground.png": "a0d7c50e4beaa2992cbaf351473123ee18d7c2e6585f0234a4a70c61ed4811c9",
+    "app/src/main/res/drawable-xxxhdpi/car_adaptive_mono.png": "ae80604b8bd859bab5479fdd09479a4f33f963eb06b55fdeaa9a3eb7f66f6434",
+    "app/src/main/res/mipmap-anydpi-v26/ic_car.xml": "49ce84cd0693e8f01a619e9e2e7cdc280d0d791918d9aa16eb95da21f910d1ca",
+    "app/src/main/res/mipmap-anydpi-v33/ic_car.xml": "2a40cc0d98be836b003c71f44e58a81eeef5f17cf72691236db3d1a7b1f66c81",
+    "app/src/main/res/mipmap-hdpi/ic_car.png": "a4cf2b2c9b629e960d8f054f3e4837233a533b021a52b8317e24e1d7c4cd701c",
+    "app/src/main/res/mipmap-mdpi/ic_car.png": "4918290d8145f4aadc19186d90a8d68dc6c8feed85f860c78d6afb80e542975b",
+    "app/src/main/res/mipmap-xhdpi/ic_car.png": "a4b56eae3eba4e1a9568a2806a7fc4b5cf479f328c89285592d18533d55957aa",
+    "app/src/main/res/mipmap-xxhdpi/ic_car.png": "4e6035efe95a03eb56f23923195ef9df4eb15bb8a636f97019e3951581198733",
+    "app/src/main/res/mipmap-xxxhdpi/ic_car.png": "a675ef0661579742f4f94b6cc8ef2c1651a7f09073ad01b97aae5173b7d549d9",
+    "docs/rustore-icon.png": "080e9dfd957c7cc284b4b305233b33cd23bb285ec844db7bcc8187cafbd354ae"
   }
 }
