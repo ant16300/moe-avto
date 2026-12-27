@@ -515,7 +515,7 @@ public class MainActivity extends Activity {
    tabs.setPadding(dp(8), dp(3), dp(8), dp(3));
    for (int i = 0; i < names.length; i++) {
     int index = i;
-    boolean active = i == screen;
+    boolean active = i == screen || (screen == 3 && i == 2);
     Button tab = new Button(this, null, android.R.attr.borderlessButtonStyle);
     tab.setText(names[i]);
     tab.setAllCaps(false);
@@ -549,6 +549,7 @@ public class MainActivity extends Activity {
   notebookSection = null;
   if (page == 1) history();
   else if (page == 2) settings();
+  else if (page == 3) backupScreen();
   else show();
  }
 
@@ -850,12 +851,44 @@ public class MainActivity extends Activity {
   text(root,"Приложение",19,foreground,true);
   LinearLayout appMenu=card();
   appMenu.setPadding(dp(10),dp(6),dp(10),dp(6));
-  menuRow(appMenu,"Резервная копия",backup::choose,R.drawable.action_backup);
+  menuRow(appMenu,"Резервная копия",this::backupScreen,R.drawable.action_backup);
   menuRow(appMenu,"Помощник",this::assistant,R.drawable.nav_more);
   menuRow(appMenu,"Оформление",this::chooseTheme,R.drawable.action_theme);
   menuRow(appMenu,"Проверить обновления в RuStore",()->openWebsite(
     "https://www.rustore.ru/catalog/app/ru.ant16300.moeavto"),R.drawable.nav_garage);
   menuRow(appMenu,"О приложении",this::showAbout,R.drawable.nav_journal);
+ }
+
+ private void backupScreen() {
+  screen = 3;
+  notebookSection = null;
+  base(true);
+  text(root,"ДАННЫЕ ПРИЛОЖЕНИЯ",12,accent,true);
+  label("Резервная копия",28);
+  LinearLayout status=card();
+  text(status,"Последнее сохранение",16,foreground,true);
+  text(status,backup.lastSaved(),15,secondary,false);
+  text(status,"Гараж, журнал, напоминания, фото, PDF и настройки сохраняются в одном файле.",14,secondary,false);
+  text(root,"Создать",19,foreground,true);
+  action("Создать копию без пароля",backup::savePlain,true);
+  button("Создать копию с паролем",backup::saveProtected);
+  text(root,"Без пароля файл не зашифрован. Храните копию в надёжном месте вне телефона.",14,secondary,false);
+  text(root,"Восстановить или проверить",19,foreground,true);
+  LinearLayout actions=card();
+  actions.setPadding(dp(10),dp(6),dp(10),dp(6));
+  menuRow(actions,"Проверить копию",backup::verifyFile,R.drawable.action_backup);
+  menuRow(actions,"Восстановить из файла",backup::restoreFile,R.drawable.nav_journal);
+  text(root,"Проверка не меняет данные. Перед восстановлением покажем состав копии и спросим подтверждение замены.",14,secondary,false);
+  button("Назад в раздел «Ещё»",this::settings);
+ }
+
+ void refreshBackupScreen() {
+  if (screen == 3 && !isFinishing() && !isDestroyed()) backupScreen();
+ }
+
+ @Override public void onBackPressed() {
+  if (screen == 3) settings();
+  else super.onBackPressed();
  }
 
  private void menuRow(LinearLayout parent,String title,Runnable action,int resource) {

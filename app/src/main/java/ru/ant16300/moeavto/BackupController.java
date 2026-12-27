@@ -42,27 +42,24 @@ final class BackupController {
         return intent;
     }
 
-    private String lastSaved() {
+    String lastSaved() {
         long saved = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).getLong(LAST_SAVED, 0);
         return saved == 0 ? "Копия ещё не сохранена"
-                : "Последнее сохранение: " + DISPLAY_DATE.format(java.time.Instant.ofEpochMilli(saved)
+                : DISPLAY_DATE.format(java.time.Instant.ofEpochMilli(saved)
                         .atZone(java.time.ZoneId.systemDefault()));
     }
 
     private enum Operation {
-        SAVE(301, "Сохранить копию без пароля"),
-        SAVE_PROTECTED(304, "Сохранить с паролем"),
-        RESTORE(302, "Восстановить из файла"),
-        VERIFY(303, "Проверить копию");
+        SAVE(301),
+        SAVE_PROTECTED(304),
+        RESTORE(302),
+        VERIFY(303);
 
         boolean exporting() { return this == SAVE || this == SAVE_PROTECTED; }
 
         final int request;
-        final String label;
-
-        Operation(int request, String label) {
+        Operation(int request) {
             this.request = request;
-            this.label = label;
         }
     }
     private final MainActivity activity;
@@ -72,14 +69,10 @@ final class BackupController {
         this.activity = activity;
     }
 
-    void choose() {
-        Operation[] operations = Operation.values();
-        String[] labels = Arrays.stream(operations).map(operation -> operation.label).toArray(String[]::new);
-        new AlertDialog.Builder(activity).setTitle("Резервная копия\n" + lastSaved()
-                + "\nКопия без пароля не зашифрована")
-                .setItems(labels, (dialog, position) -> launch(operations[position]))
-                .show();
-    }
+    void savePlain() { launch(Operation.SAVE); }
+    void saveProtected() { launch(Operation.SAVE_PROTECTED); }
+    void restoreFile() { launch(Operation.RESTORE); }
+    void verifyFile() { launch(Operation.VERIFY); }
 
     private void launch(Operation operation) {
         boolean export = operation.exporting();
@@ -180,7 +173,10 @@ final class BackupController {
                     exportArchive(uri, password);
                     activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
                             .putLong(LAST_SAVED, System.currentTimeMillis()).apply();
-                    onScreen(() -> showSaved(uri, operation == Operation.SAVE_PROTECTED));
+                    onScreen(() -> {
+                        activity.refreshBackupScreen();
+                        showSaved(uri, operation == Operation.SAVE_PROTECTED);
+                    });
                 } else {
                     GarageStore.Snapshot snapshot;
                     try (InputStream input = activity.getContentResolver().openInputStream(uri)) {

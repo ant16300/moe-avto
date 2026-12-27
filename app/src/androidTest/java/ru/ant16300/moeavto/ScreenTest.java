@@ -43,10 +43,19 @@ public final class ScreenTest {
                     + "{\"car\":\"a\",\"type\":\"Заправка\",\"description\":\"АИ-95\","
                     + "\"time\":1796637600000,\"km\":42180,\"cost\":1968,\"fuel\":\"Бензин\","
                     + "\"quantity\":32,\"full\":true}]");
+            // Earlier calendar periods show real distribution in the synthetic screenshot fixture.
+            events.put(new org.json.JSONObject().put("car","a").put("type","ТО")
+                    .put("description","Фильтр").put("time",java.time.Instant.parse("2026-11-12T12:00:00Z").toEpochMilli())
+                    .put("km",40200).put("cost",4500));
+            events.put(new org.json.JSONObject().put("car","a").put("type","Заправка")
+                    .put("description","АИ-95").put("time",java.time.Instant.parse("2026-10-12T12:00:00Z").toEpochMilli())
+                    .put("km",39000).put("cost",6900).put("fuel","Бензин").put("quantity",40).put("full",false));
             attachReviewedPhoto(context,cars.getJSONObject(0));
             // Synthetic entries are used only for screenshots and UI checks.
             // A planned estimate is intentionally greater than the actual expenses.
             JSONArray notes=new JSONArray()
+                .put(new org.json.JSONObject().put("id","demo-reminder").put("kind","reminder")
+                    .put("car","a").put("title","Замена масла").put("km",45000).put("repeatKm",10000))
                 .put(new org.json.JSONObject().put("id","demo-plan").put("kind","workPlan")
                     .put("car","a").put("title","Замена тормозных колодок").put("category","Ремонт")
                     .put("km",45000).put("estimate","18000").put("details","Колодки, очиститель").put("notify",false))
@@ -78,6 +87,14 @@ public final class ScreenTest {
             click(instrumentation, activity, "Ещё");
             assertVisible(instrumentation, activity, "Резервная копия");
             screenshot(instrumentation, activity, output, "03-settings-dark.png");
+            click(instrumentation,activity,"Резервная копия");
+            assertBackupScreen(instrumentation,activity);
+            screenshot(instrumentation,activity,output,"11-backup-dark.png");
+            MainActivity backActivity=activity;
+            instrumentation.runOnMainSync(backActivity::onBackPressed);
+            instrumentation.waitForIdleSync();
+            assertVisible(instrumentation,activity,"Резервная копия");
+            assertVisible(instrumentation,activity,"Оформление");
             finish(instrumentation, activity);
             activity = null;
 
@@ -90,6 +107,12 @@ public final class ScreenTest {
             screenshot(instrumentation, activity, output, "04-garage-light.png");
             click(instrumentation, activity, "Журнал");
             screenshot(instrumentation, activity, output, "05-journal-light.png");
+            click(instrumentation, activity, "Ещё");
+            click(instrumentation,activity,"Резервная копия");
+            assertBackupScreen(instrumentation,activity);
+            screenshot(instrumentation,activity,output,"12-backup-light.png");
+            click(instrumentation,activity,"Назад в раздел «Ещё»");
+            assertVisible(instrumentation,activity,"Оформление");
             finish(instrumentation, activity);
             activity = null;
             // Legacy credited photos must remain visible after catalog removal.
@@ -174,6 +197,22 @@ public final class ScreenTest {
             View found = find(activity.getWindow().getDecorView(), text);
             assertNotNull(text, found);
             assertTrue(found.isShown());
+        });
+    }
+
+    private void assertBackupScreen(Instrumentation instrumentation, MainActivity activity) {
+        for (String label : new String[]{"Последнее сохранение","Создать копию без пароля",
+                "Создать копию с паролем","Проверить копию","Восстановить из файла",
+                "Назад в раздел «Ещё»"}) assertVisible(instrumentation,activity,label);
+        instrumentation.runOnMainSync(()->{
+            for(String label:new String[]{"Создать копию без пароля","Создать копию с паролем",
+                    "Проверить копию","Восстановить из файла"}){
+                Button button=(Button)find(activity.getWindow().getDecorView(),label);
+                assertNotNull(label,button.getLayout());
+                assertEquals(label,label.length(),button.getLayout().getLineEnd(button.getLayout().getLineCount()-1));
+                for(int line=0;line<button.getLayout().getLineCount();line++)
+                    assertEquals(label,0,button.getLayout().getEllipsisCount(line));
+            }
         });
     }
 
