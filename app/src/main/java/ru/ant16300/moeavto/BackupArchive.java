@@ -28,10 +28,10 @@ import org.json.JSONObject;
  */
 final class BackupArchive {
     private static final byte[] FORMAT = {'M', 'O', 'E', 'A', 'V', 'T', 'O', 2};
-    private static final int MAX_RECORD = 1024 * 1024;
-    private static final int MAX_COUNT = 100_000;
+    static final int MAX_RECORD = 1024 * 1024;
+    static final int MAX_COUNT = 100_000;
     private static final int TAG_BYTES = 16;
-    private static final long MAX_PAYLOAD_BYTES = Math.min(128L * 1024 * 1024,
+    static final long MAX_PAYLOAD_BYTES = Math.min(128L * 1024 * 1024,
             Runtime.getRuntime().maxMemory() / 4);
 
     private BackupArchive() {}
@@ -72,6 +72,10 @@ final class BackupArchive {
     static void write(OutputStream output, GarageStore.Snapshot snapshot, char[] password)
             throws IOException, GeneralSecurityException, JSONException {
         BackupSnapshot.validate(snapshot.cars, snapshot.events, snapshot.notebook, snapshot.selected, snapshot.theme);
+        if (password == null) {
+            PlainBackupArchive.write(output, snapshot);
+            return;
+        }
         byte[] salt = new byte[16];
         byte[] prefix = new byte[8];
         SecureRandom random = new SecureRandom();
@@ -102,6 +106,13 @@ final class BackupArchive {
         DataInputStream data = new DataInputStream(buffered);
         byte[] format = new byte[FORMAT.length];
         data.readFully(format);
+        if (PlainBackupArchive.matches(format)) {
+            buffered.reset();
+            return PlainBackupArchive.read(buffered);
+        }
+        if (password == null || password.length == 0) {
+            throw new GeneralSecurityException("Password required for encrypted backup");
+        }
         if (!Arrays.equals(FORMAT, format)) {
             buffered.reset();
             return BackupSnapshot.decode(EncryptedBackup.read(buffered, password));
@@ -121,6 +132,16 @@ final class BackupArchive {
         }
         return BackupSnapshot.validate(cars, events, notebook, header.getInt("selected"),
                 header.getString("theme"));
+    }
+
+    /** Inspect only the eight-byte signature. Caller closes the stream. */
+    static boolean requiresPassword(InputStream input) throws IOException {
+        byte[] signature = new byte[FORMAT.length];
+        new DataInputStream(input).readFully(signature);
+        if (PlainBackupArchive.matches(signature)) return false;
+        if (Arrays.equals(FORMAT, signature)
+                || Arrays.equals(new byte[]{'M','O','E','A','V','T','O',1}, signature)) return true;
+        throw new IOException("Unsupported backup format");
     }
 
     private static JSONArray readRecords(DataInputStream data, CipherFrames frames, int count)

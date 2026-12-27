@@ -50,9 +50,12 @@ final class BackupController {
     }
 
     private enum Operation {
-        SAVE(301, "Сохранить копию"),
+        SAVE(301, "Сохранить копию без пароля"),
+        SAVE_PROTECTED(304, "Сохранить с паролем"),
         RESTORE(302, "Восстановить из файла"),
         VERIFY(303, "Проверить копию");
+
+        boolean exporting() { return this == SAVE || this == SAVE_PROTECTED; }
 
         final int request;
         final String label;
@@ -72,13 +75,14 @@ final class BackupController {
     void choose() {
         Operation[] operations = Operation.values();
         String[] labels = Arrays.stream(operations).map(operation -> operation.label).toArray(String[]::new);
-        new AlertDialog.Builder(activity).setTitle("Резервная копия\n" + lastSaved())
+        new AlertDialog.Builder(activity).setTitle("Резервная копия\n" + lastSaved()
+                + "\nКопия без пароля не зашифрована")
                 .setItems(labels, (dialog, position) -> launch(operations[position]))
                 .show();
     }
 
     private void launch(Operation operation) {
-        boolean export = operation == Operation.SAVE;
+        boolean export = operation.exporting();
         Intent picker = new Intent(export ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(export ? MIME : "*/*");
@@ -100,10 +104,32 @@ final class BackupController {
         if (result != Activity.RESULT_OK || data == null || data.getData() == null) return;
         for (Operation operation : Operation.values()) {
             if (operation.request == request) {
-                askPassword(data.getData(), operation);
+                Uri uri = data.getData();
+                if (operation == Operation.SAVE) {
+                    transfer(uri, operation, null);
+                } else if (operation == Operation.SAVE_PROTECTED) {
+                    askPassword(uri, operation);
+                } else {
+                    inspectFormat(uri, operation);
+                }
                 return;
             }
         }
+    }
+
+    private void inspectFormat(Uri uri, Operation operation) {
+        worker.execute(() -> {
+            try (InputStream input = activity.getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IOException("No input stream");
+                boolean protectedCopy = BackupArchive.requiresPassword(input);
+                onScreen(() -> {
+                    if (protectedCopy) askPassword(uri, operation);
+                    else transfer(uri, operation, null);
+                });
+            } catch (IOException | RuntimeException error) {
+                onScreen(() -> toast("Не удалось открыть резервную копию. Проверьте файл."));
+            }
+        });
     }
 
     private EditText passwordField(LinearLayout fields, String hint) {
@@ -117,7 +143,7 @@ final class BackupController {
     }
 
     private void askPassword(Uri uri, Operation operation) {
-        boolean export = operation == Operation.SAVE;
+        boolean export = operation.exporting();
         LinearLayout fields = activity.fields();
         EditText password = passwordField(fields, export ? "Пароль, от 10 символов" : "Пароль копии");
         EditText confirmation = export ? passwordField(fields, "Повторите пароль") : null;
@@ -150,11 +176,11 @@ final class BackupController {
     private void transfer(Uri uri, Operation operation, char[] password) {
         worker.execute(() -> {
             try {
-                if (operation == Operation.SAVE) {
+                if (operation.exporting()) {
                     exportArchive(uri, password);
                     activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
                             .putLong(LAST_SAVED, System.currentTimeMillis()).apply();
-                    onScreen(() -> showSaved(uri));
+                    onScreen(() -> showSaved(uri, operation == Operation.SAVE_PROTECTED));
                 } else {
                     GarageStore.Snapshot snapshot;
                     try (InputStream input = activity.getContentResolver().openInputStream(uri)) {
@@ -172,10 +198,12 @@ final class BackupController {
                 onScreen(() -> toast("На этом устройстве копия такого размера не помещается в лимит восстановления"));
             } catch (IOException | java.security.GeneralSecurityException | org.json.JSONException
                     | RuntimeException error) {
-                onScreen(() -> toast(operation == Operation.SAVE ? "Не удалось записать копию"
+                onScreen(() -> toast(operation.exporting()
+                        ? "Не удалось записать или проверить копию"
+                        : password == null ? "Файл повреждён или не поддерживается"
                         : "Проверьте пароль и целостность файла"));
             } finally {
-                Arrays.fill(password, '\0');
+                if (password != null) Arrays.fill(password, '\0');
             }
         });
     }
@@ -186,7 +214,8 @@ final class BackupController {
         try (GarageStore store = new GarageStore(activity.getApplicationContext())) {
             source = store.load();
         }
-        // Finish the encrypted archive before writing anything to the selected document.
+        // Finish the archive in the app-private cache before writing the selected document.
+        // Plain copies are not encrypted; remove the private temporary file on every exit.
         File staged = File.createTempFile("garage-backup-", ".moeavto", activity.getCacheDir());
         try {
             try (OutputStream output = new FileOutputStream(staged)) {
@@ -199,14 +228,43 @@ final class BackupController {
                 int count;
                 while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
             }
+            // Only report successful saving when the selected document is readable
+            // and contains the exact bytes that were exported.
+            byte[] written;
+            try (InputStream input = new FileInputStream(staged)) {
+                written = checkedDigest(input, staged.length());
+            }
+            try (InputStream input = activity.getContentResolver().openInputStream(uri)) {
+                if (input == null || !java.security.MessageDigest.isEqual(
+                        written, checkedDigest(input, staged.length()))) {
+                    throw new IOException("Saved document differs from staged backup");
+                }
+            }
         } finally {
-            if (!staged.delete()) android.util.Log.w("MoeAvto", "Could not remove temporary encrypted backup");
+            if (!staged.delete()) android.util.Log.w("MoeAvto", "Could not remove temporary backup");
         }
     }
 
-    private void showSaved(Uri uri) {
-        new AlertDialog.Builder(activity).setTitle("Резервная копия сохранена")
-                .setMessage("Чтобы не потерять данные при поломке или потере телефона, сохраните копию вне смартфона — например, на компьютере, в облаке или отправьте себе в мессенджере. Для восстановления понадобится пароль.")
+    private static byte[] checkedDigest(InputStream input, long expectedLength)
+            throws IOException, java.security.GeneralSecurityException {
+        java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+        byte[] buffer = new byte[32 * 1024];
+        int count;
+        long total = 0;
+        while ((count = input.read(buffer)) != -1) {
+            total += count;
+            if (total > expectedLength) throw new IOException("Unexpected backup size");
+            digest.update(buffer, 0, count);
+        }
+        if (total != expectedLength) throw new IOException("Incomplete backup");
+        return digest.digest();
+    }
+
+    private void showSaved(Uri uri, boolean protectedCopy) {
+        new AlertDialog.Builder(activity).setTitle("Копия сохранена и проверена")
+                .setMessage("Сохраните копию вне смартфона — на компьютере, в облаке или отправьте себе в мессенджере. "
+                        + (protectedCopy ? "Для восстановления понадобится пароль."
+                        : "Копия без пароля не зашифрована: храните файл в надёжном месте."))
                 .setNegativeButton("Закрыть", null)
                 .setPositiveButton("Поделиться копией", (dialog, which) -> {
                     try {
@@ -218,9 +276,17 @@ final class BackupController {
     }
 
     private static String summary(GarageStore.Snapshot snapshot) {
+        int additional = 0;
+        java.util.Set<String> pdfs = new java.util.HashSet<>();
+        for (int i = 0; i < snapshot.notebook.length(); i++) {
+            org.json.JSONObject entry = snapshot.notebook.optJSONObject(i);
+            if (PdfAttachments.isChunk(entry)) pdfs.add(entry.optString("attachmentId"));
+            else additional++;
+        }
         return "Автомобилей в копии: " + snapshot.cars.length()
-                + "\nЗаписей в копии: " + snapshot.events.length()
-                + "\nДополнительных записей: " + snapshot.notebook.length();
+                + "\nЗаписей журнала: " + snapshot.events.length()
+                + "\nДополнительных записей: " + additional
+                + "\nPDF-вложений: " + pdfs.size();
     }
 
     private void confirm(GarageStore.Snapshot snapshot) {
